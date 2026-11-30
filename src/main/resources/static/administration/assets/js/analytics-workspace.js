@@ -108,7 +108,7 @@
         for (const id of ["analyticsExcelBtn", "analyticsA4Btn", "analyticsCsvBtn", "analyticsPngBtn"]) el(id).addEventListener("click", () => closeTools(false));
         selectView("GRAPH");
         if (!yPrimary && !appliedRequest) {
-            setYPrimary("COMPANY"); xMetrics = ["SALES", "PENDING_SALES", "SALES_INCLUDING_PENDING", "SUPPLY_AMOUNT", "VAT_AMOUNT", "TASK_COUNT", "QTY"]; sortKey = "sales"; renderAxisUI(); configureRevenueChart(); queryAndRender(true);
+            setYPrimary("COMPANY"); xMetrics = ["SITE_DELIVERY_COUNT", "TASK_COUNT", "QTY", "SALES", "PENDING_SALES", "SALES_INCLUDING_PENDING", "SUPPLY_AMOUNT", "VAT_AMOUNT"]; sortKey = "sales"; renderAxisUI(); configureRevenueChart(); queryAndRender(true);
         }
         updateToolsStatus();
     });

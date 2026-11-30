@@ -13,7 +13,7 @@ window.AnalyticsCharts = {
         axes.category={axis:horizontal?"y":"x",type:"category",stacked:!!chart.stacked,grid:{display:false},ticks:{autoSkip:!horizontal,maxRotation:40,callback:function(value){const label=String(this.getLabelForValue(value)),characters=Array.from(label),limit=horizontal?22:14;return characters.length>limit?characters.slice(0,limit-1).join("")+"…":label;}}};
         const white={id:"analyticsWhite",beforeDraw(c){c.ctx.save();c.ctx.globalCompositeOperation="destination-over";c.ctx.fillStyle="#fff";c.ctx.fillRect(0,0,c.width,c.height);c.ctx.restore();}};
         return new Chart(canvas,{type:line?"line":"bar",data:{labels:chart.labels,datasets:series.map((s,index)=>{
-            const unit=s.unit||chart.unit,axis="value"+units.indexOf(unit),asLine=line||(!horizontal&&mixed&&unit!=="원");
+            const unit=s.unit||chart.unit,axis="value"+units.indexOf(unit),asLine=line||(!horizontal&&mixed&&units.includes("원")&&unit!=="원");
             return {label:s.label+" ("+unit+")",data:s.values,type:asLine?"line":"bar",unit,borderColor:s.color,backgroundColor:s.color,borderWidth:asLine?2:0,borderDash:asLine&&index>=4?[6,3]:[],pointStyle:["circle","rect","triangle","rectRot"][index%4],
                 xAxisID:horizontal?axis:"category",yAxisID:horizontal?"category":axis,pointRadius:chart.labels.length>60?0:3,pointHitRadius:8,tension:0,fill:false,order:asLine?0:1};
         })},plugins:[white],options:{indexAxis:horizontal?"y":"x",responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},scales:axes,

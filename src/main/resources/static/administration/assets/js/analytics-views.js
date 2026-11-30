@@ -1,10 +1,11 @@
 "use strict";
 let analyticsLastData=null, analyticsDetailsModal=null, analyticsDetailsContext=null, analyticsDetailsBaseScope=null;
+let analyticsSitesPage=0,analyticsDetailsModalPhase="hidden",analyticsDetailsPending=null,analyticsDetailsOpenSequence=0;
 let analyticsDetailsPage=0, analyticsDetailsTotal=0, analyticsDetailsSequence=0, analyticsDetailsController=null, analyticsDetailsDebounce=null;
-const analyticsKindForMetric=key=>({deliveryCount:"DELIVERY",deliveryDoneCount:"DELIVERY_DONE",deliveryPendingCount:"DELIVERY_PENDING",nonDeliveryCount:"NON_DELIVERY",directDeliveryCount:"DIRECT_DELIVERY",siteDeliveryCount:"SITE_DELIVERY"}[key])||(["sales","supplyAmount","vatAmount"].includes(key)?"REVENUE_RECOGNIZED":["pendingSales","pendingSupplyAmount","pendingVatAmount"].includes(key)?"REVENUE_PENDING":({paidSales:"PAID_RECOGNIZED",collectionSales:"COLLECTION_RECOGNIZED",adjustmentSales:"ADJUSTMENT_RECOGNIZED"}[key]|| (key.startsWith("return")?"RETURN":key.startsWith("collection")?"COLLECTION":key.startsWith("paid")?"PAID":key.startsWith("adjustment")?"ADJUSTMENT":({productionRequestQty:"PRODUCTION_REQUEST",productionDoneQty:"PRODUCTION_DONE",productionPendingQty:"PRODUCTION_PENDING"}[key]||"ALL"))));
+const analyticsKindForMetric=key=>({deliveryCount:"DELIVERY",deliveryDoneCount:"DELIVERY_DONE",deliveryPendingCount:"DELIVERY_PENDING",nonDeliveryCount:"NON_DELIVERY",directDeliveryCount:"DIRECT_DELIVERY",siteDeliveryCount:"SITE_DELIVERY",siteOrderCount:"SITE_DELIVERY",siteUnresolvedOrderCount:"SITE_UNRESOLVED"}[key])||(["sales","supplyAmount","vatAmount"].includes(key)?"REVENUE_RECOGNIZED":["pendingSales","pendingSupplyAmount","pendingVatAmount"].includes(key)?"REVENUE_PENDING":({paidSales:"PAID_RECOGNIZED",collectionSales:"COLLECTION_RECOGNIZED",adjustmentSales:"ADJUSTMENT_RECOGNIZED"}[key]|| (key.startsWith("return")?"RETURN":key.startsWith("collection")?"COLLECTION":key.startsWith("paid")?"PAID":key.startsWith("adjustment")?"ADJUSTMENT":({productionRequestQty:"PRODUCTION_REQUEST",productionDoneQty:"PRODUCTION_DONE",productionPendingQty:"PRODUCTION_PENDING"}[key]||"ALL"))));
 const analyticsViewElement=id=>document.getElementById(id);
 function analyticsChartCodes() {
-    const available=xMetrics.length?xMetrics:["SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT","TASK_COUNT","QTY"];
+    const available=xMetrics.length?xMetrics:["SITE_DELIVERY_COUNT","TASK_COUNT","QTY","SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT"];
     const choice=analyticsViewElement("analyticsChartMetric")?.value;
     const primary=available.includes(choice)?choice:available[0];
     return [primary,...Array.from(document.querySelectorAll("[data-chart-compare]:checked")).map(input=>input.dataset.chartCompare)];
@@ -12,7 +13,7 @@ function analyticsChartCodes() {
 function analyticsRefreshCompare() {
     const box=analyticsViewElement("analyticsChartCompare"),select=analyticsViewElement("analyticsChartMetric");if(!box||!select)return;
     const selected=new Set(Array.from(box.querySelectorAll("input:checked")).map(input=>input.dataset.chartCompare));
-    const available=xMetrics.length?xMetrics:["SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT","TASK_COUNT","QTY"];
+    const available=xMetrics.length?xMetrics:["SITE_DELIVERY_COUNT","TASK_COUNT","QTY","SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT"];
     const primary=available.includes(select.value)?select.value:available[0];
     select.replaceChildren(new Option("표의 첫 지표",""));
     for(const code of available){const metric=analyticsMetricDefinitions[code];select.append(new Option(metric.label+" ("+metric.unit+")",code));}select.value=primary;
@@ -48,7 +49,7 @@ syncAxisOrder=function(){const first=xMetrics[0];analyticsBaseSync();if(first!==
 const analyticsBaseRequest=buildRequestBody;
 buildRequestBody=function(){
     const body=analyticsBaseRequest(),grouping=analyticsViewElement("analyticsTimeGrouping")?.value||"NONE";
-    const selected=xMetrics.length?xMetrics:["SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT","TASK_COUNT","QTY"];
+    const selected=xMetrics.length?xMetrics:["SITE_DELIVERY_COUNT","TASK_COUNT","QTY","SALES","PENDING_SALES","SALES_INCLUDING_PENDING","SUPPLY_AMOUNT","VAT_AMOUNT"];
     const visible=new Set(selected.map(code=>analyticsMetricDefinitions[code].key));
     for(const key of grouping!=="NONE"?["period"]:yPrimary==="COMPANY"?["companyName","ownerName",...(ySubs.includes("ADDRESS")?["address"]:[])]:["type","label"])visible.add(key);
     if(analyticsViewElement("analyticsDeliveryView")?.value!=="NONE")visible.add("deliveryName");
@@ -167,19 +168,23 @@ async function analyticsExportCsv(){
 function analyticsExportPng(){try{buildRequestBodyForExport();if(!chartInstance)throw new Error("그래프를 먼저 조회해 주세요.");const link=document.createElement("a");link.download="analytics_chart.png";link.href=chartInstance.toBase64Image("image/png",1);link.click();}catch(error){alert(error.message);}}
 function analyticsDateText(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;}
 function analyticsQuickDate(kind){const today=new Date(),from=new Date(today),to=new Date(today);if(kind==="7D")from.setDate(from.getDate()-6);if(kind==="MONTH")from.setDate(1);if(kind==="LAST_MONTH"){from.setDate(1);from.setMonth(from.getMonth()-1);to.setDate(0);}if(kind==="QUARTER"){from.setDate(1);from.setMonth(Math.floor(from.getMonth()/3)*3);}if(kind==="YEAR"){from.setDate(1);from.setMonth(0);}analyticsViewElement("fromDate").value=analyticsDateText(from);analyticsViewElement("toDate").value=analyticsDateText(to);analyticsRefreshIfLoaded();}
-function analyticsOpenDetails(scope,kind,title){
-    if(!appliedRequest)return;analyticsDetailsContext={query:{...JSON.parse(JSON.stringify(appliedRequest)),page:0,size:50},scope:JSON.parse(JSON.stringify(scope))};analyticsDetailsBaseScope=JSON.parse(JSON.stringify(scope));analyticsDetailsPage=0;analyticsDetailsTotal=0;
+function analyticsCancelPendingDetails(){analyticsDetailsPending=null;analyticsDetailsOpenSequence++;}
+function analyticsOpenDetails(scope,kind,title,preparedQuery=null){
+    if(!preparedQuery&&!appliedRequest)return;
+    const snapshot=JSON.parse(JSON.stringify(preparedQuery||appliedRequest)),openId=++analyticsDetailsOpenSequence;
+    if(analyticsDetailsModalPhase==="closing"){analyticsDetailsPending={scope:JSON.parse(JSON.stringify(scope)),kind,title,query:snapshot,id:openId};return;}
+    analyticsDetailsPending=null;analyticsDetailsContext={query:{...snapshot,page:0,size:50},scope:JSON.parse(JSON.stringify(scope))};analyticsDetailsBaseScope=JSON.parse(JSON.stringify(scope));analyticsDetailsPage=0;analyticsDetailsTotal=0;analyticsSitesPage=0;
     analyticsViewElement("analyticsDetailsSummary").textContent="";
-    analyticsViewElement("analyticsHandlerSummarySection").hidden=true;analyticsViewElement("analyticsHandlerSummaryDisclosure").open=false;analyticsViewElement("analyticsHandlerDetailReset").hidden=true;
+    analyticsViewElement("analyticsSiteSection").hidden=true;analyticsViewElement("analyticsMethodSummarySection").hidden=true;analyticsViewElement("analyticsSiteDisclosure").open=kind==="SITE_DELIVERY"||kind==="SITE_UNRESOLVED";analyticsViewElement("analyticsHandlerSummarySection").hidden=true;analyticsViewElement("analyticsHandlerSummaryDisclosure").open=false;analyticsViewElement("analyticsHandlerDetailReset").hidden=true;
     analyticsViewElement("analyticsDetailsTitle").textContent=title+" · 상세 품목";
     analyticsViewElement("analyticsDetailKind").value=kind||"ALL";analyticsViewElement("analyticsDetailKeyword").value="";analyticsViewElement("analyticsDetailDay").replaceChildren(new Option("날짜 전체",""));analyticsViewElement("analyticsDetailSort").value="date-desc";
     analyticsDetailsModal?.show();analyticsLoadDetails(0);
 }
-async function analyticsLoadDetails(pageNumber=0){
+async function analyticsLoadDetails(pageNumber=0,sitePageNumber=0){
     if(!analyticsDetailsContext)return;
     const sequence=++analyticsDetailsSequence;analyticsDetailsController?.abort();const controller=new AbortController();analyticsDetailsController=controller;
     const [sortKey,sortDir]=analyticsViewElement("analyticsDetailSort").value.split("-");
-    const request={...analyticsDetailsContext,page:pageNumber,size:50,kind:analyticsViewElement("analyticsDetailKind").value,keyword:analyticsViewElement("analyticsDetailKeyword").value.trim(),day:analyticsViewElement("analyticsDetailDay").value,sortKey,sortDir};
+    const request={...analyticsDetailsContext,page:pageNumber,size:50,sitePage:sitePageNumber,siteSize:10,kind:analyticsViewElement("analyticsDetailKind").value,keyword:analyticsViewElement("analyticsDetailKeyword").value.trim(),day:analyticsViewElement("analyticsDetailDay").value,sortKey,sortDir};
     const feedback=window.AnalyticsFeedback?.start("details",{
         host:"analyticsDetailsLoading",title:analyticsViewElement("analyticsDetailKind").selectedOptions[0].textContent+" 품목을 조회하고 있습니다",
         message:(request.day||"조회 기간 전체")+" · 업체·상품·수량 등 실제 품목을 불러오고 있습니다.",
@@ -187,9 +192,9 @@ async function analyticsLoadDetails(pageNumber=0){
     });
     analyticsViewElement("analyticsDetailsSummary").textContent=`${request.query.fromDate||"과거 전체"} ~ ${request.query.toDate||"미래 전체"}`;
     analyticsViewElement("analyticsDetailsMessage").textContent="집계에 포함된 실제 품목을 조회하고 있습니다.";
-    analyticsViewElement("analyticsHandlerSummarySection").hidden=true;
+    analyticsViewElement("analyticsHandlerSummarySection").hidden=true;analyticsViewElement("analyticsSiteSection").hidden=true;analyticsViewElement("analyticsMethodSummarySection").hidden=true;
     analyticsViewElement("analyticsHandlerDetailReset").disabled=true;
-    const loadingBody=analyticsViewElement("analyticsDetailsBody");loadingBody.replaceChildren();const loadingRow=document.createElement("tr"),loadingCell=document.createElement("td");loadingCell.colSpan=15;loadingCell.className="text-center text-muted p-4";loadingCell.textContent="상세 품목 조회 중…";loadingRow.append(loadingCell);loadingBody.append(loadingRow);loadingBody.setAttribute("aria-busy","true");
+    const loadingBody=analyticsViewElement("analyticsDetailsBody");loadingBody.replaceChildren();const loadingRow=document.createElement("tr"),loadingCell=document.createElement("td");loadingCell.colSpan=16;loadingCell.className="text-center text-muted p-4";loadingCell.textContent="상세 품목 조회 중…";loadingRow.append(loadingCell);loadingBody.append(loadingRow);loadingBody.setAttribute("aria-busy","true");
     analyticsViewElement("analyticsDetailsPrev").disabled=true;analyticsViewElement("analyticsDetailsNext").disabled=true;
     try{
         const response=await window.AnalyticsHttp.request("/analytics/api/details",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request),signal:controller.signal});
@@ -203,20 +208,21 @@ async function analyticsLoadDetails(pageNumber=0){
         if(selected&&!Array.from(daySelect.options).some(o=>o.value===selected))daySelect.append(new Option(selected+" · 0건",selected));daySelect.value=selected;
         const body=analyticsViewElement("analyticsDetailsBody");body.replaceChildren();body.setAttribute("aria-busy","false");let previousDay=null;
         const dayCounts=new Map((data.days||[]).map(day=>[day.date,day.count]));
-        if(!data.rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=15;td.className="text-center text-muted p-4";td.textContent="현재 범위와 조건에 해당하는 실제 품목이 없습니다.";tr.append(td);body.append(tr);}
+        if(!data.rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=16;td.className="text-center text-muted p-4";td.textContent="현재 범위와 조건에 해당하는 실제 품목이 없습니다.";tr.append(td);body.append(tr);}
         for(const row of data.rows){
-            if(sortKey==="date"&&row.date!==previousDay){const tr=document.createElement("tr"),td=document.createElement("td");tr.className="analytics-detail-day";td.colSpan=15;td.textContent=`${row.date} · 해당일 전체 ${formatAnalyticsNumber(dayCounts.get(row.date)||0)}건`;tr.append(td);body.append(tr);previousDay=row.date;}
+            if(sortKey==="date"&&row.date!==previousDay){const tr=document.createElement("tr"),td=document.createElement("td");tr.className="analytics-detail-day";td.colSpan=16;td.textContent=`${row.date} · 해당일 전체 ${formatAnalyticsNumber(dayCounts.get(row.date)||0)}건`;tr.append(td);body.append(tr);previousDay=row.date;}
             const tr=document.createElement("tr");
-            for(const [key,value]of[["date",row.dateTime],["company",row.companyName],["category",row.type+" · "+row.category],["product",row.series+" / "+row.product],["kind",row.kind],["quantity",formatAnalyticsNumber(row.quantity)],["supplyAmount",formatAnalyticsNumber(row.supplyAmount)],["vatAmount",formatAnalyticsNumber(row.vatAmount)],["amount",formatAnalyticsNumber(row.amount)],["recognizedAmount",formatAnalyticsNumber(row.recognizedAmount)],["pendingAmount",formatAnalyticsNumber(row.pendingAmount)],["status",row.status],["deliveryHandler",row.deliveryHandler],["taskId",row.taskId==null?"—":formatAnalyticsNumber(row.taskId)],["id",formatAnalyticsNumber(row.orderId)]]){
+            for(const [key,value]of[["date",row.dateTime],["company",row.companyName],["category",row.type+" · "+row.category],["product",row.series+" / "+row.product],["kind",row.kind],["quantity",formatAnalyticsNumber(row.quantity)],["supplyAmount",formatAnalyticsNumber(row.supplyAmount)],["vatAmount",formatAnalyticsNumber(row.vatAmount)],["amount",formatAnalyticsNumber(row.amount)],["recognizedAmount",formatAnalyticsNumber(row.recognizedAmount)],["pendingAmount",formatAnalyticsNumber(row.pendingAmount)],["status",row.status],["shipping",row.deliveryDate+" · "+row.deliveryAddress],["deliveryHandler",row.deliveryHandler],["taskId",row.taskId==null?"—":formatAnalyticsNumber(row.taskId)],["id",formatAnalyticsNumber(row.orderId)]]){
                 const td=document.createElement("td");if(key==="kind"){const badge=document.createElement("span");badge.className="analytics-kind-badge analytics-kind-"+row.kindCode;badge.textContent=value;td.append(badge);}else td.textContent=value;
+                if(key==="shipping"&&row.siteIssue){const issue=document.createElement("small");issue.className="analytics-site-issue";issue.textContent=row.siteIssue;td.append(issue);}
                 if(key==="company"&&row.companyId!=null)td.title="업체번호 "+row.companyId;
                 if(key==="product"&&(row.color||row.size||row.deliveryMethod)){const detail=document.createElement("small");detail.className="d-block text-muted mt-1";detail.textContent=[row.color,row.size,row.deliveryMethod].filter(Boolean).join(" · ");td.append(detail);}
                 if(["quantity","supplyAmount","vatAmount","amount","recognizedAmount","pendingAmount","taskId","id"].includes(key)){td.className="text-end analytics-detail-number";td.dataset.columnKey=key;if(Number(row[key])<0)td.classList.add("analytics-negative");}tr.append(td);
             }body.append(tr);
         }
-        analyticsViewElement("analyticsDetailsSummary").textContent=`${request.query.fromDate||"과거 전체"} ~ ${request.query.toDate||"미래 전체"} · ${formatAnalyticsNumber(data.totalRows)}주문건 · Task ${formatAnalyticsNumber(data.totals.taskGroupCount)}건 · 배송 ${formatAnalyticsNumber(data.totals.deliveryCount)}건 · 수량 합계 ${formatAnalyticsNumber(data.totals.qty)}개 · 공급가액 ${formatAnalyticsNumber(data.totals.supplyIncludingPending)}원 · 부가세 ${formatAnalyticsNumber(data.totals.vatIncludingPending)}원 · 대기 포함 금액 ${formatAnalyticsNumber(data.totals.salesIncludingPending)}원 · 일반 매출 ${formatAnalyticsNumber(data.totals.sales)}원 · 생산대기 금액 ${formatAnalyticsNumber(data.totals.pendingSales)}원`;
-        analyticsRenderHandlerSummary(data.handlers||[]);
-        analyticsViewElement("analyticsDetailsMessage").textContent="날짜·업체·상품으로 좁힐 수 있습니다. 담당자별 집계는 직배송·현장배송의 현재 배정 정보이며 다른 수단에는 표시하지 않습니다.";
+        analyticsViewElement("analyticsDetailsSummary").textContent=`${request.query.fromDate||"과거 전체"} ~ ${request.query.toDate||"미래 전체"} · 현장 ${formatAnalyticsNumber(data.totals.siteDeliveryCount)}건 · 주문 ${formatAnalyticsNumber(data.totalRows)}건 · Task ${formatAnalyticsNumber(data.totals.taskGroupCount)}건 · 순수량 ${formatAnalyticsNumber(data.totals.qty)}개 · 공급가액 ${formatAnalyticsNumber(data.totals.supplyIncludingPending)}원 · 부가세 ${formatAnalyticsNumber(data.totals.vatIncludingPending)}원 · 대기 포함 금액 ${formatAnalyticsNumber(data.totals.salesIncludingPending)}원 · 일반 매출 ${formatAnalyticsNumber(data.totals.sales)}원 · 생산대기 금액 ${formatAnalyticsNumber(data.totals.pendingSales)}원`;
+        analyticsRenderSitePage(data.sites);analyticsRenderMethodSummary(data.methods||[]);analyticsRenderHandlerSummary(data.handlers||[]);
+        analyticsViewElement("analyticsDetailsMessage").textContent=(data.totalRows===0&&request.kind==="SITE_UNRESOLVED"?"현재 상세 조건에는 현장 집계 확인필요 주문이 없습니다.":data.totalRows===0&&request.kind==="SITE_DELIVERY"&&!analyticsDetailsContext.scope.siteKey?"현재 상세 조건에는 현장배송 주문이 없습니다. 다른 수단의 주문은 유형을 ‘현재 범위 전체’로 바꾸어 배송수단별 내역에서 확인해 주세요.":analyticsDetailsContext.scope.siteKey&&data.totalRows===0?"선택한 현장에 현재 조건의 주문이 없습니다. 출고일·주소·수단·담당자가 바뀌면 현장 묶음도 바뀔 수 있으므로 처음 범위로 돌아가 다시 확인해 주세요.":"현장건수는 출고일·실제 배송지·수단·담당자가 같은 현장배송 주문을 묶은 수입니다. 아래 주문·상태·수량은 현재 상세 필터 범위이며, 다른 배송수단은 주문건수로 구분합니다.");
         analyticsViewElement("analyticsDetailsPage").textContent=data.totalRows?`${data.page+1} / ${Math.ceil(data.totalRows/data.size)}페이지` : "0건";
         analyticsViewElement("analyticsDetailsPrev").disabled=data.page===0;analyticsViewElement("analyticsDetailsNext").disabled=(data.page+1)*data.size>=data.totalRows;
         feedback?.finish("success",data.totalRows?`${formatAnalyticsNumber(data.totalRows)}건 중 ${formatAnalyticsNumber(data.rows.length)}건을 표시했습니다.`:"현재 조건에 맞는 품목이 없습니다.");
@@ -254,29 +260,42 @@ document.addEventListener("DOMContentLoaded",()=>{
     analyticsViewElement("analyticsKeyword").onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();queryAndRender(true);}};
     analyticsViewElement("analyticsCsvBtn").onclick=analyticsExportCsv;analyticsViewElement("analyticsPngBtn").onclick=analyticsExportPng;
     const modalElement=analyticsViewElement("analyticsDetailsModal");analyticsDetailsModal=new bootstrap.Modal(modalElement);
-    modalElement.addEventListener("hidden.bs.modal",()=>{clearTimeout(analyticsDetailsDebounce);analyticsDetailsController?.abort();analyticsDetailsController=null;analyticsDetailsContext=null;analyticsDetailsSequence++;window.AnalyticsFeedback?.clear("details");});
+    modalElement.addEventListener("show.bs.modal",()=>{analyticsDetailsModalPhase="opening";});
+    modalElement.addEventListener("shown.bs.modal",()=>{analyticsDetailsModalPhase="shown";});
+    modalElement.addEventListener("hide.bs.modal",()=>{analyticsDetailsModalPhase="closing";});
+    modalElement.addEventListener("hidden.bs.modal",()=>{clearTimeout(analyticsDetailsDebounce);analyticsDetailsController?.abort();analyticsDetailsController=null;analyticsDetailsContext=null;analyticsDetailsSequence++;window.AnalyticsFeedback?.clear("details");analyticsDetailsModalPhase="hidden";const pending=analyticsDetailsPending;analyticsDetailsPending=null;if(pending)requestAnimationFrame(()=>{if(pending.id===analyticsDetailsOpenSequence)analyticsOpenDetails(pending.scope,pending.kind,pending.title,pending.query);});});
     for(const id of ["analyticsDetailKind","analyticsDetailDay","analyticsDetailSort"])analyticsViewElement(id).onchange=()=>analyticsLoadDetails(0);
     analyticsViewElement("analyticsDetailKeyword").oninput=()=>{clearTimeout(analyticsDetailsDebounce);analyticsDetailsDebounce=setTimeout(()=>analyticsLoadDetails(0),300);};
+    analyticsViewElement("analyticsSitePrev").onclick=()=>analyticsLoadDetails(analyticsDetailsPage,Math.max(0,analyticsSitesPage-1));analyticsViewElement("analyticsSiteNext").onclick=()=>analyticsLoadDetails(analyticsDetailsPage,analyticsSitesPage+1);
     analyticsViewElement("analyticsDetailsPrev").onclick=()=>analyticsLoadDetails(Math.max(0,analyticsDetailsPage-1));analyticsViewElement("analyticsDetailsNext").onclick=()=>analyticsLoadDetails(analyticsDetailsPage+1);
 });
 
-function analyticsRenderHandlerSummary(handlers) {
+function analyticsNarrowDetails(patch){
+    analyticsDetailsContext.scope={...analyticsDetailsContext.scope,...patch};analyticsLoadDetails(0);
+}
+function analyticsDetailCell(tr,text,number=false){const td=document.createElement("td");td.textContent=text;td.className=number?"text-end":"";tr.append(td);return td;}
+function analyticsDetailAction(tr,label,action){const td=document.createElement("td"),button=document.createElement("button");button.type="button";button.className="btn btn-sm btn-light border";button.textContent="상세보기";button.setAttribute("aria-label",label);button.onclick=action;td.append(button);tr.append(td);}
+function analyticsRenderMethodSummary(methods){
+    const body=analyticsViewElement("analyticsMethodSummaryBody");body.replaceChildren();analyticsViewElement("analyticsMethodSummarySection").hidden=!methods.length;
+    for(const method of methods){const tr=document.createElement("tr");analyticsDetailCell(tr,method.name);analyticsDetailCell(tr,method.site?formatAnalyticsNumber(method.metrics.siteDeliveryCount):"—",true);analyticsDetailCell(tr,formatAnalyticsNumber(method.metrics.taskCount),true);analyticsDetailCell(tr,formatAnalyticsNumber(method.metrics.qty),true);analyticsDetailAction(tr,method.name+" 주문 상세보기",()=>analyticsNarrowDetails({deliveryMethod:method.key}));body.append(tr);}
+}
+function analyticsRenderSitePage(sites){
+    const body=analyticsViewElement("analyticsSiteBody");body.replaceChildren();const known=sites?.totalRows||0,unknown=sites?.unresolvedOrderCount||0;analyticsViewElement("analyticsSiteSection").hidden=!known&&!unknown;
+    analyticsSitesPage=sites?.page||0;analyticsViewElement("analyticsSiteCount").textContent="· "+formatAnalyticsNumber(known)+"건";
+    const issue=analyticsViewElement("analyticsSiteIssues");issue.hidden=!unknown;issue.replaceChildren();if(unknown){const text=document.createElement("span");text.textContent="현장 묶음 확인이 필요한 주문 "+formatAnalyticsNumber(unknown)+"건은 현장건수에서 제외하고 주문건수·수량에는 포함했습니다. ";const button=document.createElement("button");button.type="button";button.className="analytics-value-button";button.textContent="부족한 정보 확인";button.onclick=()=>{analyticsViewElement("analyticsDetailKind").value="SITE_UNRESOLVED";analyticsLoadDetails(0);};issue.append(text,button);}
+    for(const site of sites?.rows||[]){const tr=document.createElement("tr");analyticsDetailCell(tr,site.date);const address=analyticsDetailCell(tr,site.address);address.title=site.companies;const note=document.createElement("small");note.className="d-block text-muted mt-1";note.textContent=site.companies;address.append(note);analyticsDetailCell(tr,site.method+" · "+site.handler);analyticsDetailCell(tr,formatAnalyticsNumber(site.orderCount),true);analyticsDetailCell(tr,formatAnalyticsNumber(site.quantity),true);analyticsDetailCell(tr,site.completedOrderCount===site.orderCount?"조회 주문 전체 완료":site.completedOrderCount?"일부 완료 ("+formatAnalyticsNumber(site.completedOrderCount)+"/"+formatAnalyticsNumber(site.orderCount)+")":"미완료");analyticsDetailAction(tr,site.date+" "+site.address+" 현장 주문 보기",()=>analyticsNarrowDetails({siteKey:site.key}));body.append(tr);}
+    if(!sites?.rows?.length){const tr=document.createElement("tr"),td=analyticsDetailCell(tr,"현재 범위에서 확인 가능한 현장 묶음이 없습니다.");td.colSpan=7;body.append(tr);}
+    analyticsViewElement("analyticsSitePage").textContent=known?formatAnalyticsNumber(analyticsSitesPage+1)+" / "+formatAnalyticsNumber(Math.ceil(known/sites.size))+"페이지 · 총 "+formatAnalyticsNumber(known)+"현장":"0현장";
+    analyticsViewElement("analyticsSitePrev").disabled=!analyticsSitesPage;analyticsViewElement("analyticsSiteNext").disabled=!known||(analyticsSitesPage+1)*sites.size>=known;
+}
+function analyticsRenderHandlerSummary(handlers){
     const section=analyticsViewElement("analyticsHandlerSummarySection"),body=analyticsViewElement("analyticsHandlerSummaryBody");body.replaceChildren();section.hidden=!handlers.length;
     analyticsViewElement("analyticsHandlerSummaryCount").textContent="· "+formatAnalyticsNumber(handlers.length)+"명/미지정 그룹";
-    for(const handler of handlers) {
-        const tr=document.createElement("tr"),name=document.createElement("th");name.scope="row";name.textContent=handler.name;tr.append(name);
-        for(const key of ["taskGroupCount","deliveryCount","directDeliveryCount","siteDeliveryCount","deliveryDoneCount","deliveryPendingCount","qty"]){const td=document.createElement("td");td.className="text-end";td.textContent=formatAnalyticsNumber(handler.metrics[key]);tr.append(td);}
-        const td=document.createElement("td"),button=document.createElement("button");button.type="button";button.className="btn btn-sm btn-light border";button.textContent="상세보기";button.setAttribute("aria-label",handler.name+" 배송 품목 상세보기");
-        button.onclick=()=>{analyticsDetailsContext.scope={...analyticsDetailsBaseScope,deliveryHandler:handler.key};analyticsViewElement("analyticsHandlerDetailReset").hidden=false;analyticsLoadDetails(0);};td.append(button);tr.append(td);body.append(tr);
-    }
+    for(const handler of handlers){const tr=document.createElement("tr");analyticsDetailCell(tr,handler.name);for(const key of ["siteDeliveryCount","taskCount","qty"])analyticsDetailCell(tr,formatAnalyticsNumber(handler.metrics[key]),true);analyticsDetailAction(tr,handler.name+" 배송 주문 보기",()=>analyticsNarrowDetails({deliveryHandler:handler.key}));body.append(tr);}
     analyticsViewElement("analyticsHandlerDetailReset").hidden=JSON.stringify(analyticsDetailsContext?.scope)===JSON.stringify(analyticsDetailsBaseScope);
 }
-function analyticsDeliveryMetrics() {
-    const handler=analyticsViewElement("analyticsDeliveryView")?.value==="HANDLER";
-    xMetrics=handler?["TASK_GROUP_COUNT","TASK_COUNT","DELIVERY_COUNT","DIRECT_DELIVERY_COUNT","SITE_DELIVERY_COUNT","DELIVERY_DONE_COUNT","DELIVERY_PENDING_COUNT","QTY"]:["TASK_GROUP_COUNT","TASK_COUNT","DELIVERY_COUNT","QTY","DELIVERY_DONE_COUNT","DELIVERY_PENDING_COUNT","NON_DELIVERY_COUNT"];
-    sortKey="deliveryCount";renderAxisUI();analyticsViewElement("analyticsChartMetric").value=handler?"DIRECT_DELIVERY_COUNT":"DELIVERY_COUNT";analyticsRefreshCompare();
-    for(const input of document.querySelectorAll("[data-chart-compare]"))input.checked=handler&&input.dataset.chartCompare==="SITE_DELIVERY_COUNT";
-    analyticsSyncCompareLimit();
+function analyticsDeliveryMetrics(){
+    xMetrics=["SITE_DELIVERY_COUNT","TASK_COUNT","QTY"];sortKey="siteDeliveryCount";renderAxisUI();analyticsViewElement("analyticsChartMetric").value="SITE_DELIVERY_COUNT";analyticsRefreshCompare();for(const input of document.querySelectorAll("[data-chart-compare]"))input.checked=["TASK_COUNT","QTY"].includes(input.dataset.chartCompare);analyticsSyncCompareLimit();
 }
 function analyticsSyncDelivery() {
     const view=analyticsViewElement("analyticsDeliveryView");if(!view)return;view.disabled=!yPrimary;
@@ -286,7 +305,7 @@ function analyticsSyncDelivery() {
     analyticsViewElement("analyticsHandlerDetailReset").onclick=()=>{if(analyticsDetailsContext){analyticsDetailsContext.scope=JSON.parse(JSON.stringify(analyticsDetailsBaseScope));analyticsLoadDetails(0);}};
     for(const id of ["analyticsTimeGrouping","btnAddDimStandard","btnAddDimNonStandard","standardLevelSelect","nonStandardLevelSelect"]){const node=analyticsViewElement(id);if(node)node.disabled=active||(id.startsWith("btnAddDim")&&yPrimary!=="PRODUCT");}
     for(const node of document.querySelectorAll("#xAxisBox [data-dimension] button, [data-dimension] button"))node.disabled=active;
-    analyticsViewElement("analyticsDeliveryHelp").textContent=handler?"직배송·현장배송만 현재 담당자별로 비교합니다. 발주일 기준이며 배송완료일 실적이 아닙니다. 미지정도 포함합니다. 업체/제품 검색은 선택한 원래 대상을 좁히는 필터로 유지합니다.":active?"배송수단 비교에서는 기간 추이와 시리즈·제품·색상 축을 함께 사용하지 않습니다. 제품별은 대분류 기준이며 구성 그래프는 한 지표를 배송수단 색상별로 비교합니다.":"업체별 또는 제품별을 선택한 뒤 배송수단 보기로 전환할 수 있습니다.";
+    analyticsViewElement("analyticsDeliveryHelp").textContent=handler?"직배송·현장배송 대상의 현재 담당자별 현장건수·주문건수·순수량을 봅니다. 현장건수는 현장배송만 출고일·주소·수단·담당자로 묶으며, 직배송은 주문건수에 포함합니다.":"기본 표에는 현장건수·주문건수·순수량을 함께 표시합니다. 배송수단별 집계와 개별 현장의 주문은 상세팝업에서 확인합니다. 배송수단 필터는 전체 조회 대상을 좁히는 선택 조건입니다.";
 }
 document.addEventListener("DOMContentLoaded",()=>{
     analyticsViewElement("analyticsDeliveryView").onchange=()=>{

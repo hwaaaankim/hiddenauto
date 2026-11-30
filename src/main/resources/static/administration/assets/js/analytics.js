@@ -37,39 +37,51 @@ const analyticsMetricDefinitions = {
   },
   "DELIVERY_COUNT": {
     "key": "deliveryCount",
-    "label": "배송건수 · 주문 기준",
+    "label": "배송대상 주문건수",
     "unit": "건",
     "help": "배송수단이 지정된 Order 1개를 1건으로 셉니다. 수량 2개의 Order도 1건이며, 방문·화물·택배도 각 수단의 주문 1건입니다. 미배송·수단 미지정은 제외하여 별도 집계합니다. 아직 배송 전인 주문도 포함하며 실제 방문 횟수가 아닙니다."
   },
   "DELIVERY_DONE_COUNT": {
     "key": "deliveryDoneCount",
-    "label": "배송완료 건수",
+    "label": "배송완료 주문건수",
     "unit": "건",
-    "help": "배송건수 중 현재 배송완료(DELIVERY_DONE) 상태인 Order 수입니다. 생산완료·출고완료는 배송완료로 추정하지 않습니다. 조회 발주기간의 현재 상태이며 실제 배송완료일 기준 실적이 아닙니다."
+    "help": "배송대상 주문 중 현재 배송완료(DELIVERY_DONE) 상태인 Order 수입니다. 생산완료·출고완료는 배송완료로 추정하지 않습니다. 조회 발주기간의 현재 상태이며 실제 배송완료일 기준 실적이 아닙니다."
   },
   "DELIVERY_PENDING_COUNT": {
     "key": "deliveryPendingCount",
-    "label": "배송 미완료 건수",
+    "label": "배송 미완료 주문건수",
     "unit": "건",
-    "help": "배송건수에서 현재 배송완료 건수를 뺀 값입니다. 생산대기를 포함하며 미배송·수단 미지정은 제외합니다."
+    "help": "배송대상 주문건수에서 현재 배송완료 주문건수를 뺀 값입니다. 생산대기를 포함하며 미배송·수단 미지정은 제외합니다."
   },
   "NON_DELIVERY_COUNT": {
     "key": "nonDeliveryCount",
     "label": "미배송·수단 미지정 건수",
     "unit": "건",
-    "help": "배송수단이 미배송이거나 미지정·이름 미등록인 Order 수입니다. 주문건수 = 배송건수 + 이 건수이며 담당자 배송실적으로 추정하지 않습니다."
+    "help": "배송수단이 미배송이거나 미지정·이름 미등록인 Order 수입니다. 주문건수 = 배송대상 주문건수 + 이 건수이며 담당자 배송실적으로 추정하지 않습니다."
   },
   "DIRECT_DELIVERY_COUNT": {
     "key": "directDeliveryCount",
-    "label": "직배송 건수",
+    "label": "직배송 주문건수",
     "unit": "건",
     "help": "직배송 수단의 Order 수입니다. 현재 담당자별 배정 건수를 비교하며 수량·방문 횟수·배송완료 건수와 구분합니다."
   },
   "SITE_DELIVERY_COUNT": {
     "key": "siteDeliveryCount",
-    "label": "현장배송 건수",
+    "label": "현장건수",
     "unit": "건",
-    "help": "현장배송 수단의 Order 수입니다. 제품 A 수량 1과 B 수량 2가 별도 Order면 현장배송 2건·순수량 3개입니다."
+    "help": "현장배송 주문 중 현재 출고일(날짜)·실제 배송지(상세주소 포함)·배송수단 ID·현재 담당자 ID가 모두 같은 주문을 1건으로 묶습니다. Task·업체는 묶음 조건이 아닙니다. 제품 1/2/3개가 3개의 Order여도 네 조건이 같으면 현장 1건·주문 3건·순수량 6개입니다. 조회는 발주일 범위이며 묶는 날짜는 출고일입니다. 정보 부족 주문은 현장건수에서 제외하고 확인필요로 안내합니다. 제품·업체·발주기간별 행의 현장건수는 중복될 수 있어 전체 합계는 원본에서 다시 계산합니다."
+  },
+  "SITE_ORDER_COUNT": {
+    "key": "siteOrderCount",
+    "label": "현장배송 주문건수",
+    "unit": "건",
+    "help": "현장배송 수단의 Order 수입니다. 현장건수와 달리 같은 현장에 제품별 주문이 3개면 3건입니다. 날짜·주소·담당자 미지정 주문도 주문건수와 수량에는 포함합니다."
+  },
+  "SITE_UNRESOLVED_COUNT": {
+    "key": "siteUnresolvedOrderCount",
+    "label": "현장 집계 확인필요 주문",
+    "unit": "건",
+    "help": "출고일·실제 배송지·수단 식별정보·현재 담당자가 부족해 같은 현장인지 확인할 수 없는 현장배송 Order 수입니다. 현장건수에 임의로 합치거나 개별 현장으로 추정하지 않습니다. 상세에서 부족한 항목을 확인해 주세요."
   },
   "SALES": {
     "key": "sales",
@@ -842,6 +854,7 @@ async function queryAndRender(reset) {
     }
     if (!reset && (!appliedRequest || requestSignature(body) !== requestSignature(appliedRequest))) reset = true;
     body.page = reset ? 0 : page + 1;
+    if(typeof analyticsCancelPendingDetails==="function")analyticsCancelPendingDetails();
     const id = ++querySequence;
     queryController?.abort();
     const controller = new AbortController(); queryController = controller;
@@ -945,9 +958,9 @@ function renderResultContext(data) {
         box.append(comparison);
     }
     for (const warning of data.warnings || []) {
-        const line=document.createElement("div"),informational=warning.startsWith("수량과 상품 금액이 모두 0")||warning.startsWith("Task 수는")||warning.startsWith("배송건수는");
+        const line=document.createElement("div"),informational=warning.startsWith("수량과 상품 금액이 모두 0")||warning.startsWith("Task 수는")||warning.startsWith("배송건수는")||warning.startsWith("현장건수는")||warning.startsWith("수단별 상세");
         line.className="analytics-summary-warning "+(informational?"analytics-summary-info":"analytics-summary-advisory");line.setAttribute("role","note");line.textContent=(informational?"참고: ":"확인: ")+warning;
-        line.append(window.AnalyticsGuide.button(warning.includes("담당자")||warning.includes("배송수단")?"shipping-handlers":warning.startsWith("Task 수는")?"shipping-counts":warning.includes("상태")?"sales-basis":"sales-types","이 안내의 집계 기준 설명"));box.append(line);
+        line.append(window.AnalyticsGuide.button(warning.startsWith("현장")?"shipping-sites":warning.includes("담당자")||warning.includes("배송수단")?"shipping-handlers":warning.startsWith("Task 수는")?"shipping-counts":warning.includes("상태")?"sales-basis":"sales-types","이 안내의 집계 기준 설명"));box.append(line);
     }
 }
 

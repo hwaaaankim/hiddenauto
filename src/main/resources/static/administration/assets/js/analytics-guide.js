@@ -27,7 +27,7 @@ const TOPICS = {
     "intro": "대상·행 기준은 “누구끼리 묶을지”, 지표는 “무엇을 얼마나 셀지”입니다.",
     "steps": [
       "업체별은 같은 업체의 품목 또는 AS 신청을 합칩니다.",
-      "제품별은 대분류·시리즈·제품·색상처럼 원하는 수준으로 묶습니다. 배송수단 비교에서는 제품 대분류를 사용합니다.",
+      "제품별은 대분류·시리즈·제품·색상처럼 원하는 수준으로 묶습니다. 담당자별 보기에서는 담당자별 전체를 비교하고 품목은 상세에서 확인합니다.",
       "AS는 담당자·업체·대분류·사유·처리·비용·수납을 행 시작 기준으로 고르고, 보조 항목을 최대 2개까지 더할 수 있습니다."
     ],
     "example": "업체별 + 매출이면 업체당 금액 한 줄입니다. AS에서 업체 → 대분류 → 사유를 고르면 “어느 업체의 어떤 제품에서 어떤 문제가 접수되는지” 나누어 볼 수 있습니다.",
@@ -55,7 +55,7 @@ const TOPICS = {
     "example": "일반 매출 + 생산대기 금액 + 대기 포함 합계를 비교하면 완료된 금액과 아직 대기 중인 금액을 구분할 수 있습니다. 일반 매출과 대기 금액을 더한 값이 대기 포함 합계입니다.",
     "tips": [
       "세 가지 금액을 다시 모두 더하면 중복입니다. 그래프에 함께 보인다고 해서 합산하는 값은 아닙니다.",
-      "표에서 지표를 삭제하면 그래프에서도 빠집니다. 배송수단 구성 보기에서는 배송수단별 색상을 쓰므로 기준 지표 하나를 선택합니다."
+      "표에서 지표를 삭제하면 그래프에서도 빠집니다. 현장건수·주문건수·순수량은 서로 다른 기준의 숫자이며 각 지표 옆 설명을 확인해 주세요."
     ],
     "related": [
       "units",
@@ -113,37 +113,41 @@ const TOPICS = {
     ]
   },
   "shipping": {
-    "title": "배송수단으로 무엇을 분석할 수 있나요?",
-    "intro": "배송수단은 다른 제품 축에 무작정 더하는 항목이 아니라 별도의 비교 보기입니다.",
+    "title": "기본 배송 지표와 수단별 상세 조회",
+    "intro": "기본 표에는 현장건수·주문건수·순수량을 함께 표시하고, 수단별 내역은 상세팝업으로 모았습니다.",
     "steps": [
-      "업체별 또는 제품별을 먼저 고릅니다.",
-      "수단별 상품 금액이 궁금하면 “배송수단별 합계”를 선택합니다.",
-      "업체나 제품이 어떤 수단을 많이 쓰는지 보려면 “업체·제품별 배송수단 구성”을 선택합니다.",
-      "기준 지표를 매출·전체 건수·순수량 등으로 바꾸어 금액 중심인지 물량 중심인지 구분합니다."
+      "업체별 또는 제품별을 선택하고 기간과 필터로 조회 대상을 정합니다.",
+      "현장건수와 주문건수·수량을 비교합니다. 현장건수만 현장배송에 한정된 지표입니다.",
+      "상세보기에서 배송수단별 내역을 펼치고, 필요한 수단 또는 현장으로 좁힙니다.",
+      "배송 담당자별 보기에서는 직배송·현장배송을 포함한 담당자별 주문건수·수량과 현장배송의 현장건수를 비교합니다."
     ],
-    "example": "“슬라이드장은 어떤 배송수단으로 몇 개 나가는가?” → 제품별 → 배송수단 구성 → 순수량. 회수까지 뺀 물량이므로 제작 요청량이 궁금하면 생산 요청수량을 선택합니다.",
+    "example": "한 업체가 현장배송 주문 3건과 택배 주문 2건을 주문했다면 기본 주문건수는 5건입니다. 현장건수는 세 현장배송 주문의 네 가지 묶음 조건에 따라 계산하며, 택배 2건은 상세의 수단별 내역에서 확인합니다.",
     "tips": [
-      "구성 그래프의 항목은 업체/제품이고 색상은 배송수단입니다. 따라서 지표 하나를 기준으로 비교합니다.",
-      "제품별 배송수단 보기는 대분류 기준입니다. 시리즈·제품·색상 축과 기간 추이는 함께 선택하지 않습니다.",
-      "여기의 매출은 상품 금액입니다. 배송수단별 운임 수입이나 배송비 합계가 아닙니다."
+      "배송수단 필터를 사용하면 전체 조회 대상 자체가 해당 수단으로 좁혀집니다. 모든 수단의 주문건수를 보려면 필터를 전체로 둡니다.",
+      "현장건수는 금액이나 수량을 나누어 계산하지 않습니다."
     ],
     "related": [
+      "shipping-sites",
       "shipping-filter",
-      "metrics",
-      "sales-basis"
+      "details"
     ]
   },
   "shipping-filter": {
-    "title": "배송수단 필터",
-    "intro": "전체는 모든 수단을 포함합니다. 개별 수단을 고르면 해당 수단의 품목만 남깁니다. 미지정은 주문에 배송수단이 연결되지 않은 품목입니다.",
-    "example": "업체별에서 화물만 선택하면 “화물을 사용한 업체의 상품 매출·품목 건수·수량”을 비교할 수 있습니다.",
+    "title": "배송수단 필터를 사용하면 무엇이 달라지나요?",
+    "intro": "필터는 현재 조회에 포함할 Order 자체를 선택합니다. 표의 현장건수·주문건수·수량·금액·그래프·출력에 같은 조건을 적용합니다.",
+    "steps": [
+      "전체를 선택하면 모든 수단의 주문을 조회합니다.",
+      "특정 수단을 선택하면 그 수단의 주문만 포함됩니다.",
+      "수단별 전체 비교는 상세팝업의 배송수단별 내역을 사용합니다."
+    ],
+    "example": "택배만 선택하면 주문건수·수량에는 택배 주문만 포함되고 현장건수는 0건입니다. 전체로 바꾸면 모든 주문과 현장배송 묶음을 함께 봅니다.",
     "tips": [
-      "같은 이름이어도 수단번호가 다르면 구분됩니다.",
-      "미지정도 전체 합계에 포함되므로 미지정 행을 임의로 빼면 전체 합계와 달라질 수 있습니다."
+      "담당자 필터·담당자별 보기는 직배송·현장배송 범위에만 적용됩니다.",
+      "미지정 수단을 현장배송으로 추정하지 않습니다."
     ],
     "related": [
-      "shipping",
-      "search"
+      "shipping-sites",
+      "shipping-handlers"
     ]
   },
   "sales-basis": {
@@ -365,6 +369,89 @@ const TOPICS = {
       "units",
       "details"
     ]
+  },
+  "shipping-counts": {
+    "title": "Task·현장·주문·수량의 차이",
+    "intro": "Task는 발주묶음, Order는 품목별 주문, 현장은 네 배송 조건으로 묶은 현장배송 대상입니다. 서로 다른 숫자이므로 섞어 더하지 않습니다.",
+    "steps": [
+      "Task 수는 서로 다른 Task ID의 수입니다. 필요할 때 선택 지표로 추가할 수 있습니다.",
+      "현장건수는 출고일·실제 배송지·배송수단·현재 담당자가 모두 같은 현장배송 주문을 묶은 수입니다.",
+      "주문건수는 Order 1개당 1건, 순수량은 저장된 수량 합계입니다."
+    ],
+    "example": "같은 현장 조건의 제품 수량 1·2·3이 별도 주문이면 현장 1건·주문 3건·순수량 6개입니다. Task가 여러 개여도 네 배송 조건이 같으면 한 현장입니다.",
+    "tips": [
+      "회수 수량은 음수 부호를 유지합니다. 같은 현장의 수량 합계가 0이 되어도 현장 자체를 임의로 지우지 않습니다.",
+      "전체 현장 합계는 행별 숫자를 단순 합산하지 않고 고유 현장을 다시 셉니다."
+    ],
+    "related": [
+      "shipping-sites",
+      "shipping-handlers",
+      "details"
+    ]
+  },
+  "shipping-handlers": {
+    "title": "담당자별 현장·주문·수량 비교",
+    "intro": "직배송·현장배송을 현재 담당자별로 나누어 봅니다. 현장건수는 현장배송만 네 조건으로 묶고, 주문건수와 순수량은 직배송·현장배송의 조회 주문을 함께 셉니다.",
+    "steps": [
+      "배송 집계 보기에서 배송 담당자별을 선택합니다.",
+      "현장건수·주문건수·순수량 지표를 비교하고 필요하면 지표를 추가합니다.",
+      "상세팝업의 담당자 요약이나 현장별 묶음에서 담당자·현장을 좁힙니다."
+    ],
+    "example": "한 담당자에게 같은 현장의 현장배송 주문 3건과 직배송 주문 2건이 있으면 현장 1건·주문 5건으로 표시합니다. 같은 현장 주소라도 다른 담당자가 배송하면 서로 다른 현장건수입니다.",
+    "tips": [
+      "동명이인도 직원번호로 구분합니다. 담당자 ID가 현장 묶음 조건에 포함됩니다.",
+      "담당자가 빠진 주문은 배정 실적으로 추정하지 않고 현장 집계 확인필요로 안내합니다. 다른 수단에 남은 담당자 값은 배송 담당자 실적으로 붙이지 않습니다.",
+      "현재 배정 기준이므로 재배정하면 현장 묶음과 담당자별 수치가 바뀝니다. 과거 실제 처리자 이력이나 배송완료일 실적과는 다릅니다."
+    ],
+    "related": [
+      "shipping-sites",
+      "details",
+      "exports"
+    ]
+  },
+  "as-handlers": {
+    "title": "AS 담당자별 처리현황",
+    "intro": "선택한 신청기간에 접수된 AS를 현재 배정된 AS 담당자별로 나누어 전체·완료·미완료 건수를 확인합니다.",
+    "steps": [
+      "조회 설정에서 “담당자별 처리현황 보기”를 누르면 담당자별 표와 완료·미완료 비교 그래프를 바로 조회합니다.",
+      "행 시작 기준을 “AS 담당자별”로 직접 선택하거나 보조 행 항목으로 담당자를 추가할 수도 있습니다.",
+      "담당자 필터로 한 명을 선택한 뒤 업체·대분류·사유·비용·수납 조건을 더해 필요한 대상을 좁힙니다.",
+      "완료·미완료 숫자를 누르면 그 숫자에 포함된 신청만 상세로 열립니다. 상세 처리 구분에서도 전체·완료·미완료를 바꿀 수 있습니다."
+    ],
+    "example": "11월 신청 AS 20건 중 현재 완료 15건·진행/요청 5건이면 해당 담당자는 전체 20건·완료 15건·미완료 5건입니다. 상세에서는 업체·제품·사유와 현재 담당자를 확인합니다.",
+    "tips": [
+      "신청 1개=1건이며 수리 부품 수량이나 방문 횟수가 아닙니다. 취소를 포함하면 전체=완료+미완료+취소입니다.",
+      "기간은 신청일 기준입니다. 11월 접수분이 12월에 완료되면 11월 신청분의 현재 완료건수에 반영됩니다. 12월 완료일 실적을 뜻하지 않습니다.",
+      "현재 담당자 기준이므로 재배정 시 수치가 바뀝니다. 동명이인은 직원번호로 구분하며 미지정도 별도 포함합니다."
+    ],
+    "related": [
+      "as-basis",
+      "as-dimensions",
+      "details"
+    ]
+  },
+  "shipping-sites": {
+    "title": "현장건수와 주문건수는 어떻게 다른가요?",
+    "intro": "현장건수는 현장배송 주문을 현재 출고일·실제 배송지·배송수단·배송담당자로 묶은 수입니다. 네 조건이 모두 같아야 1건이며, 주문건수와 수량은 따로 유지합니다.",
+    "steps": [
+      "기본 표에서 현장건수·주문건수·순수량을 함께 봅니다. 주문건수와 순수량에는 현재 조회 조건의 모든 배송수단이 포함됩니다.",
+      "현장건수 숫자를 누르면 현장별 묶음이 펼쳐집니다. 같은 날짜·주소여도 배송수단 ID나 담당자 ID가 다르면 다른 현장입니다.",
+      "현장 행의 상세보기를 누르면 해당 현장에 포함된 업체·제품별 주문과 수량을 확인합니다.",
+      "배송수단별 내역에서는 화물·택배·직배송 등을 주문건수와 수량으로 나눠 봅니다. 현장건수는 현장배송에만 표시합니다."
+    ],
+    "example": "상부장 1개·하부장 2개·슬라이드장 3개가 서로 다른 Order여도 출고일·배송지·수단·담당자가 같으면 현장 1건·주문 3건·순수량 6개입니다.",
+    "tips": [
+      "배송지에는 동·호수 같은 상세주소도 포함합니다. 공백·시/도 표기 등을 기존 배송주소 규칙으로 정규화하며, 서로 다른 건물번호·동호수가 합쳐지지 않도록 숫자 경계도 구분합니다.",
+      "Task·업체는 묶음 조건이 아닙니다. 같은 현장이 여러 업체·제품·발주일 행에 포함될 수 있어 행별 현장건수를 더하면 전체 합계보다 클 수 있습니다. 전체 합계·그래프 순위는 원본에서 중복을 제거합니다.",
+      "출고일·실제 주소·수단 식별정보·담당자가 부족한 현장배송 주문은 현장건수에서 제외합니다. 주문건수·수량에는 남기고 확인필요 주문으로 안내합니다.",
+      "조회와 추이의 기간은 발주일이고 현장을 묶는 날짜는 출고일입니다. 실제 방문 이력이나 배송완료일 실적은 아닙니다. 날짜·주소·담당자가 수정되면 묶음도 다시 계산합니다.",
+      "주소 필터·지역 요약은 업체의 등록주소 기준이고 현장 묶음은 주문의 실제 배송지 기준입니다. 현장건수는 명세서 장수나 배송비 청구 건수를 뜻하지 않습니다."
+    ],
+    "related": [
+      "shipping-handlers",
+      "details",
+      "exports"
+    ]
   }
 };
 const METRIC_EXAMPLES = {
@@ -451,6 +538,18 @@ const METRIC_EXAMPLES = {
   "uncollectedCost": [
     "현재 유상 수납 대기 금액이 어느 업체에 많은지 확인합니다.",
     "미수납 건수와 함께 보면 소수의 큰 금액인지 많은 소액 신청인지 비교할 수 있습니다."
+  ],
+  "siteDeliveryCount": [
+    "같은 날짜·주소·수단·담당자의 제품 1·2·3개 주문은 현장 1건·주문 3건·순수량 6개입니다.",
+    "현장건수는 행별로 중복될 수 있으므로 전체 합계는 다시 계산합니다."
+  ],
+  "siteOrderCount": [
+    "위 예시의 현장배송 Order는 3건입니다. 현장건수 1건과 구별합니다.",
+    "확인필요 주문도 주문건수에는 포함합니다."
+  ],
+  "siteUnresolvedOrderCount": [
+    "현장배송인데 출고일이나 주소·담당자가 빠지면 현장건수에 넣지 않고 이 지표로 안내합니다.",
+    "상세의 실제 배송지·출고일·부족한 정보 표시를 확인해 주세요."
   ]
 };
 const registry={sales:[],as:[]};let dialog=null,opener=null;
@@ -474,7 +573,7 @@ function open(topic,anchor,metric,legacy){const d=ensureDialog();if(!d.open)open
   if(topic==="details")data={...data,intro:"표의 상세보기를 누르면 해당 업체·대분류·사유·기간에 포함된 실제 AS 신청을 확인합니다.",tips:["선택 사유와 저장된 원문 제목을 함께 확인해 분류 기준을 알 수 있습니다.","신청별 비용·처리·수납 상태를 보고 집계에 포함된 이유를 확인합니다.","상세의 합계는 선택한 행 전체이고 페이지를 바꾸어도 그대로입니다."],related:["as-basis","as-payment","exports"]};
  }
 
- if(topic==="metric"&&metric){const m=registry[metric.domain||domain()].find(x=>x.code&&x.code===metric.code||x.key&&x.key===metric.key)||metric;const examples=METRIC_EXAMPLES[m.key];data={title:m.label+(m.unit?" ("+m.unit+")":""),intro:m.help||"선택한 대상의 해당 숫자를 집계합니다.",example:examples?.[0]||"표에 추가하면 업체·제품·사유 등의 행마다 이 지표를 비교할 수 있습니다. 그래프에서도 선택해 흐름과 차이를 볼 수 있습니다.",tips:[examples?.[1]||"다른 단위와 비교할 때는 각 축의 단위를 확인해 주세요.",(domain()==="sales"&&element("analyticsDeliveryView")?.value==="COMPOSITION"?"현재 배송수단 구성 보기에서는 기준 지표 1개를 배송수단 색상별로 비교합니다. 여러 지표를 함께 보려면 기존 업체·제품 비교 또는 배송수단별 합계로 바꾸세요.":"표에서 항목을 삭제하면 그래프에서도 빠집니다. 그래프는 최대 "+limit()+"개를 선택할 수 있습니다.")],related:(metric.domain||domain())==="as"?["as-basis","as-handlers","as-payment","details"]:["taskGroupCount","deliveryCount","deliveryDoneCount","deliveryPendingCount","nonDeliveryCount","directDeliveryCount","siteDeliveryCount"].includes(m.key)?["shipping-counts","shipping-handlers","details"]:["sales-basis","sales-types","units"]};}
+ if(topic==="metric"&&metric){const m=registry[metric.domain||domain()].find(x=>x.code&&x.code===metric.code||x.key&&x.key===metric.key)||metric;const examples=METRIC_EXAMPLES[m.key];data={title:m.label+(m.unit?" ("+m.unit+")":""),intro:m.help||"선택한 대상의 해당 숫자를 집계합니다.",example:examples?.[0]||"표에 추가하면 업체·제품·사유 등의 행마다 이 지표를 비교할 수 있습니다. 그래프에서도 선택해 흐름과 차이를 볼 수 있습니다.",tips:[examples?.[1]||"다른 단위와 비교할 때는 각 축의 단위를 확인해 주세요.",(domain()==="sales"&&element("analyticsDeliveryView")?.value==="COMPOSITION"?"현재 배송수단 구성 보기에서는 기준 지표 1개를 배송수단 색상별로 비교합니다. 여러 지표를 함께 보려면 기존 업체·제품 비교 또는 배송수단별 합계로 바꾸세요.":"표에서 항목을 삭제하면 그래프에서도 빠집니다. 그래프는 최대 "+limit()+"개를 선택할 수 있습니다.")],related:(metric.domain||domain())==="as"?["as-basis","as-handlers","as-payment","details"]:["taskGroupCount","deliveryCount","deliveryDoneCount","deliveryPendingCount","nonDeliveryCount","directDeliveryCount","siteDeliveryCount","siteOrderCount","siteUnresolvedOrderCount"].includes(m.key)?["shipping-sites","shipping-handlers","details"]:["sales-basis","sales-types","units"]};}
  if(topic==="legacy")data={title:"이 항목은 어떻게 사용하나요?",intro:legacy,example:"조건·지표를 추가한 뒤 조회하면 그 범위의 결과를 확인할 수 있습니다. 숫자의 포함 범위가 궁금하면 지표 옆 도움말을 확인해 주세요.",related:["rows","metrics",domain()==="as"?"as-basis":"sales-basis"]};
  d.replaceChildren();const header=node("header",null,"analytics-guide-header"),title=node("h2",data.title);title.id="analyticsGuideTitle";title.tabIndex=-1;const close=node("button","×","analytics-guide-close");close.type="button";close.setAttribute("aria-label","도움말 닫기");close.onclick=()=>d.close();header.append(title,close);d.append(header);
  const body=node("div",null,"analytics-guide-body"),intro=node("p",data.intro,"analytics-guide-intro");intro.id="analyticsGuideIntro";body.append(intro);
@@ -483,9 +582,11 @@ function open(topic,anchor,metric,legacy){const d=ensureDialog();if(!d.open)open
  if(data.tips?.length){body.append(node("h3","숫자를 읽을 때 확인할 점"));const list=node("ul");data.tips.forEach(text=>list.append(node("li",text)));body.append(list);}
  if(data.related?.length){const related=node("nav",null,"analytics-guide-related");related.setAttribute("aria-label","관련 도움말");related.append(node("h3","함께 보면 좋은 설명"));for(const key of data.related){const b=node("button",TOPICS[key].title);b.type="button";b.onclick=()=>open(key,b);related.append(b);}body.append(related);}
  d.append(body);const footer=node("footer",null,"analytics-guide-footer"),done=node("button","확인","btn btn-primary");done.type="button";done.onclick=()=>d.close();footer.append(node("small","도움말을 열어도 조회 조건과 선택 항목은 바뀌지 않습니다."),done);d.append(footer);if(!d.open)d.showModal();title.focus({preventScroll:true});}
-Object.assign(TOPICS,{"shipping-counts": {"title": "Task·주문·배송·수량의 차이", "intro": "한 번 발주한 묶음(Task), 그 안의 품목(Order), 저장 수량은 서로 다릅니다. 배송건수는 배송수단이 지정된 Order 기준이며 실제 방문 횟수가 아닙니다.", "steps": ["Task 수는 조회 범위에서 서로 다른 Task 번호를 셉니다.", "주문건수는 Order 번호를 셉니다. 제품별로 별도 Order면 각각 1건입니다.", "배송건수는 수단이 지정된 Order를 1건씩 셉니다. 미배송·수단 미지정은 별도 건수로 구분합니다.", "배송완료 건수는 그중 현재 배송완료 상태만 셉니다. 생산완료·출고완료를 배송완료로 추정하지 않습니다."], "example": "한 업체의 Task 1개 안에 현장배송 제품 A 수량 1과 B 수량 2가 별도 Order로 있으면 Task 1건·주문 2건·현장배송 2건·순수량 3개입니다.", "tips": ["Task 하나가 서로 다른 제품·수단·담당자 행에 걸치면 각 행의 Task 수를 더한 값이 전체 고유 Task 수보다 클 수 있습니다. 전체 합계와 그래프 순위는 중복을 제거한 값으로 계산합니다.", "수량은 회수의 음수 부호를 유지합니다. 건수는 음수 수량도 Order 1개당 1건입니다.", "기간은 발주일 기준이며 현재 상태를 조회합니다. 실제 방문 횟수·이동 경로·배송완료일 실적으로 해석하지 않습니다."], "related": ["shipping-handlers", "shipping", "details"]}, "shipping-handlers": {"title": "배송 담당자별 분석과 상세", "intro": "직배송·현장배송만 현재 배정된 배송 담당자별로 분석합니다. 화물·택배·방문·미배송에는 담당자 실적을 붙이지 않습니다.", "steps": ["조회 설정의 배송수단 분석에서 “배송 담당자별 · 직배송/현장배송”을 선택합니다.", "Task 수·주문건수·배송건수·직배송·현장배송·완료·미완료·순수량을 함께 볼 수 있습니다. 그래프는 기본적으로 직배송과 현장배송을 비교합니다.", "담당자 필터로 한 명을 좁히거나 담당자 미지정을 확인합니다. 업체/제품 검색은 기존 대상에 그대로 적용됩니다.", "상세보기를 누르면 어떤 업체의 어떤 제품이 몇 개씩 포함됐는지 확인합니다. 기존 배송수단 상세의 “배송 담당자별 집계”를 펼쳐도 담당자별로 좁힐 수 있습니다."], "example": "현장배송 2건·수량 3개의 담당자가 같은 분이면 해당 담당자 아래 2건·3개로 표시합니다. 두 Order의 담당자가 다르면 각자 1건씩 표시됩니다.", "tips": ["동명이인은 직원번호로 구분합니다. 비활성 계정도 저장된 담당자로 남아 있으면 누락하지 않습니다.", "현재 담당자 미지정도 별도 그룹에 포함합니다. 다른 수단에 저장된 담당자가 있더라도 이 분석에서는 배송 담당자 실적으로 집계하지 않습니다.", "재배정하면 과거 발주기간을 조회해도 현재 담당자에게 집계됩니다. 과거 실제 처리자 이력·완료일별 실적과는 다릅니다."], "related": ["shipping-counts", "details", "exports"]}, "as-handlers": {"title": "AS 담당자별 처리현황", "intro": "선택한 신청기간에 접수된 AS를 현재 배정된 AS 담당자별로 나누어 전체·완료·미완료 건수를 확인합니다.", "steps": ["조회 설정에서 “담당자별 처리현황 보기”를 누르면 담당자별 표와 완료·미완료 비교 그래프를 바로 조회합니다.", "행 시작 기준을 “AS 담당자별”로 직접 선택하거나 보조 행 항목으로 담당자를 추가할 수도 있습니다.", "담당자 필터로 한 명을 선택한 뒤 업체·대분류·사유·비용·수납 조건을 더해 필요한 대상을 좁힙니다.", "완료·미완료 숫자를 누르면 그 숫자에 포함된 신청만 상세로 열립니다. 상세 처리 구분에서도 전체·완료·미완료를 바꿀 수 있습니다."], "example": "11월 신청 AS 20건 중 현재 완료 15건·진행/요청 5건이면 해당 담당자는 전체 20건·완료 15건·미완료 5건입니다. 상세에서는 업체·제품·사유와 현재 담당자를 확인합니다.", "tips": ["신청 1개=1건이며 수리 부품 수량이나 방문 횟수가 아닙니다. 취소를 포함하면 전체=완료+미완료+취소입니다.", "기간은 신청일 기준입니다. 11월 접수분이 12월에 완료되면 11월 신청분의 현재 완료건수에 반영됩니다. 12월 완료일 실적을 뜻하지 않습니다.", "현재 담당자 기준이므로 재배정 시 수치가 바뀝니다. 동명이인은 직원번호로 구분하며 미지정도 별도 포함합니다."], "related": ["as-basis", "as-dimensions", "details"]}});
+
+
+
 const fieldTopics={
- analyticsDeliveryHandler:"shipping-handlers",asHandler:"as-handlers",asDetailKind:"as-handlers",analyticsChartType:"chart-type",analyticsChartMetric:"chart-range",analyticsChartLimit:"chart-range",analyticsChartSortDir:"sort",analyticsTimeGrouping:"trend",analyticsKeyword:"search",analyticsDeliveryView:"shipping",analyticsDeliveryMethod:"shipping-filter",fromDate:"period",toDate:"period",analyticsSortKey:"sort",analyticsSortDir:"sort",analyticsPageSize:"sort",
+ analyticsDeliveryHandler:"shipping-handlers",asHandler:"as-handlers",asDetailKind:"as-handlers",analyticsChartType:"chart-type",analyticsChartMetric:"chart-range",analyticsChartLimit:"chart-range",analyticsChartSortDir:"sort",analyticsTimeGrouping:"trend",analyticsKeyword:"search",analyticsDeliveryView:"shipping-sites",analyticsDeliveryMethod:"shipping-filter",fromDate:"period",toDate:"period",analyticsSortKey:"sort",analyticsSortDir:"sort",analyticsPageSize:"sort",
  asFrom:"period",asTo:"period",asCompany:"search",asCategory:"as-reason",asReason:"as-reason",asCharge:"as-payment",asPayment:"as-payment",asPrimary:"rows",asTime:"trend",asDimensionSelect:"as-dimensions",asChartType:"chart-type",asChartLimit:"chart-range",asSortKey:"sort",asSortDir:"sort",asPageSize:"sort",
  analyticsDetailKind:"details",analyticsDetailDay:"period",analyticsDetailSort:"sort",analyticsDetailKeyword:"search"
 };

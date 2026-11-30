@@ -2,8 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none" data-preloader="disable">
   <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
   <body data-chart-limit="8" th:attr="data-chart-limit=${chartMetricLimit}" class="twocolumn-panel analytics-page">
-    <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-review-r4">
-    <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-review-r4">
+    <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-site-r5">
+    <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-site-r5">
 <div id="layout-wrapper">
       <header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
       <div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
@@ -82,13 +82,13 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/administration/assets/libs/sortablejs/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="/administration/assets/js/analytics-feedback.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics-http.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics-guide.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics-chart.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics-views.js?v=20261130-review-r4"></script>
-    <script src="/administration/assets/js/analytics-workspace.js?v=20261130-review-r4"></script>
+    <script src="/administration/assets/js/analytics-feedback.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics-http.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics-guide.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics-chart.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics-views.js?v=20261130-site-r5"></script>
+    <script src="/administration/assets/js/analytics-workspace.js?v=20261130-site-r5"></script>
     <!--✅ 주소 선택 모달-->
     <div class="modal fade" id="addressSelectModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -202,17 +202,26 @@
           </div>
           <div class="modal-body">
             <div class="analytics-detail-filters">
-              <label>유형<select id="analyticsDetailKind"><option value="ALL">현재 범위 전체</option><option value="DELIVERY">배송 대상 주문</option><option value="DELIVERY_DONE">배송완료 주문</option><option value="DELIVERY_PENDING">배송 미완료 주문</option><option value="NON_DELIVERY">미배송·수단 미지정</option><option value="DIRECT_DELIVERY">직배송 주문</option><option value="SITE_DELIVERY">현장배송 주문</option><option value="REVENUE_RECOGNIZED">일반 매출 반영 품목</option><option value="REVENUE_PENDING">생산대기 금액 대상 품목</option><option value="PAID_RECOGNIZED">유상 매출 반영 품목</option><option value="COLLECTION_RECOGNIZED">회수 매출 반영 품목</option><option value="ADJUSTMENT_RECOGNIZED">조정 매출 반영 품목</option><option value="PAID">유상 주문</option><option value="RETURN">0원 반품용</option><option value="COLLECTION">회수</option><option value="PRODUCTION_REQUEST">생산 요청</option><option value="PRODUCTION_DONE">생산 완료</option><option value="PRODUCTION_PENDING">생산 대기</option><option value="ADJUSTMENT">기타 조정</option></select></label>
-              <label>날짜별 건수<select id="analyticsDetailDay"><option value="">날짜 전체</option></select></label>
-              <label class="analytics-detail-keyword">업체·상품·날짜 검색<input id="analyticsDetailKeyword" type="search" maxlength="100" placeholder="어느 업체의 어떤 상품인지 검색"></label>
+              <label>유형<select id="analyticsDetailKind"><option value="ALL">현재 범위 전체</option><option value="DELIVERY">배송 대상 주문</option><option value="DELIVERY_DONE">배송완료 주문</option><option value="DELIVERY_PENDING">배송 미완료 주문</option><option value="NON_DELIVERY">미배송·수단 미지정</option><option value="DIRECT_DELIVERY">직배송 주문</option><option value="SITE_DELIVERY">현장건수·현장배송 주문</option><option value="SITE_UNRESOLVED">현장 집계 확인필요</option><option value="REVENUE_RECOGNIZED">일반 매출 반영 품목</option><option value="REVENUE_PENDING">생산대기 금액 대상 품목</option><option value="PAID_RECOGNIZED">유상 매출 반영 품목</option><option value="COLLECTION_RECOGNIZED">회수 매출 반영 품목</option><option value="ADJUSTMENT_RECOGNIZED">조정 매출 반영 품목</option><option value="PAID">유상 주문</option><option value="RETURN">0원 반품용</option><option value="COLLECTION">회수</option><option value="PRODUCTION_REQUEST">생산 요청</option><option value="PRODUCTION_DONE">생산 완료</option><option value="PRODUCTION_PENDING">생산 대기</option><option value="ADJUSTMENT">기타 조정</option></select></label>
+              <label>발주일별 주문건수<select id="analyticsDetailDay"><option value="">날짜 전체</option></select></label>
+              <label class="analytics-detail-keyword">주문·현장 검색<input id="analyticsDetailKeyword" type="search" maxlength="100" placeholder="업체·상품·출고일·배송지·담당자·#주문번호"></label>
               <label>정렬<select id="analyticsDetailSort"><option value="date-desc">최신 발주부터</option><option value="date-asc">오래된 발주부터</option><option value="company-asc">업체명순</option><option value="product-asc">상품명순</option><option value="quantity-desc">수량 큰 값부터</option><option value="supplyAmount-desc">공급가액 큰 값부터</option><option value="supplyAmount-asc">공급가액 작은 값부터</option><option value="vatAmount-desc">부가세 큰 값부터</option><option value="vatAmount-asc">부가세 작은 값부터</option><option value="amount-desc">합계 큰 값부터</option><option value="amount-asc">합계 작은 값부터</option></select></label>
             </div>
             <div id="analyticsDetailsLoading" class="analytics-feedback mb-3" hidden=""></div>
             <div id="analyticsDetailsMessage" class="small text-muted mb-2" role="status"></div>
+            <section id="analyticsSiteSection" class="analytics-handler-summary analytics-site-summary" hidden>
+              <details id="analyticsSiteDisclosure"><summary>현장별 묶음 <span id="analyticsSiteCount"></span><span class="help-q" data-analytics-help="shipping-sites">?</span></summary>
+                <p class="small text-muted">출고일·실제 배송지(상세주소 포함)·배송수단·현재 담당자가 모두 같을 때 한 현장입니다. 아래 건수·상태·수량은 현재 상세 조회 범위에 포함된 주문 기준입니다.</p>
+                <p id="analyticsSiteIssues" class="analytics-site-issues" hidden></p>
+                <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>출고일</th><th>실제 배송지·업체</th><th>수단·담당자</th><th>주문건수</th><th>순수량</th><th>현재 조회 주문 상태</th><th>상세</th></tr></thead><tbody id="analyticsSiteBody"></tbody></table></div>
+                <div class="analytics-site-pagination"><button type="button" id="analyticsSitePrev" class="btn btn-sm btn-light border" disabled>이전 현장</button><span id="analyticsSitePage"></span><button type="button" id="analyticsSiteNext" class="btn btn-sm btn-light border" disabled>다음 현장</button></div>
+              </details>
+            </section>
+            <section id="analyticsMethodSummarySection" class="analytics-handler-summary" hidden><details open><summary>배송수단별 내역 <span class="help-q" data-analytics-help="shipping-sites">?</span></summary><p class="small text-muted">수단별 Order 수와 수량을 비교합니다. 현장건수는 현장배송에만 표시하며 다른 수단은 ‘—’입니다.</p><div class="table-responsive"><table class="table table-bordered"><thead><tr><th>배송수단</th><th>현장건수</th><th>주문건수</th><th>순수량</th><th>상세</th></tr></thead><tbody id="analyticsMethodSummaryBody"></tbody></table></div></details></section>
             <section id="analyticsHandlerSummarySection" class="analytics-handler-summary" hidden>
               <details id="analyticsHandlerSummaryDisclosure"><summary>배송 담당자별 집계 <span id="analyticsHandlerSummaryCount"></span><span class="help-q" data-analytics-help="shipping-handlers">?</span></summary>
                 <p class="small text-muted">현재 상세 조건 전체의 직배송·현장배송만 집계합니다. 담당자 이름의 상세보기를 누르면 해당 품목으로 좁혀집니다. 현재 배정 기준이며 발주일로 조회합니다.</p>
-                <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>현재 배송 담당자</th><th>Task 수</th><th>배송건수</th><th>직배송</th><th>현장배송</th><th>배송완료</th><th>미완료</th><th>순수량</th><th>상세</th></tr></thead><tbody id="analyticsHandlerSummaryBody"></tbody></table></div>
+                <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>현재 배송 담당자</th><th>현장건수</th><th>주문건수 · 직배송/현장배송</th><th>순수량</th><th>상세</th></tr></thead><tbody id="analyticsHandlerSummaryBody"></tbody></table></div>
               </details>
             </section>
             <button type="button" id="analyticsHandlerDetailReset" class="btn btn-sm btn-light border mb-3" hidden>처음 선택한 상세 범위로 돌아가기</button>
@@ -229,7 +238,7 @@
                     <th scope="col" data-column-key="supplyAmount" class="text-end analytics-detail-number">공급가액 · 대기 포함</th>
                     <th scope="col" data-column-key="vatAmount" class="text-end analytics-detail-number">부가세 · 대기 포함</th>
                     <th scope="col" data-column-key="amount" class="text-end analytics-detail-number">상품금액 · 대기 포함</th><th scope="col" data-column-key="recognizedAmount" class="text-end analytics-detail-number">일반 매출 반영액</th><th scope="col" data-column-key="pendingAmount" class="text-end analytics-detail-number">생산대기 금액</th>
-                    <th scope="col" data-column-key="status">상태</th><th scope="col" data-column-key="deliveryHandler">배송 담당자 · 직배송/현장배송</th><th scope="col" data-column-key="taskId" class="text-end analytics-detail-number">Task 번호</th>
+                    <th scope="col" data-column-key="status">상태</th><th scope="col" data-column-key="shipping">출고일·실제 배송지</th><th scope="col" data-column-key="deliveryHandler">배송 담당자 · 직배송/현장배송</th><th scope="col" data-column-key="taskId" class="text-end analytics-detail-number">Task 번호</th>
                     <th scope="col" data-column-key="id" class="text-end analytics-detail-number">품목번호</th>
                   </tr>
                 </thead>
@@ -303,10 +312,10 @@
           </div>
           <label class="analytics-search"><span>대상 검색</span><input id="analyticsKeyword" type="search" maxlength="100" placeholder="업체별은 업체명, 제품별은 분류·시리즈·제품·색상" class="form-control"></label>
           <div class="analytics-delivery-controls">
-            <label>배송수단 분석<select id="analyticsDeliveryView"><option value="NONE">기존 업체·제품 비교</option><option value="METHOD">배송수단별 합계</option><option value="COMPOSITION">업체·제품별 배송수단 구성</option><option value="HANDLER">배송 담당자별 · 직배송/현장배송</option></select></label>
+            <label>배송 집계 보기<select id="analyticsDeliveryView"><option value="NONE">업체·제품별 현장건수</option><option value="HANDLER">배송 담당자별 · 현장/주문/수량</option></select></label>
             <label>배송수단 필터<select id="analyticsDeliveryMethod"><option value="ALL">전체</option><option value="UNASSIGNED">배송수단 미지정</option></select></label>
             <label>배송 담당자 필터<select id="analyticsDeliveryHandler"><option value="ALL">전체 담당자·수단</option><option value="UNASSIGNED">담당자 미지정 · 직배송/현장배송</option></select></label>
-            <button type="button" id="analyticsDeliveryPreset" class="btn btn-light border">배송 집계 지표 선택</button>
+            <button type="button" id="analyticsDeliveryPreset" class="btn btn-light border">현장건수·주문건수·순수량 보기</button>
             <p id="analyticsHandlerOptionsMessage" class="small text-muted" role="status" hidden></p>
             <p id="analyticsDeliveryHelp" class="small text-muted">업체별 또는 제품별을 먼저 선택해 주세요. 배송수단 구성은 한 지표를 배송수단 색상별로 비교합니다.</p>
           </div>

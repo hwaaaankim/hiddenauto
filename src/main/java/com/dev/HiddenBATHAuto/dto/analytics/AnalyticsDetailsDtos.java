@@ -16,6 +16,7 @@ public final class AnalyticsDetailsDtos {
   private String period;
   private String deliveryMethod;
   private String deliveryHandler;
+  private String siteKey;
  }
  @Data public static class Request {
   private AnalyticsQueryRequest query;
@@ -27,11 +28,16 @@ public final class AnalyticsDetailsDtos {
   private String sortDir="desc";
   private int page;
   private int size=50;
+  private int sitePage;
+  private int siteSize=10;
  }
  @Data @Builder public static class Row {
   private Long orderId;
   private Long taskId;
   private String deliveryHandler;
+  private String deliveryDate;
+  private String deliveryAddress;
+  private String siteIssue;
   private String date;
   private String dateTime;
   private Long companyId;
@@ -59,6 +65,8 @@ public final class AnalyticsDetailsDtos {
  }
  @Data @Builder public static class Response {
   private List<HandlerSummary> handlers;
+  private List<MethodSummary> methods;
+  private SitePage sites;
   private List<Row> rows;
   private List<Day> days;
   private long totalRows;
@@ -70,5 +78,29 @@ public final class AnalyticsDetailsDtos {
   private String key;
   private String name;
   private Map<String,Long> metrics;
+ }
+ @Data @Builder public static class MethodSummary {
+  private String key;
+  private String name;
+  private boolean site;
+  private Map<String,Long> metrics;
+ }
+ @Data @Builder public static class SiteSummary {
+  private String key;
+  private String date;
+  private String address;
+  private String method;
+  private String handler;
+  private String companies;
+  private long orderCount;
+  private long quantity;
+  private long completedOrderCount;
+ }
+ @Data @Builder public static class SitePage {
+  private List<SiteSummary> rows;
+  private long totalRows;
+  private long unresolvedOrderCount;
+  private int page;
+  private int size;
  }
 }
