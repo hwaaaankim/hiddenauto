@@ -69,8 +69,8 @@ public class AnalyticsExcelExporter {
             List<AnalyticsQueryResponse.ColumnMeta> metrics = columns.stream()
                     .filter(c -> c.getUnit() != null).toList();
             if (totals != null) {
-                r = writeLine(summarySheet, r, "상품 매출: 공급가액 + 부가세 = 합계 (배송·포장비 제외)");
-                for (var metric : List.of(AnalyticsMetric.SUPPLY_AMOUNT, AnalyticsMetric.VAT_AMOUNT, AnalyticsMetric.SALES)) {
+                r = writeLine(summarySheet, r, "일반 매출·생산대기·포함 합계와 각 구간의 공급가액·부가세 (배송·포장비 제외)");
+                for (var metric : List.of(AnalyticsMetric.SALES,AnalyticsMetric.PENDING_SALES,AnalyticsMetric.SALES_INCLUDING_PENDING,AnalyticsMetric.SUPPLY_AMOUNT,AnalyticsMetric.VAT_AMOUNT,AnalyticsMetric.PENDING_SUPPLY_AMOUNT,AnalyticsMetric.PENDING_VAT_AMOUNT,AnalyticsMetric.SUPPLY_INCLUDING_PENDING,AnalyticsMetric.VAT_INCLUDING_PENDING)) {
                     Row line = summarySheet.createRow(r++);
                     line.createCell(0).setCellValue(metric.label() + " (원)");
                     Cell amount = line.createCell(1);
@@ -207,7 +207,7 @@ public class AnalyticsExcelExporter {
                                       AnalyticsQueryResponse.Totals totals, CellStyle headerStyle, CellStyle bodyStyle) {
         Sheet sheet = workbook.createSheet("주문생산회수비교");
         List<AnalyticsQueryResponse.ColumnMeta> identities = selectedColumns.stream().filter(c -> c.getUnit() == null).toList();
-        List<AnalyticsMetric> metrics = List.of(AnalyticsMetric.SUPPLY_AMOUNT, AnalyticsMetric.VAT_AMOUNT, AnalyticsMetric.SALES,
+        List<AnalyticsMetric> metrics = List.of(AnalyticsMetric.SUPPLY_AMOUNT, AnalyticsMetric.VAT_AMOUNT, AnalyticsMetric.SALES,AnalyticsMetric.PENDING_SALES,AnalyticsMetric.SALES_INCLUDING_PENDING,AnalyticsMetric.PENDING_SUPPLY_AMOUNT,AnalyticsMetric.PENDING_VAT_AMOUNT,AnalyticsMetric.SUPPLY_INCLUDING_PENDING,AnalyticsMetric.VAT_INCLUDING_PENDING,
                 AnalyticsMetric.TASK_COUNT, AnalyticsMetric.QTY, AnalyticsMetric.PAID_COUNT, AnalyticsMetric.PAID_QTY, AnalyticsMetric.PAID_SALES,
                 AnalyticsMetric.RETURN_COUNT, AnalyticsMetric.RETURN_QTY, AnalyticsMetric.PRODUCTION_REQUEST_QTY,
                 AnalyticsMetric.PRODUCTION_DONE_QTY, AnalyticsMetric.PRODUCTION_PENDING_QTY,

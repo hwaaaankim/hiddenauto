@@ -10,6 +10,7 @@ public class AsAnalyticsRequest {
     private List<String> dimensions=List.of();
     private String timeGrouping="NONE";
     private String companyKeyword="";
+    private String handler="ALL";
     private String category="ALL";
     private String reason="ALL";
     private String charge="ALL";

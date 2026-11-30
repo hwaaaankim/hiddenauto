@@ -33,8 +33,9 @@ public class AnalyticsQueryRequest {
 
     private String keyword;
     private List<String> recordKinds; // PAID/RETURN/COLLECTION/ADJUSTMENT; null = all
-    private String deliveryView = "NONE"; // NONE / METHOD / COMPOSITION
+    private String deliveryView = "NONE"; // NONE / METHOD / COMPOSITION / HANDLER
     private String deliveryMethod = "ALL"; // ALL / UNASSIGNED / delivery method ID
+    private String deliveryHandler = "ALL"; // Direct/site only: ALL / UNASSIGNED / member ID
     private String timeGrouping = "NONE"; // NONE/DAY/WEEK/MONTH
     private String chartType = "BAR"; // BAR/HORIZONTAL/LINE
     private List<String> chartMetrics;

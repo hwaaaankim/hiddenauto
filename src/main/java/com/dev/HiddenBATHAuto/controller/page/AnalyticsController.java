@@ -16,6 +16,7 @@ import com.dev.HiddenBATHAuto.dto.analytics.AnalyticsDetailsDtos;
 import com.dev.HiddenBATHAuto.dto.analytics.AnalyticsQueryResponse;
 import com.dev.HiddenBATHAuto.service.analytics.AnalyticsExcelExporter;
 import com.dev.HiddenBATHAuto.service.analytics.AnalyticsService;
+import com.dev.HiddenBATHAuto.service.analytics.AnalyticsChartPolicy;
 import com.dev.HiddenBATHAuto.service.analytics.AnalyticsCsvExporter;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,13 +33,18 @@ public class AnalyticsController {
     private final AnalyticsExcelExporter excelExporter;
 
     @GetMapping
-    public String analyticsPage() {
+    public String analyticsPage(Model model) {
+        model.addAttribute("chartMetricLimit",AnalyticsChartPolicy.MAX_METRICS);
         return "administration/analytics/analytics";
     }
 
     @GetMapping("/api/delivery-methods")
     @ResponseBody
     public java.util.List<Map<String,String>> deliveryMethods() { return analyticsService.deliveryOptions(); }
+
+    @GetMapping("/api/delivery-handlers")
+    @ResponseBody
+    public java.util.List<Map<String,String>> deliveryHandlers() { return analyticsService.deliveryHandlerOptions(); }
 
     @PostMapping("/api/query")
     @ResponseBody

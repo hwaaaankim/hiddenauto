@@ -88,9 +88,9 @@
     document.addEventListener("DOMContentLoaded", () => {
         el("analyticsToolsToggle").addEventListener("click", () => toolsOpen ? closeTools() : openTools());
         el("analyticsToolsClose").addEventListener("click", () => closeTools());
-        document.addEventListener("keydown", event => { if (event.key === "Escape" && toolsOpen && !event.defaultPrevented) closeTools(); });
+        document.addEventListener("keydown", event => { if (event.key === "Escape" && !global.AnalyticsGuide?.isOpen() && toolsOpen && !event.defaultPrevented) closeTools(); });
         document.addEventListener("pointerdown", event => {
-            if (toolsOpen && !el("analyticsToolsPanel").contains(event.target) && !el("analyticsToolsToggle").contains(event.target)) closeTools(false);
+            if (!global.AnalyticsGuide?.isOpen() && toolsOpen && !el("analyticsToolsPanel").contains(event.target) && !el("analyticsToolsToggle").contains(event.target)) closeTools(false);
         });
         document.addEventListener("show.bs.modal", () => closeTools(false));
         for (const [id, view] of [["analyticsGraphTab", "GRAPH"], ["analyticsTableTab", "TABLE"]]) {
@@ -108,7 +108,7 @@
         for (const id of ["analyticsExcelBtn", "analyticsA4Btn", "analyticsCsvBtn", "analyticsPngBtn"]) el(id).addEventListener("click", () => closeTools(false));
         selectView("GRAPH");
         if (!yPrimary && !appliedRequest) {
-            setYPrimary("COMPANY"); xMetrics = ["SUPPLY_AMOUNT", "VAT_AMOUNT", "SALES", "TASK_COUNT", "QTY"]; sortKey = "sales"; renderAxisUI(); configureRevenueChart(); queryAndRender(true);
+            setYPrimary("COMPANY"); xMetrics = ["SALES", "PENDING_SALES", "SALES_INCLUDING_PENDING", "SUPPLY_AMOUNT", "VAT_AMOUNT", "TASK_COUNT", "QTY"]; sortKey = "sales"; renderAxisUI(); configureRevenueChart(); queryAndRender(true);
         }
         updateToolsStatus();
     });

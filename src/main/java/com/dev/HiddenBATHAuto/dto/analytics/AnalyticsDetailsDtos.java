@@ -15,6 +15,7 @@ public final class AnalyticsDetailsDtos {
   private List<String> path;
   private String period;
   private String deliveryMethod;
+  private String deliveryHandler;
  }
  @Data public static class Request {
   private AnalyticsQueryRequest query;
@@ -29,6 +30,8 @@ public final class AnalyticsDetailsDtos {
  }
  @Data @Builder public static class Row {
   private Long orderId;
+  private Long taskId;
+  private String deliveryHandler;
   private String date;
   private String dateTime;
   private Long companyId;
@@ -45,6 +48,8 @@ public final class AnalyticsDetailsDtos {
   private long supplyAmount;
   private long vatAmount;
   private long amount;
+  private long recognizedAmount;
+  private long pendingAmount;
   private String status;
   private String deliveryMethod;
  }
@@ -53,11 +58,17 @@ public final class AnalyticsDetailsDtos {
   private long count;
  }
  @Data @Builder public static class Response {
+  private List<HandlerSummary> handlers;
   private List<Row> rows;
   private List<Day> days;
   private long totalRows;
   private Map<String,Long> totals;
   private int page;
   private int size;
+ }
+ @Data @Builder public static class HandlerSummary {
+  private String key;
+  private String name;
+  private Map<String,Long> metrics;
  }
 }

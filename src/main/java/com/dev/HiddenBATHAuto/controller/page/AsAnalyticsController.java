@@ -12,8 +12,8 @@ import lombok.RequiredArgsConstructor;
 public class AsAnalyticsController {
  private final AsAnalyticsService service;
  private final AsAnalyticsExcelExporter excel;
- @GetMapping public String page(){return "administration/analytics/asAnalytics";}
- @GetMapping("/api/options") @ResponseBody public Map<String,Object> options(){return Map.of("catalog",service.catalog(),"metrics",java.util.Arrays.stream(AsAnalyticsMetric.values()).map(m->Map.of("code",m.name(),"key",m.key(),"label",m.label(),"unit",m.unit(),"help",m.help())).toList());}
+ @GetMapping public String page(Model model){model.addAttribute("chartMetricLimit",AnalyticsChartPolicy.MAX_METRICS);return "administration/analytics/asAnalytics";}
+ @GetMapping("/api/options") @ResponseBody public Map<String,Object> options(){return Map.of("handlers",service.handlerOptions(),"maxChartMetrics",AnalyticsChartPolicy.MAX_METRICS,"catalog",service.catalog(),"metrics",java.util.Arrays.stream(AsAnalyticsMetric.values()).map(m->Map.of("code",m.name(),"key",m.key(),"label",m.label(),"unit",m.unit(),"help",m.help())).toList());}
  @PostMapping("/api/query") @ResponseBody public AsAnalyticsResponse query(@RequestBody AsAnalyticsRequest request){return service.query(request,false);}
  @PostMapping("/api/details") @ResponseBody public AsAnalyticsResponse.Details details(@RequestBody AsAnalyticsResponse.DetailsRequest request){return service.details(request);}
  @PostMapping("/api/export/excel") public ResponseEntity<byte[]> excel(@RequestBody AsAnalyticsRequest request){return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"as-analytics.xlsx\"").contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).body(excel.export(service.query(request,true)));}

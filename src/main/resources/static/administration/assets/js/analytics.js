@@ -29,23 +29,77 @@ let sortDir = "desc";
 let chartInstance = null;
 const analyticsNumberFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
 const analyticsMetricDefinitions = {
+  "TASK_GROUP_COUNT": {
+    "key": "taskGroupCount",
+    "label": "Task 수",
+    "unit": "건",
+    "help": "조회 범위의 서로 다른 발주묶음(Task) 수입니다. 한 Task에 제품 A 1개와 B 2개가 있으면 Task 1건·주문 2건·수량 3개입니다. 같은 Task가 여러 수단·제품·담당자 행에 걸치면 행별 Task 수의 합은 전체 Task 수보다 클 수 있습니다. 전체 합계는 중복을 제거해 다시 계산합니다."
+  },
+  "DELIVERY_COUNT": {
+    "key": "deliveryCount",
+    "label": "배송건수 · 주문 기준",
+    "unit": "건",
+    "help": "배송수단이 지정된 Order 1개를 1건으로 셉니다. 수량 2개의 Order도 1건이며, 방문·화물·택배도 각 수단의 주문 1건입니다. 미배송·수단 미지정은 제외하여 별도 집계합니다. 아직 배송 전인 주문도 포함하며 실제 방문 횟수가 아닙니다."
+  },
+  "DELIVERY_DONE_COUNT": {
+    "key": "deliveryDoneCount",
+    "label": "배송완료 건수",
+    "unit": "건",
+    "help": "배송건수 중 현재 배송완료(DELIVERY_DONE) 상태인 Order 수입니다. 생산완료·출고완료는 배송완료로 추정하지 않습니다. 조회 발주기간의 현재 상태이며 실제 배송완료일 기준 실적이 아닙니다."
+  },
+  "DELIVERY_PENDING_COUNT": {
+    "key": "deliveryPendingCount",
+    "label": "배송 미완료 건수",
+    "unit": "건",
+    "help": "배송건수에서 현재 배송완료 건수를 뺀 값입니다. 생산대기를 포함하며 미배송·수단 미지정은 제외합니다."
+  },
+  "NON_DELIVERY_COUNT": {
+    "key": "nonDeliveryCount",
+    "label": "미배송·수단 미지정 건수",
+    "unit": "건",
+    "help": "배송수단이 미배송이거나 미지정·이름 미등록인 Order 수입니다. 주문건수 = 배송건수 + 이 건수이며 담당자 배송실적으로 추정하지 않습니다."
+  },
+  "DIRECT_DELIVERY_COUNT": {
+    "key": "directDeliveryCount",
+    "label": "직배송 건수",
+    "unit": "건",
+    "help": "직배송 수단의 Order 수입니다. 현재 담당자별 배정 건수를 비교하며 수량·방문 횟수·배송완료 건수와 구분합니다."
+  },
+  "SITE_DELIVERY_COUNT": {
+    "key": "siteDeliveryCount",
+    "label": "현장배송 건수",
+    "unit": "건",
+    "help": "현장배송 수단의 Order 수입니다. 제품 A 수량 1과 B 수량 2가 별도 Order면 현장배송 2건·순수량 3개입니다."
+  },
   "SALES": {
     "key": "sales",
-    "label": "매출 합계",
+    "label": "매출 합계 · 대기 제외",
     "unit": "원",
-    "help": "저장된 부가세 포함 상품 합계금액입니다. 배송·포장비는 제외하고 회수 건도 저장된 금액 부호를 그대로 사용합니다."
+    "help": "생산완료·출고완료·배송완료 상태인 품목의 부가세 포함 상품 금액입니다. 발주일 기준이며 생산완료 전 금액과 취소·배송·포장비를 제외합니다. 회수·조정도 같은 상태 기준과 저장 부호를 적용합니다."
+  },
+  "SUPPLY_AMOUNT": {
+    "key": "supplyAmount",
+    "label": "공급가액 · 대기 제외",
+    "unit": "원",
+    "help": "생산완료·출고완료·배송완료 품목의 공급가액 합계입니다. 상품 합계가 0원이면 공급가액도 0원으로 보며 생산대기는 별도로 분리합니다."
+  },
+  "VAT_AMOUNT": {
+    "key": "vatAmount",
+    "label": "부가세 · 대기 제외",
+    "unit": "원",
+    "help": "일반 매출에 반영되는 품목의 상품 금액에서 공급가액을 뺀 값입니다. 일반 매출 = 대기 제외 공급가액 + 대기 제외 부가세입니다."
   },
   "TASK_COUNT": {
     "key": "taskCount",
-    "label": "전체 건수",
+    "label": "주문건수",
     "unit": "건",
-    "help": "개별 품목(Order)의 전체 건수입니다. 유상 주문·0원 반품용·회수·기타 조정을 포함하고 취소는 제외합니다."
+    "help": "조회된 개별 품목의 전체 건수입니다. 생산대기·유상·0원 반품용·회수·기타 조정을 포함하고 취소는 제외합니다. 대기 제외 매출의 반영 품목 수와는 다를 수 있습니다."
   },
   "QTY": {
     "key": "qty",
     "label": "순수량",
     "unit": "개",
-    "help": "저장 수량의 합계입니다. 양수 수량에서 회수 수량을 뺀 값으로 생산 요청수량과 구별합니다."
+    "help": "생산대기를 포함한 조회 품목의 저장 수량 합계입니다. 양수에서 회수 수량을 뺀 값이며, 일반 매출 반영 여부나 생산 요청수량과 구별합니다."
   },
   "PAID_COUNT": {
     "key": "paidOrderCount",
@@ -61,9 +115,9 @@ const analyticsMetricDefinitions = {
   },
   "PAID_SALES": {
     "key": "paidSales",
-    "label": "유상 상품금액",
+    "label": "유상 매출 · 대기 제외",
     "unit": "원",
-    "help": "유상 주문의 부가세 포함 상품 합계금액입니다."
+    "help": "유상 품목 중 생산완료·출고완료·배송완료 상태의 상품 금액입니다. 유상 주문 건수·수량은 생산대기를 포함한 조회 전체를 셉니다."
   },
   "RETURN_COUNT": {
     "key": "returnOrderCount",
@@ -93,7 +147,7 @@ const analyticsMetricDefinitions = {
     "key": "productionPendingQty",
     "label": "생산 대기수량",
     "unit": "개",
-    "help": "생산 요청수량에서 생산 완료수량을 뺀 값입니다."
+    "help": "생산 요청수량에서 현재 생산 완료수량을 뺀 값입니다. 금액이 있는 대기 품목은 일반 매출에서 제외하고 대기 금액과 대기 포함 합계에 표시합니다. 0원 반품용도 수량에는 포함될 수 있습니다."
   },
   "COLLECTION_COUNT": {
     "key": "collectionOrderCount",
@@ -109,9 +163,9 @@ const analyticsMetricDefinitions = {
   },
   "COLLECTION_SALES": {
     "key": "collectionSales",
-    "label": "회수건 금액",
+    "label": "회수 금액 · 대기 제외",
     "unit": "원",
-    "help": "회수 건에 저장된 상품 금액을 부호 그대로 합산합니다. 회수라는 이유로 자동으로 매출에서 차감하지 않습니다."
+    "help": "회수 품목도 생산완료·출고완료·배송완료 상태부터 일반 매출에 반영합니다. 음수·양수의 저장 금액 부호를 유지하며 생산완료 전 금액은 대기 금액에 포함합니다."
   },
   "ADJUSTMENT_COUNT": {
     "key": "adjustmentOrderCount",
@@ -127,13 +181,47 @@ const analyticsMetricDefinitions = {
   },
   "ADJUSTMENT_SALES": {
     "key": "adjustmentSales",
-    "label": "기타 조정금액",
+    "label": "기타 조정금액 · 대기 제외",
     "unit": "원",
-    "help": "기타 조정 품목의 저장 상품 금액 합계입니다."
+    "help": "수량 0 또는 양수 수량·음수 금액인 품목 중 생산완료·출고완료·배송완료 상태의 저장 금액입니다. 생산완료 전은 대기 금액으로 분리합니다."
+  },
+  "SALES_INCLUDING_PENDING": {
+    "key": "salesIncludingPending",
+    "label": "대기 포함 총액",
+    "unit": "원",
+    "help": "생산완료 여부와 관계없이 조회 품목의 상품 금액을 합산합니다. 일반 매출 + 생산대기 금액과 일치하며 취소·배송·포장비는 제외합니다."
+  },
+  "PENDING_SALES": {
+    "key": "pendingSales",
+    "label": "생산대기 금액",
+    "unit": "원",
+    "help": "아직 생산완료·출고완료·배송완료가 아닌 품목의 상품 금액입니다. 회수·차감액도 같은 상태 기준으로 분리하고 저장 부호를 유지합니다. 상태 미등록도 완료 확인 전 금액으로 포함합니다."
+  },
+  "SUPPLY_INCLUDING_PENDING": {
+    "key": "supplyIncludingPending",
+    "label": "공급가액 · 대기 포함",
+    "unit": "원",
+    "help": "생산대기를 포함한 품목 공급가액의 합계입니다. 일반 공급가액 + 대기 공급가액과 일치합니다. 상품 금액 0원인 품목은 공급가액도 0원입니다."
+  },
+  "VAT_INCLUDING_PENDING": {
+    "key": "vatIncludingPending",
+    "label": "부가세 · 대기 포함",
+    "unit": "원",
+    "help": "생산대기를 포함한 상품 금액에서 해당 공급가액을 뺀 금액의 합계입니다. 대기 포함 총액 = 대기 포함 공급가액 + 대기 포함 부가세입니다."
+  },
+  "PENDING_SUPPLY_AMOUNT": {
+    "key": "pendingSupplyAmount",
+    "label": "생산대기 공급가액",
+    "unit": "원",
+    "help": "생산완료 전 품목의 공급가액을 분리한 금액입니다. 대기 금액을 세금 전 금액과 부가세로 나누어 볼 수 있습니다."
+  },
+  "PENDING_VAT_AMOUNT": {
+    "key": "pendingVatAmount",
+    "label": "생산대기 부가세",
+    "unit": "원",
+    "help": "생산대기 상품 금액에서 대기 공급가액을 뺀 금액입니다. 일반 매출에 반영된 부가세와 구분해서 봅니다."
   }
 };
-analyticsMetricDefinitions.SUPPLY_AMOUNT = { key: "supplyAmount", label: "공급가액", unit: "원", help: "저장된 공급가액의 합계입니다. 상품 합계가 0원이면 공급가액도 0원이며 배송·포장비는 제외합니다." };
-analyticsMetricDefinitions.VAT_AMOUNT = { key: "vatAmount", label: "부가세", unit: "원", help: "상품 합계에서 공급가액을 뺀 금액입니다. 세율로 역산하지 않으며 상품 합계가 0원이면 부가세도 0원입니다." };
 function analyticsIsNumericColumn(column) { return !!column.unit || numericColumnKeys.has(column.key); }
 function analyticsColumnClass(column) { return column.key === "rank" ? "analytics-rank-cell" : analyticsIsNumericColumn(column) ? "analytics-number-cell" : "analytics-text-cell"; }
 const numericColumnKeys = new Set(["rank", ...Object.values(analyticsMetricDefinitions).map(metric => metric.key)]);
@@ -219,10 +307,10 @@ function initExtraMetricButtons() {
         const button = document.createElement("button"); button.type = "button";
         button.className = "btn btn-sm btn-outline-success";
         button.textContent = metric.label; button.title = metric.help; button.dataset.addMetric = code;
-        button.onclick = () => addMetric(code); box.append(button);
+        button.onclick = () => addMetric(code); const choice=document.createElement("div");choice.className="analytics-add-metric-choice";choice.append(button,window.AnalyticsGuide.metricButton({...metric,code},"sales"));box.append(choice);
     }
     const presets = {
-        analyticsSalesPreset: ["SUPPLY_AMOUNT", "VAT_AMOUNT", "SALES", "PAID_COUNT", "PAID_QTY", "RETURN_QTY", "COLLECTION_QTY"],
+        analyticsSalesPreset: ["SALES", "PENDING_SALES", "SALES_INCLUDING_PENDING", "SUPPLY_AMOUNT", "VAT_AMOUNT", "PAID_COUNT", "PAID_QTY", "RETURN_QTY", "COLLECTION_QTY"],
         analyticsProductionPreset: ["PRODUCTION_REQUEST_QTY", "PRODUCTION_DONE_QTY", "PRODUCTION_PENDING_QTY", "PAID_QTY", "RETURN_QTY", "COLLECTION_QTY", "PAID_COUNT", "RETURN_COUNT", "COLLECTION_COUNT", "SUPPLY_AMOUNT", "VAT_AMOUNT", "SALES"]
     };
     for (const [id, metrics] of Object.entries(presets)) document.getElementById(id)?.addEventListener("click", () => {
@@ -234,11 +322,12 @@ function initExtraMetricButtons() {
 function configureRevenueChart() {
     const primary = document.getElementById("analyticsChartMetric"); if (!primary) return;
     primary.value = "SALES"; if (typeof analyticsRefreshCompare === "function") analyticsRefreshCompare();
-    for (const input of document.querySelectorAll("[data-chart-compare]")) input.checked = ["SUPPLY_AMOUNT", "VAT_AMOUNT"].includes(input.dataset.chartCompare);
+    for (const input of document.querySelectorAll("[data-chart-compare]")) input.checked = ["PENDING_SALES", "SALES_INCLUDING_PENDING"].includes(input.dataset.chartCompare);
+    if(typeof analyticsSyncCompareLimit === "function")analyticsSyncCompareLimit();
 }
 function addRevenueMetrics() {
     const first = xMetrics.length === 0;
-    for (const code of ["SUPPLY_AMOUNT", "VAT_AMOUNT", "SALES"]) if (!xMetrics.includes(code)) xMetrics.push(code);
+    for (const code of ["SALES", "PENDING_SALES", "SALES_INCLUDING_PENDING", "SUPPLY_AMOUNT", "VAT_AMOUNT"]) if (!xMetrics.includes(code)) xMetrics.push(code);
     renderAxisUI(); if (first) configureRevenueChart();
 }
 
@@ -576,9 +665,9 @@ function resetAddressSelects() {
 }
 
 async function analyticsReadRegions(url, context) {
-    const response = await fetch(url, { signal: context.signal });
+    const response = await window.AnalyticsHttp.request(url, { signal: context.signal });
     if (!response.ok) throw new Error(await responseError(response, "지역 목록을 조회하지 못했습니다. 다시 시도해 주세요."));
-    const rows = await response.json();
+    const rows = await window.AnalyticsHttp.json(response);
     if (context.id !== analyticsAddressSequence || context.signal.aborted) throw new DOMException("Stale region request", "AbortError");
     if (!Array.isArray(rows)) throw new Error("지역 목록의 응답 형식을 확인할 수 없습니다. 다시 시도해 주세요.");
     return rows;
@@ -766,14 +855,14 @@ async function queryAndRender(reset) {
     });
     document.getElementById("analyticsTable")?.setAttribute("aria-busy", "true");
     try {
-        const response = await fetch("/analytics/api/query", {
+        const response = await window.AnalyticsHttp.request("/analytics/api/query", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body), signal: controller.signal
         });
         if (!response.ok) throw new Error(await responseError(response, "조회하지 못했습니다. 다시 시도해 주세요."));
         if (id !== querySequence || controller.signal.aborted) return;
         feedback?.update("집계 응답을 읽고 있습니다", "표와 그래프에 사용할 결과를 준비하고 있습니다.");
-        const data = await response.json();
+        const data = await window.AnalyticsHttp.json(response);
         if (id !== querySequence || controller.signal.aborted) return;
         feedback?.update("표와 그래프를 표시하고 있습니다", "합계와 조회 결과를 화면에 반영하고 있습니다.");
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -822,14 +911,17 @@ function renderResultContext(data) {
     }
     box.append(conditions);
     const totals = data.totals || {}, revenue = document.createElement("div");revenue.className="analytics-revenue-summary";
-    for(const [key,label]of[["supplyAmount","공급가액"],["vatAmount","부가세"],["sales","매출 합계"]]){
-        const item=document.createElement("div"),name=document.createElement("span"),value=document.createElement("strong");
+    for(const [key,label,supply,vat,kind]of[["sales","일반 매출 · 생산대기 제외","supplyAmount","vatAmount","REVENUE_RECOGNIZED"],["pendingSales","생산대기 금액","pendingSupplyAmount","pendingVatAmount","REVENUE_PENDING"],["salesIncludingPending","생산대기 포함 합계","supplyIncludingPending","vatIncludingPending","ALL"]]){
+        const item=document.createElement("div"),name=document.createElement("span"),value=document.createElement("strong"),note=document.createElement("small");
         name.textContent=label;const amount=totals.metrics?.[key]??totals[key];value.textContent=amount==null?"—":formatAnalyticsNumber(amount)+"원";
-        item.dataset.revenueKey=key;item.append(name,value);revenue.append(item);
+        note.textContent="공급가액 "+formatAnalyticsNumber(totals.metrics?.[supply]||0)+"원 + 부가세 "+formatAnalyticsNumber(totals.metrics?.[vat]||0)+"원";
+        item.dataset.revenueKey=key;item.append(name,value,note);item.tabIndex=0;item.setAttribute("role","button");item.title="금액에 포함된 품목 보기";
+        const open=()=>{if(typeof analyticsOpenDetails==="function")analyticsOpenDetails({mode:"ALL"},kind,label);};item.onclick=open;item.onkeydown=e=>{if(e.target===item&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open();}};
+        revenue.append(item);
     }
     box.append(revenue);
     const metricList = document.createElement("div"); metricList.className = "analytics-summary-metrics";
-    for (const column of currentColumns.filter(c => !["supplyAmount","vatAmount","sales","rank"].includes(c.key) && (c.unit || numericColumnKeys.has(c.key)))) {
+    for (const column of currentColumns.filter(c => !["supplyAmount","vatAmount","sales","pendingSales","salesIncludingPending","rank"].includes(c.key) && (c.unit || numericColumnKeys.has(c.key)))) {
         const item=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong");
         label.textContent=column.label;value.textContent=formatAnalyticsNumber(totals.metrics?.[column.key] ?? totals[column.key] ?? 0)+(column.unit || (column.key==="sales"?"원":column.key==="qty"?"개":"건"));
         item.append(label,value);metricList.append(item);
@@ -852,7 +944,11 @@ function renderResultContext(data) {
         }
         box.append(comparison);
     }
-    for (const warning of data.warnings || []) { const line=document.createElement("div");line.className="analytics-summary-warning";line.textContent=warning;box.append(line); }
+    for (const warning of data.warnings || []) {
+        const line=document.createElement("div"),informational=warning.startsWith("수량과 상품 금액이 모두 0")||warning.startsWith("Task 수는")||warning.startsWith("배송건수는");
+        line.className="analytics-summary-warning "+(informational?"analytics-summary-info":"analytics-summary-advisory");line.setAttribute("role","note");line.textContent=(informational?"참고: ":"확인: ")+warning;
+        line.append(window.AnalyticsGuide.button(warning.includes("담당자")||warning.includes("배송수단")?"shipping-handlers":warning.startsWith("Task 수는")?"shipping-counts":warning.includes("상태")?"sales-basis":"sales-types","이 안내의 집계 기준 설명"));box.append(line);
+    }
 }
 
 /** =========================
@@ -928,9 +1024,9 @@ async function exportExcel() {
         const body = buildRequestBodyForExport();
         if (window.AnalyticsFeedback?.isExporting()) return;
         feedback = window.AnalyticsFeedback?.startExport("엑셀 파일을 생성하고 있습니다", "analyticsExcelBtn", exportExcel);
-        const response = await fetch("/analytics/api/export/excel", {
+        const response = await window.AnalyticsHttp.request("/analytics/api/export/excel", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-        });
+        }, "excel");
         if (!response.ok) throw new Error(await responseError(response, "엑셀 출력에 실패했습니다."));
         feedback?.update("엑셀 파일을 내려받을 준비를 하고 있습니다", "생성된 파일 데이터를 읽고 있습니다.");
         const blob = await response.blob(), url = URL.createObjectURL(blob), link = document.createElement("a");
@@ -949,12 +1045,12 @@ async function exportA4() {
         feedback = window.AnalyticsFeedback?.startExport("A4 보고서를 생성하고 있습니다", "analyticsA4Btn", exportA4);
         report.document.body.textContent = "보고서를 생성하고 있습니다. 원래 분석 화면에서 진행상황을 확인할 수 있습니다.";
         window.AnalyticsFeedback?.attachExportReport(report);
-        const response = await fetch("/analytics/api/export/a4", {
+        const response = await window.AnalyticsHttp.request("/analytics/api/export/a4", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-        });
+        }, "report");
         if (!response.ok) throw new Error(await responseError(response, "A4 출력에 실패했습니다."));
         feedback?.update("보고서 내용을 읽고 있습니다", "집계 결과와 선택 그래프를 보고서에 넣고 있습니다.");
-        const html = await response.text();
+        const html = await window.AnalyticsHttp.report(response,"sales");
         if (report.closed) throw new Error("보고서 창이 닫혔습니다. 다시 출력을 눌러 주세요.");
         report.document.open(); report.document.write(html); report.document.close();
         feedback?.update("인쇄 화면을 준비하고 있습니다", "보고서 글꼴과 페이지 준비가 끝나면 인쇄 창이 열립니다.");
@@ -1002,6 +1098,7 @@ function initHelpBubbles() {
 }
 
 function refreshHelpBubbles() {
+    window.AnalyticsGuide?.enhance();
 	// 특별히 할 건 없고, bubble이 떠있을 때 DOM 변경되면 닫는 정도만
 	if (helpBubbleEl) closeHelpBubble();
 }

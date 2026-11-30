@@ -1,5 +1,5 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+<html data-analytics-report="sales" xmlns:th="http://www.thymeleaf.org" lang="ko">
 
 <head>
 	<meta charset="UTF-8">
@@ -161,7 +161,9 @@
 			color: #666;
 			margin-top: 6px;
 		}
-	</style>
+	.revenue-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.revenue-summary>div{padding:10px;border:1px solid #d8e2ef;border-radius:5px}.revenue-summary strong,.revenue-summary small{display:block;margin-top:7px}.revenue-summary strong{text-align:right;font-size:16px}.revenue-summary small{font-size:10px;line-height:1.6}
+.revenue-box{break-inside:avoid}.box-title,.section-title{break-after:avoid}.rank-table{break-inside:avoid}.chart-wrap{break-inside:avoid}
+</style>
     <style th:text="${'@page { size: A4 ' + (bundle != null and (bundle.columns.size() >= 8 or bundle.summary.metricColumns.size() > 3) ? 'landscape' : 'portrait') + '; margin:12mm; }'}"></style>
 </head>
 
@@ -215,14 +217,14 @@
         <p class="note">0원 반품용도 양수 수량이면 생산 요청수량에 포함합니다. 회수는 절댓값 수량으로 별도 표시하며 회수건 금액은 저장 부호를 유지합니다.</p>
     </div>
 
-    <div class="box" th:if="${bundle != null and bundle.totals != null}">
-        <div class="box-title">상품 매출: 공급가액 + 부가세 = 합계</div>
-        <div class="revenue-grid">
-            <div>공급가액<strong th:text="${bundle.totals.metrics.containsKey('supplyAmount') ? #numbers.formatInteger(bundle.totals.metrics['supplyAmount'],1,'COMMA') + '원' : '—'}"></strong></div>
-            <div>부가세<strong th:text="${bundle.totals.metrics.containsKey('vatAmount') ? #numbers.formatInteger(bundle.totals.metrics['vatAmount'],1,'COMMA') + '원' : '—'}"></strong></div>
-            <div>매출 합계<strong th:text="${#numbers.formatInteger(bundle.totals.sales,1,'COMMA') + '원'}"></strong></div>
+    <div class="box revenue-box" th:if="${bundle != null and bundle.totals != null}">
+        <div class="box-title">일반 매출과 생산대기 금액</div>
+        <div class="revenue-summary">
+            <div>일반 매출 · 생산대기 제외<strong th:text="${#numbers.formatInteger(bundle.totals.sales,1,'COMMA')+'원'}"></strong><small th:text="${'공급가액 '+#numbers.formatInteger(bundle.totals.metrics['supplyAmount'],1,'COMMA')+'원 + 부가세 '+#numbers.formatInteger(bundle.totals.metrics['vatAmount'],1,'COMMA')+'원'}"></small></div>
+            <div>생산대기 금액<strong th:text="${#numbers.formatInteger(bundle.totals.metrics['pendingSales'],1,'COMMA')+'원'}"></strong><small th:text="${'공급가액 '+#numbers.formatInteger(bundle.totals.metrics['pendingSupplyAmount'],1,'COMMA')+'원 + 부가세 '+#numbers.formatInteger(bundle.totals.metrics['pendingVatAmount'],1,'COMMA')+'원'}"></small></div>
+            <div>생산대기 포함 합계<strong th:text="${#numbers.formatInteger(bundle.totals.metrics['salesIncludingPending'],1,'COMMA')+'원'}"></strong><small th:text="${'공급가액 '+#numbers.formatInteger(bundle.totals.metrics['supplyIncludingPending'],1,'COMMA')+'원 + 부가세 '+#numbers.formatInteger(bundle.totals.metrics['vatIncludingPending'],1,'COMMA')+'원'}"></small></div>
         </div>
-        <p class="note">배송·포장비 제외. 상품 합계가 0원인 반품·회수는 세 금액 모두 0원입니다. 금액이 있는 회수는 저장 부호를 유지합니다.</p>
+        <p class="note">일반 매출은 생산완료·출고완료·배송완료 품목만 반영합니다. 회수·차감액도 같은 기준입니다. 생산완료 전과 상태 미등록 금액은 대기 금액이며, 일반 매출 + 대기 금액 = 대기 포함 합계입니다. 조회 기간은 발주일 기준입니다.</p>
     </div>
 
 	<!-- ✅ 요약 -->

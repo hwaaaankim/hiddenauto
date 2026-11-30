@@ -17,7 +17,7 @@ public interface AnalyticsOrderRepository extends JpaRepository<Order, Long> {
     List<com.dev.HiddenBATHAuto.model.caculate.DeliveryMethod> deliveryOptions();
 
     // A single order belongs to exactly one analytics row. Never fetch Task.orders here.
-    @EntityGraph(attributePaths = {"task", "task.requestedBy", "task.requestedBy.company", "orderItem", "deliveryMethod"})
+    @EntityGraph(attributePaths = {"task", "task.requestedBy", "task.requestedBy.company", "orderItem", "deliveryMethod", "assignedDeliveryHandler"})
     @Query("""
             select o from Order o
             where (:from is null or o.createdAt >= :from)
@@ -28,4 +28,9 @@ public interface AnalyticsOrderRepository extends JpaRepository<Order, Long> {
     List<Order> findAllForAnalytics(@Param("from") LocalDateTime from,
                                     @Param("to") LocalDateTime to,
                                     @Param("excludedStatus") OrderStatus excludedStatus);
+
+    interface HandlerOption { Long getId(); String getName(); String getMethodName(); }
+
+    @Query("select distinct h.id as id, h.name as name, d.methodName as methodName from Order o join o.assignedDeliveryHandler h join o.deliveryMethod d order by h.id")
+    List<HandlerOption> deliveryHandlerOptions();
 }
