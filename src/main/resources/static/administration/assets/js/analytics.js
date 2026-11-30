@@ -85,19 +85,19 @@ const analyticsMetricDefinitions = {
   },
   "SALES": {
     "key": "sales",
-    "label": "매출 합계 · 대기 제외",
+    "label": "대기제외 매출",
     "unit": "원",
     "help": "생산완료·출고완료·배송완료 상태인 품목의 부가세 포함 상품 금액입니다. 발주일 기준이며 생산완료 전 금액과 취소·배송·포장비를 제외합니다. 회수·조정도 같은 상태 기준과 저장 부호를 적용합니다."
   },
   "SUPPLY_AMOUNT": {
     "key": "supplyAmount",
-    "label": "공급가액 · 대기 제외",
+    "label": "대기제외 공급가액",
     "unit": "원",
     "help": "생산완료·출고완료·배송완료 품목의 공급가액 합계입니다. 상품 합계가 0원이면 공급가액도 0원으로 보며 생산대기는 별도로 분리합니다."
   },
   "VAT_AMOUNT": {
     "key": "vatAmount",
-    "label": "부가세 · 대기 제외",
+    "label": "대기제외 부가세",
     "unit": "원",
     "help": "일반 매출에 반영되는 품목의 상품 금액에서 공급가액을 뺀 값입니다. 일반 매출 = 대기 제외 공급가액 + 대기 제외 부가세입니다."
   },
@@ -988,7 +988,7 @@ function renderTable(rows, reset) {
         thead.append(tr);
     }
     if(!rows?.length){if(reset){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=cols.length||1;td.className="analytics-empty-cell text-center p-4";td.textContent="데이터가 없습니다.";tr.append(td);tbody.append(tr);}return;}
-    for(const row of rows){const tr=document.createElement("tr");for(const column of cols){const td=document.createElement("td");td.className=analyticsColumnClass(column);td.dataset.columnKey=column.key;td.textContent=analyticsIsNumericColumn(column)?formatAnalyticsNumber(row[column.key]):row[column.key]==null?"":String(row[column.key]);if(analyticsIsNumericColumn(column))td.classList.add("text-end");tr.append(td);}tbody.append(tr);}
+    for(const row of rows){const tr=document.createElement("tr");for(const column of cols){const td=document.createElement("td");td.className=analyticsColumnClass(column);td.dataset.columnKey=column.key;td.textContent=analyticsIsNumericColumn(column)?formatAnalyticsNumber(row[column.key]):row[column.key]==null?"":String(row[column.key]);if(column.key==="ownerName")td.title=td.textContent;if(analyticsIsNumericColumn(column))td.classList.add("text-end");tr.append(td);}tbody.append(tr);}
 }
 
 /** =========================

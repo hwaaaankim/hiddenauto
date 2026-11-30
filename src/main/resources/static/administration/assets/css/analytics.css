@@ -157,7 +157,8 @@
 .analytics-page #analyticsTable .analytics-text-cell{text-align:left;white-space:normal;overflow-wrap:anywhere}
 .analytics-page #analyticsTable .analytics-action-cell{text-align:center;white-space:nowrap}
 .analytics-page #analyticsTable .analytics-column-label{vertical-align:middle}
-.analytics-page #analyticsTable :is(.analytics-number-cell,.analytics-rank-cell)>.analytics-column-label{display:block;white-space:normal;overflow-wrap:normal}
+.analytics-page #analyticsTable :is(.analytics-number-cell,.analytics-rank-cell)>.analytics-column-label{display:block;white-space:nowrap;overflow-wrap:normal}
+.analytics-page #analyticsTable [data-column-key="ownerName"]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .analytics-page #analyticsTable .analytics-column-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;vertical-align:middle;margin-left:6px;white-space:nowrap}
 .analytics-page #analyticsTable :is(.analytics-number-cell,.analytics-rank-cell)>.analytics-column-actions{position:absolute;right:var(--analytics-cell-pad);top:50%;transform:translateY(-50%);margin-left:0}
 .analytics-page #analyticsTable .analytics-column-actions .help-q{box-sizing:border-box;width:16px;height:16px;flex:0 0 16px;margin:0;display:inline-flex;align-items:center;justify-content:center;line-height:14px}
@@ -185,3 +186,20 @@
 @media(max-width:480px){.analytics-page .analytics-revenue-summary{grid-template-columns:minmax(0,1fr)}.analytics-page .analytics-revenue-summary>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.analytics-page .analytics-revenue-summary strong{margin:0;font-size:18px}}
 
 .analytics-chart-loading{padding:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:5px;color:#1d4ed8;margin-bottom:12px;font-size:14px}.analytics-chart-loading[hidden]{display:none}.analytics-loading-bar{display:block;height:3px;background:linear-gradient(90deg,#dbeafe,#2563eb,#dbeafe);background-size:200% 100%;animation:analyticsMove 1.2s linear infinite;margin-bottom:8px}@keyframes analyticsMove{to{background-position:-200% 0}}.analytics-delivery-controls{display:grid;gap:10px;padding:12px;border:1px solid #dbe3ed;border-radius:5px}.analytics-delivery-controls label{display:grid;gap:5px}.analytics-delivery-controls select{min-height:38px;border:1px solid #cbd5e1;border-radius:5px;padding:6px;background:#fff}.analytics-delivery-controls p{margin:0}
+
+/* One horizontal position for the upper rail and the original table scrollbar. */
+.analytics-page .analytics-scroll-shell{position:relative;min-width:0;max-width:100%}
+.analytics-page .analytics-scroll-top{position:sticky;top:var(--analytics-table-sticky-top,0px);z-index:6;padding:7px 12px 5px;background:#f8fafc;border-block:1px solid #e2e8f0;box-shadow:0 2px 3px #0f172a06}
+.analytics-page .analytics-scroll-top[hidden]{display:none!important}
+.analytics-page .analytics-scroll-caption{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:2px;color:#475569;font-size:12px;line-height:18px}
+.analytics-page .analytics-scroll-caption>span:first-child{font-weight:600}
+.analytics-page .analytics-scroll-caption>span:last-child{color:#7b8b9f;font-size:11px}
+.analytics-page .analytics-scroll-rail{height:18px;overflow-x:scroll;overflow-y:hidden;overscroll-behavior-x:contain;scroll-behavior:auto;touch-action:pan-x}
+.analytics-page .analytics-scroll-spacer{height:1px}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll]){scrollbar-color:#8a9db5 #e9eef5;scrollbar-width:auto}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll])::-webkit-scrollbar{height:12px;width:12px}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll])::-webkit-scrollbar-track{background:#e9eef5;border-radius:5px}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll])::-webkit-scrollbar-thumb{background:#8a9db5;border:2px solid #e9eef5;border-radius:5px}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll])::-webkit-scrollbar-thumb:hover{background:#607b9b}
+.analytics-page :is(.analytics-scroll-rail,[data-analytics-scroll]):focus-visible{outline:2px solid #7aa2d9;outline-offset:-2px}
+@media print{.analytics-page .analytics-scroll-top{display:none!important}}

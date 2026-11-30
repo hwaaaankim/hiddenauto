@@ -113,10 +113,18 @@ function analyticsSizeColumns(rows=[],reset=false){
     let minimum=108;
     currentColumns.forEach((column,index)=>{
         const col=group.children[index];if(!col)return;
-        let width=column.key==="rank"?90:column.key==="type"?88:column.key==="period"?140:analyticsIsNumericColumn(column)?200:column.key==="address"?260:220;
+        let width=column.key==="rank"?90:column.key==="type"?88:column.key==="period"?140:column.key==="ownerName"?130:analyticsIsNumericColumn(column)?200:column.key==="address"?260:220;
+        const label=table.tHead?.rows[0]?.cells[index]?.querySelector(".analytics-column-label");
+        if(label&&analyticsIsNumericColumn(column)){
+            const context=analyticsSizeColumns.measure||(analyticsSizeColumns.measure=document.createElement("canvas").getContext("2d"));
+            const style=getComputedStyle(label);
+            // Numeric font variants can make the computed font shorthand empty.
+            context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            width=Math.max(width,Math.ceil(context.measureText(label.textContent).width)+78);
+        }
         if(analyticsIsNumericColumn(column)&&column.key!=="rank")for(const row of rows||[])width=Math.max(width,formatAnalyticsNumber(row[column.key]).length*8+70);
         if(!reset&&col.style.width)width=Math.max(width,parseFloat(col.style.width));
-        if(analyticsIsNumericColumn(column)||["type","period"].includes(column.key))col.style.width=width+"px";
+        col.style.width=width+"px";
         col.dataset.columnKey=column.key;minimum+=width;
     });
     if(group.lastElementChild)group.lastElementChild.style.width="108px";
@@ -130,6 +138,11 @@ function analyticsRenderFooter(data){
     const th=document.createElement("th");th.className="analytics-action-cell";th.textContent="전체 범위";tr.append(th);
     analyticsSizeColumns([data.totals.metrics||data.totals],false);
 }
+function analyticsRefreshColumnFonts(){
+    if(currentColumns?.length)analyticsSizeColumns([...(analyticsLastData?.rows||[]),analyticsLastData?.totals?.metrics||{}],false);
+}
+document.fonts?.ready.then(analyticsRefreshColumnFonts);
+document.fonts?.addEventListener("loadingdone",analyticsRefreshColumnFonts);
 const analyticsBaseContext=renderResultContext;
 renderResultContext=function(data){
     analyticsLastData=data;analyticsBaseContext(data);analyticsRenderFooter(data);
