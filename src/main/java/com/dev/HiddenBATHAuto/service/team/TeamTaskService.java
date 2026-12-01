@@ -1295,7 +1295,7 @@ public class TeamTaskService {
 			 * 제품 한 개마다 스티커 한 장이 필요하므로 수량만큼 동일 DTO를 추가합니다.
 			 * - OrderItem이 있으면 OrderItem.quantity를 우선합니다.
 			 * - OrderItem이 없는 예외 데이터만 Order.quantity를 사용합니다.
-			 * - 회수용 음수 수량도 실제 제품 개수 기준으로 절댓값을 사용합니다.
+			 * - 회수용 음수 수량은 스티커 출력 대상에서 제외합니다.
 			 * - 수량이 0이면 출력할 실제 제품이 없으므로 스티커를 만들지 않습니다.
 			 */
 			int stickerQuantity = resolveStickerPrintQuantity(order, orderItem);
@@ -1318,16 +1318,8 @@ public class TeamTaskService {
 				? orderItem.getQuantity()
 				: (order != null ? order.getQuantity() : 0);
 
-		long absoluteQuantity = Math.abs((long) rawQuantity);
-
-		if (absoluteQuantity > Integer.MAX_VALUE) {
-			Long orderId = order != null ? order.getId() : null;
-			throw new IllegalStateException(
-					"스티커 출력 수량이 허용 범위를 초과했습니다. orderId=" + orderId
-			);
-		}
-
-		return (int) absoluteQuantity;
+		// 양수 수량은 그대로 출력하고, 회수(음수) 및 0 수량은 출력하지 않습니다.
+		return Math.max(rawQuantity, 0);
 	}
 
 	/**
