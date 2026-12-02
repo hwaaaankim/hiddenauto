@@ -16,7 +16,7 @@ window.AnalyticsCharts = {
             const unit=s.unit||chart.unit,axis="value"+units.indexOf(unit),asLine=line||(!horizontal&&mixed&&units.includes("원")&&unit!=="원");
             return {label:s.label+" ("+unit+")",data:s.values,type:asLine?"line":"bar",unit,borderColor:s.color,backgroundColor:s.color,borderWidth:asLine?2:0,borderDash:asLine&&index>=4?[6,3]:[],pointStyle:["circle","rect","triangle","rectRot"][index%4],
                 xAxisID:horizontal?axis:"category",yAxisID:horizontal?"category":axis,pointRadius:chart.labels.length>60?0:3,pointHitRadius:8,tension:0,fill:false,order:asLine?0:1};
-        })},plugins:[white],options:{indexAxis:horizontal?"y":"x",responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},scales:axes,
+        })},plugins:[white],options:{indexAxis:horizontal?"y":"x",responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",axis:horizontal?"y":"x",intersect:false},scales:axes,
             plugins:{legend:{display:series.length>1,position:"bottom"},tooltip:{callbacks:{label:c=>c.dataset.label+": "+new Intl.NumberFormat("ko-KR").format(c.raw),footer:()=>mixed?"단위별 독립 축":chart.stacked?"배송수단별 구성 (저장된 부호 유지)":""}}}}});
     }
 };
