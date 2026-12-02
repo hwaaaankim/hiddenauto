@@ -2,8 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none" data-preloader="disable">
   <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
   <body data-chart-limit="8" th:attr="data-chart-limit=${chartMetricLimit}" class="twocolumn-panel analytics-page">
-    <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-table-r6">
-    <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-table-r6">
+    <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-perf-r7">
+    <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-perf-r7">
 <div id="layout-wrapper">
       <header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
       <div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
@@ -13,6 +13,7 @@
         <div class="page-content">
           <div class="container-fluid">
             <h1 class="visually-hidden">매출·생산 분석</h1>
+            <div class="d-flex flex-wrap gap-2 justify-content-end mb-3"><a href="/analytics/annual" class="btn btn-light border">연간 매출 비교</a><a href="/as-analytics/annual" class="btn btn-light border">연간 AS 비교</a></div>
             <div id="analyticsResultContext" class="analytics-summary" role="status">
               <div class="analytics-summary-heading">
                 <h2>조회 요약</h2>
@@ -78,18 +79,17 @@
       </div>
     </div>
     <th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
-    <th:block th:replace="~{fragments/administration/common :: authAdminScript}"></th:block>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <th:block th:replace="~{administration/analytics/analyticsScripts :: base}"></th:block>
     <script src="/administration/assets/libs/sortablejs/Sortable.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="/administration/assets/js/analytics-feedback.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-http.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-table-scroll.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-guide.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-chart.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-views.js?v=20261130-table-r6"></script>
-    <script src="/administration/assets/js/analytics-workspace.js?v=20261130-table-r6"></script>
+    <script src="/administration/assets/libs/chart.js/chart.4.4.1.umd.min.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-feedback.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-http.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-table-scroll.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-guide.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-chart.js?v=20261202-annual-r1"></script>
+    <script src="/administration/assets/js/analytics-views.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-workspace.js?v=20261130-perf-r7"></script>
     <!--✅ 주소 선택 모달-->
     <div class="modal fade" id="addressSelectModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered">

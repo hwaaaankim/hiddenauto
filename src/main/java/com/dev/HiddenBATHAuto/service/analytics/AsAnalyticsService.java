@@ -23,6 +23,9 @@ import com.dev.HiddenBATHAuto.repository.analytics.AsAnalyticsRepository;
 public class AsAnalyticsService {
  private final AsAnalyticsRepository repository;
  private final Map<String,List<String>> catalog;
+ private final Map<String,Set<String>> canonicalReasons;
+ private static final java.util.regex.Pattern WHITESPACE=java.util.regex.Pattern.compile("\\s+");
+ private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(AsAnalyticsService.class);
  private static final List<String> DIMENSIONS=List.of("COMPANY","CATEGORY","REASON","STATUS","CHARGE","PAYMENT","HANDLER");
  private static final String BASIS="신청일 기준 · AS 신청 1개 = 1건 · 완료·비용·수납은 현재 저장 상태 · 담당자는 현재 배정 기준(재배정 시 변경) · 완료건수는 조회 신청기간의 현재 완료 상태이며 완료일 실적 아님 · 0원은 무상·미정 · 입금일·분할수납액 구분 불가 · 선택 사유 기준이며 자유입력 상세 설명을 자동 추정하지 않음";
  public AsAnalyticsService(AsAnalyticsRepository repository,ObjectMapper mapper) throws IOException {
@@ -31,16 +34,17 @@ public class AsAnalyticsService {
    String source=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
    catalog=mapper.readValue(source.substring(source.indexOf('{'),source.lastIndexOf('}')+1),new TypeReference<LinkedHashMap<String,List<String>>>(){});
   }
+  canonicalReasons=new LinkedHashMap<>();catalog.forEach((category,reasons)->canonicalReasons.put(category,reasons.stream().map(this::canonical).collect(Collectors.toUnmodifiableSet())));
  }
  public Map<String,List<String>> catalog(){return catalog;}
  private String text(String s){return s==null?"":s.trim();}
  private ResponseStatusException bad(String s){return new ResponseStatusException(HttpStatus.BAD_REQUEST,s);}
- private String canonical(String s){return text(s).replace("스크레치","스크래치").replaceAll("\\s+", " ").replace("개폐불량","개폐 불량").replace("댐퍼불량","댐퍼 불량");}
+ private String canonical(String s){return WHITESPACE.matcher(text(s).replace("스크레치","스크래치")).replaceAll(" ").replace("개폐불량","개폐 불량").replace("댐퍼불량","댐퍼 불량");}
  private record Atom(AsAnalyticsRepository.Entry entry,String category,String reason,boolean classified) {}
  private Atom atom(AsAnalyticsRepository.Entry entry){
   String subject=text(entry.getSubject());int split=subject.indexOf(" - ");
   if(split>0){String category=subject.substring(0,split).trim(),reason=subject.substring(split+3).trim();
-   if(catalog.containsKey(category)&&!reason.isEmpty())return new Atom(entry,category,canonical(reason),catalog.get(category).stream().map(this::canonical).anyMatch(canonical(reason)::equals));
+   if(catalog.containsKey(category)&&!reason.isEmpty())return new Atom(entry,category,canonical(reason),canonicalReasons.get(category).contains(canonical(reason)));
   }
   return new Atom(entry,"미분류",subject.isEmpty()?"사유 미등록":"기존 사유: "+subject,false);
  }
@@ -80,14 +84,19 @@ public class AsAnalyticsService {
   var keys=columns(r).stream().map(AnalyticsQueryResponse.ColumnMeta::getKey).toList();if("rank".equals(r.getSortKey())||!keys.contains(r.getSortKey()))throw bad("현재 표에 있는 항목으로 정렬해 주세요.");
  }
  private List<Atom> load(AsAnalyticsRequest r){
+  long started=System.nanoTime();
   List<Atom> result=new ArrayList<>();Set<Long> ids=new HashSet<>();
-  for(var e:repository.findForAnalytics(r.getFromDate()==null?null:r.getFromDate().atStartOfDay(),r.getToDate()==null?null:r.getToDate().plusDays(1).atStartOfDay())){
+  String requestedReason=canonical(r.getReason());
+  var source=repository.findForAnalytics(r.getFromDate()==null?null:r.getFromDate().atStartOfDay(),r.getToDate()==null?null:r.getToDate().plusDays(1).atStartOfDay());long readFinished=System.nanoTime();
+  for(var e:source){
    if(e.getId()==null||e.getRequestedAt()==null||!ids.add(e.getId()))continue;
    var a=atom(e);if(r.getFromDate()!=null&&e.getRequestedAt().toLocalDate().isBefore(r.getFromDate())||r.getToDate()!=null&&e.getRequestedAt().toLocalDate().isAfter(r.getToDate()))continue;
-   if(!r.getStatuses().contains(status(a))||!r.getCategory().equals("ALL")&&!r.getCategory().equals(a.category)||!r.getReason().equals("ALL")&&!canonical(r.getReason()).equals(a.reason)||!r.getCharge().equals("ALL")&&!r.getCharge().equals(charge(a))||!r.getPayment().equals("ALL")&&!r.getPayment().equals(payment(a)))continue;
+   if(!r.getStatuses().contains(status(a))||!r.getCategory().equals("ALL")&&!r.getCategory().equals(a.category)||!r.getReason().equals("ALL")&&!requestedReason.equals(a.reason)||!r.getCharge().equals("ALL")&&!r.getCharge().equals(charge(a))||!r.getPayment().equals("ALL")&&!r.getPayment().equals(payment(a)))continue;
    if(!r.getHandler().equals("ALL")&&!r.getHandler().equals(handlerKey(a)))continue;
    String company=dimension("COMPANY",a).toLowerCase(Locale.ROOT);if(!company.contains(text(r.getCompanyKeyword()).toLowerCase(Locale.ROOT)))continue;result.add(a);
-  }return result;
+  }
+  long elapsed=(System.nanoTime()-started)/1_000_000;if(elapsed>=1000)LOG.info("as-analytics-load dbMs={} normalizeMs={} fetchedRows={} selectedRows={}",(readFinished-started)/1_000_000,(System.nanoTime()-readFinished)/1_000_000,source.size(),result.size());else LOG.debug("as-analytics-load dbMs={} normalizeMs={} fetchedRows={} selectedRows={}",(readFinished-started)/1_000_000,(System.nanoTime()-readFinished)/1_000_000,source.size(),result.size());
+  return result;
  }
  private Map<String,Long> totals(List<Atom> atoms){Map<String,Long> m=new LinkedHashMap<>();for(var metric:AsAnalyticsMetric.values())m.put(metric.key(),0L);
   for(var a:atoms){inc(m,"asCount",1);String s=status(a),c=charge(a),p=payment(a);if(s.equals("COMPLETED"))inc(m,"completedCount",1);else if(s.equals("CANCELED"))inc(m,"canceledCount",1);else inc(m,"pendingCount",1);
@@ -119,7 +128,7 @@ public class AsAnalyticsService {
   for(var m:r.getMetrics())c.add(AsAnalyticsMetric.valueOf(m).column());return c;
  }
  public AsAnalyticsResponse query(AsAnalyticsRequest r,boolean export){
-  validate(r,export);var atoms=load(r);var all=rows(atoms,r);var t=totals(atoms);List<String> warnings=new ArrayList<>();
+  long started=System.nanoTime();validate(r,export);var atoms=load(r);var all=rows(atoms,r);var t=totals(atoms);List<String> warnings=new ArrayList<>();
   long missing=atoms.stream().filter(a->!a.classified).count();if(missing>0)warnings.add(String.format(Locale.US,"선택형 사유와 정확히 연결되지 않는 %,d건이 있습니다. 미분류 또는 저장된 기존 사유를 그대로 포함했습니다.",missing));
   if(t.get("unknownCount")>0)warnings.add("비용이 없거나 음수인 AS가 있습니다. 비용 확인필요 건수로 구분하며 음수 금액은 저장 부호를 유지합니다.");
   if(t.get("zeroCount")>0)warnings.add(String.format(Locale.US,"비용 0원인 신청 %,d건은 무상과 금액 미정을 구분할 수 없어 ‘무상·미정’으로 표시합니다. 유상 비용만 보려면 비용 구분에서 ‘유상’을 선택해 주세요.",t.get("zeroCount")));
@@ -136,16 +145,17 @@ public class AsAnalyticsService {
    .sortText("정렬: "+columns(r).stream().filter(c->c.getKey().equals(r.getSortKey())).map(AnalyticsQueryResponse.ColumnMeta::getLabel).findFirst().orElse("")+(r.getSortDir().equals("asc")?" 오름차순":" 내림차순")).generatedAtText(ZonedDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))+" KST")
    .chartBasisText("그래프는 첫 선택 지표 기준 상위 항목 또는 기간순 · 단위별 독립 축 · 표 합계는 표시 제한과 무관한 전체 범위").build();
   var bundle=AnalyticsQueryResponse.builder().columns(columns(r)).rows(new ArrayList<>(all.subList(start,end))).totalRows(all.size()).meta(meta).warnings(warnings)
-   .totals(AnalyticsQueryResponse.Totals.builder().metrics(t).taskCount(t.get("asCount")).sales(t.get("cost")).build()).chart(chart(all,r)).build();
-  return AsAnalyticsResponse.builder().bundle(bundle).insights(insights(atoms,t,r)).build();
+   .totals(AnalyticsQueryResponse.Totals.builder().metrics(t).taskCount(t.get("asCount")).sales(t.get("cost")).build()).chart(chart(all,r,export)).build();
+  var response=AsAnalyticsResponse.builder().bundle(bundle).insights(insights(atoms,t,r)).build();
+  long elapsed=(System.nanoTime()-started)/1_000_000;if(elapsed>=1000)LOG.info("as-analytics-query elapsedMs={} selectedRows={} resultRows={} export={}",elapsed,atoms.size(),all.size(),export);else LOG.debug("as-analytics-query elapsedMs={} selectedRows={} resultRows={} export={}",elapsed,atoms.size(),all.size(),export);return response;
  }
- private AnalyticsQueryResponse.ChartData chart(List<Map<String,Object>> rows,AsAnalyticsRequest r){if(rows.isEmpty())return null;
+ private AnalyticsQueryResponse.ChartData chart(List<Map<String,Object>> rows,AsAnalyticsRequest r,boolean print){if(rows.isEmpty())return null;
   boolean trend=!r.getTimeGrouping().equals("NONE");String key=AsAnalyticsMetric.valueOf(r.getChartMetrics().get(0)).key();
   var sorted=rows.stream().sorted(trend?Comparator.comparing(a->String.valueOf(a.get("period"))):Comparator.<Map<String,Object>>comparingLong(a->((Number)a.get(key)).longValue()).reversed().thenComparing(a->String.valueOf(a.get("label")))).toList();
   int n=r.getChartLimit()==0?sorted.size():Math.min(r.getChartLimit(),sorted.size());var selected=trend?sorted.subList(sorted.size()-n,sorted.size()):sorted.subList(0,n);
   List<AnalyticsQueryResponse.ChartSeries> series=new ArrayList<>();for(int i=0;i<r.getChartMetrics().size();i++){var m=AsAnalyticsMetric.valueOf(r.getChartMetrics().get(i));series.add(AnalyticsQueryResponse.ChartSeries.builder().key(m.key()).label(m.label()).unit(m.unit()).color(AnalyticsChartPolicy.color(i)).values(selected.stream().map(a->(Number)a.get(m.key())).toList()).build());}
   var chart=AnalyticsQueryResponse.ChartData.builder().title("AS · "+(series.size()>4?series.get(0).getLabel()+" 외 "+(series.size()-1)+"개 지표":series.stream().map(AnalyticsQueryResponse.ChartSeries::getLabel).collect(Collectors.joining(" / ")))).type(r.getChartType().toLowerCase(Locale.ROOT)).labels(selected.stream().map(a->String.valueOf(a.get("label"))).toList()).series(series).values(series.get(0).getValues()).unit(series.stream().map(AnalyticsQueryResponse.ChartSeries::getUnit).distinct().collect(Collectors.joining(" / "))).valueKey(key).totalPoints(rows.size()).note(String.format(Locale.US,"전체 %,d행 중 %,d개 표시 · %s",rows.size(),selected.size(),trend?"기간순·최근 구간":"첫 그래프 지표 상위 항목")).build();
-  chart.setSvg(AnalyticsChartRenderer.svg(chart));chart.setSvgPages(AnalyticsChartRenderer.pages(chart));return chart;
+  if(print){chart.setSvg(AnalyticsChartRenderer.svg(chart));chart.setSvgPages(AnalyticsChartRenderer.pages(chart));}return chart;
  }
  private List<String> insights(List<Atom> atoms,Map<String,Long> totals,AsAnalyticsRequest r){List<String> list=new ArrayList<>();long count=totals.get("asCount");
   if(count==0){
@@ -167,5 +177,31 @@ public class AsAnalyticsService {
   int start=(int)Math.min((long)d.getPage()*d.getSize(),matching.size()),end=Math.min(start+d.getSize(),matching.size());
   var rows=matching.subList(start,end).stream().map(a->AsAnalyticsResponse.DetailRow.builder().id(a.entry.getId()).date(a.entry.getRequestedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))).company(dimension("COMPANY",a)).handler(handlerName(a)).category(a.category).reason(a.reason).subject(text(a.entry.getSubject())).product(text(a.entry.getProductName())).status(statusLabel(status(a))).price(a.entry.getPrice()).charge(chargeLabel(charge(a))).payment(paymentLabel(payment(a))).build()).toList();
   return AsAnalyticsResponse.Details.builder().rows(rows).totalRows(matching.size()).page(d.getPage()).size(d.getSize()).totals(totals(matching)).build();
+ }
+
+ /** Annual comparison reuses the exact AS normalization, status rules and totals. */
+ public AnnualComparisonData annualSource(AnnualComparisonRequest input,LocalDate from,LocalDate to,boolean includeDetails){
+  AsAnalyticsRequest r=new AsAnalyticsRequest();r.setFromDate(from);r.setToDate(to);
+  r.setCompanyKeyword(input.getCompanyKeyword());r.setStatuses(input.getStatuses());r.setCharge(input.getCharge());
+  r.setPayment(input.getPayment());r.setHandler(input.getHandler());r.setCategory(input.getCategory());r.setReason(input.getReason());
+  r.setMetrics(List.of(input.getMetric()));r.setChartMetrics(List.of(input.getMetric()));
+  r.setSortKey(AsAnalyticsMetric.valueOf(input.getMetric()).key());validate(r,false);
+  List<Atom> atoms=load(r);List<AnnualComparisonData.Item> items=new ArrayList<>();
+  for(int i=0;i<atoms.size();i++){
+   Atom a=atoms.get(i);Map<String,AnnualComparisonData.Group> groups=new LinkedHashMap<>();
+   groups.put("COMPANY",AnnualComparisonData.group(dimension("COMPANY",a),"COMPANY",String.valueOf(a.entry.getCompanyId())));
+   groups.put("HANDLER",AnnualComparisonData.group(handlerName(a),"HANDLER",handlerKey(a)));
+   groups.put("CATEGORY",AnnualComparisonData.group(a.category,"CATEGORY",a.category));
+   groups.put("REASON",AnnualComparisonData.group(a.category+" / "+a.reason,"REASON",a.category,a.reason));
+   Map<String,Object> detail=new LinkedHashMap<>();
+   if(includeDetails){detail.put("id",a.entry.getId());detail.put("date",a.entry.getRequestedAt().toLocalDate());
+    detail.put("company",dimension("COMPANY",a));detail.put("product",text(a.entry.getProductName()));
+    detail.put("category",a.category);detail.put("reason",a.reason);detail.put("handler",handlerName(a));
+    detail.put("status",statusLabel(status(a)));detail.put("amount",a.entry.getPrice());}
+   items.add(new AnnualComparisonData.Item(i,a.entry.getId(),a.entry.getRequestedAt().toLocalDate(),Map.copyOf(groups),detail));
+  }
+  var first=repository.findEarliestAnalyticsDate();
+  return new AnnualComparisonData(first==null?null:first.toLocalDate(),List.copyOf(items),
+    selected->Map.copyOf(totals(selected.stream().map(item->atoms.get(item.ordinal())).toList())));
  }
 }

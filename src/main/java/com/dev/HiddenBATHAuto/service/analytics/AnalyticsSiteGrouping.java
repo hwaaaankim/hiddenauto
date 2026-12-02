@@ -25,7 +25,10 @@ public final class AnalyticsSiteGrouping {
     }
 
     public static Info inspect(Order order) {
-        if (!AnalyticsDeliveryPolicy.site(order)) return new Info(null, "", "", "", "");
+        return inspect(order,AnalyticsDeliveryPolicy.classify(order.getDeliveryMethod()));
+    }
+    public static Info inspect(Order order,AnalyticsDeliveryPolicy.Classification classification) {
+        if (!classification.site()) return new Info(null, "", "", "", "");
         LocalDate date = order.getPreferredDeliveryDate() == null ? null : order.getPreferredDeliveryDate().toLocalDate();
         var address = actualAddress(order);
         String display = Normalizer.normalize(address.display(), Normalizer.Form.NFKC);

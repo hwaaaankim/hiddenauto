@@ -7,6 +7,14 @@ import com.dev.HiddenBATHAuto.service.order.DeliveryMethodAssignmentPolicy;
 public final class AnalyticsDeliveryPolicy {
     private AnalyticsDeliveryPolicy() {}
 
+    public record Classification(boolean delivery, boolean handled, boolean site) {}
+    public static Classification classify(com.dev.HiddenBATHAuto.model.caculate.DeliveryMethod method) {
+        String name=method==null?null:method.getMethodName();
+        String normalized=DeliveryMethodAssignmentPolicy.normalize(name);
+        boolean handled=DeliveryMethodAssignmentPolicy.classify(name)==DeliveryMethodAssignmentPolicy.MethodGroup.DIRECT_OR_SITE;
+        return new Classification(method!=null&&method.getId()!=null&&!normalized.isEmpty()&&!normalized.contains("미배송"),handled,handled&&normalized.contains("현장배송"));
+    }
+
     public static boolean handled(Order order) {
         return DeliveryMethodAssignmentPolicy.isDirectOrSite(order.getDeliveryMethod());
     }
