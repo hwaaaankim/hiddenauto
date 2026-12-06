@@ -367,11 +367,9 @@ public class ProductStudioExtensionService {
                   .filter(f -> map(value.fields()).containsKey(f.key()))
                   .map(
                       f ->
-                          f.labels().management()
-                              + ": "
-                              + value.fields().get(f.key())
-                              + " "
-                              + text(f.unit()))
+                          f.labels().management() + ": "
+                              + Objects.requireNonNullElseGet(ProductDiagramEngine.countText(value.diagram(),f.key()),
+                                  () -> value.fields().get(f.key()) + " " + text(f.unit())))
                   .collect(Collectors.joining(" / "));
       if(choice(q.control()) && map(value.fields()).containsKey(ProductStudioArithmetic.VALUE))
         display += " · 계산값: " + value.fields().get(ProductStudioArithmetic.VALUE);

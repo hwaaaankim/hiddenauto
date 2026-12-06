@@ -420,6 +420,15 @@ body.hb-store[data-motion=reduced] * { transition-duration:0ms!important;animati
 .hb-store .hb-info .pm-file-copy>small { display:none; }
 .hb-store .hb-info .hb-standard-option:has(.hb-media-compact)>.hb-standard-choice { min-height:48px;padding:10px; }
 
+/* A mixed image/icon/empty option row reserves the same card height for every choice. */
+.hb-store .hb-info .pms-check-grid.pm-answer-choices,
+.hb-store .hb-info .pm-answer-choices.has-media,
+.hb-store .hb-info .hb-standard-options { align-items:stretch;grid-auto-rows:1fr; }
+.hb-store .hb-info .pm-answer-choice,
+.hb-store .hb-info .hb-standard-option { height:100%;align-self:stretch;display:flex;flex-direction:column;align-items:stretch; }
+.hb-store .hb-info .pm-answer-choices:has(.pm-help-content,.pm-help-icon)>.pm-answer-choice>.pms-check { min-height:44px;padding:10px 8px 8px; }
+.hb-store .hb-info .pm-answer-choice>.pm-help-icon { margin-top:auto; }
+
 /* Multi-line product candidates must not inherit the shared one-line button height. */
 .hb-store .hb-model-choices>button{height:auto;min-height:112px;white-space:normal;line-height:1.6;justify-content:center}
 .hb-store .hb-model-choices>button>strong,.hb-store .hb-model-choices>button>span,.hb-store .hb-model-choices>button>small{flex:0 0 auto;display:block;width:100%;margin:0;white-space:normal;overflow-wrap:anywhere}

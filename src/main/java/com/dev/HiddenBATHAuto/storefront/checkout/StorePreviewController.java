@@ -48,33 +48,33 @@ public class StorePreviewController {
             @RequestParam(defaultValue = "name") String subject, @RequestParam(defaultValue = "") String keyword) {
         access.company(principal);
         if (keyword.length() > 100) throw new IllegalArgumentException("검색어는 100자 이내로 입력해 주세요.");
-        return ApiResponse.ok(storefront.collections(nonStandard, subject, keyword, true));
+        return ApiResponse.ok(storefront.collections(nonStandard, subject, keyword, true, access.company(principal)));
     }
 
     @GetMapping("/api/customer-series/{id}") @ResponseBody
     public Object series(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id) {
         access.company(principal);
-        return ApiResponse.ok(storefront.series(id, true));
+        return ApiResponse.ok(storefront.series(id, true, access.company(principal)));
     }
 
     @PostMapping("/api/customer-series/{id}/configure") @ResponseBody
     public Object configure(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id,
             @RequestBody Map<Long, String> options) {
         access.company(principal);
-        return ApiResponse.ok(storefront.configure(id, options, true));
+        return ApiResponse.ok(storefront.configure(id, options, true, access.company(principal)));
     }
 
     @GetMapping("/api/products/{id}") @ResponseBody
     public Object detail(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id) {
         access.company(principal);
-        return ApiResponse.ok(preview.orderable(id));
+        return ApiResponse.ok(preview.orderable(id, access.company(principal)));
     }
 
     @PostMapping("/api/products/{id}/customer-evaluate") @ResponseBody
     public Object evaluate(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id,
             @RequestBody Map<String, Answer> answers) {
         long company = access.company(principal);
-        preview.orderable(id);
+        preview.requireOrderable(id, access.company(principal));
         return ApiResponse.ok(studio.evaluateCustomerPreview(id, answers, preview.actor(company)));
     }
 
@@ -82,7 +82,7 @@ public class StorePreviewController {
     public Object price(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id,
             @RequestBody EvaluateRequest request) {
         long company = access.company(principal);
-        preview.orderable(id);
+        preview.requireOrderable(id, access.company(principal));
         var verified = studio.evaluate(id,
                 new com.dev.HiddenBATHAuto.dto.productmaster.ProductStudioDtos.EvaluateRequest(null, request.answers()),
                 preview.actor(company));
@@ -96,7 +96,7 @@ public class StorePreviewController {
     public Object status(@AuthenticationPrincipal PrincipalDetails principal, @RequestBody StatusRequest request) {
         access.company(principal);
         if (request.productIds() == null || request.productIds().size() > 10) throw new IllegalArgumentException("제품을 확인해 주세요.");
-        request.productIds().forEach(preview::orderable);
+        request.productIds().forEach(id -> preview.requireOrderable(id, access.company(principal)));
         return ApiResponse.ok(ProductPricingWire.response(prices.status(request.productIds())));
     }
 
@@ -121,7 +121,9 @@ public class StorePreviewController {
         var file = assets.require(id);
         if ("STAGED".equals(file.getOwnerType())) {
             if (!preview.actor(company).equals(file.getCreatedBy())) throw new NoSuchElementException();
-        } else if (!Set.of("PRODUCT", "PROCESS", "GROUP", "VALUE", "FAQ", "INPUT").contains(file.getOwnerType())) {
+        } else if (Set.of("PRODUCT", "PROCESS").contains(file.getOwnerType())) {
+            storefront.requireVisibleProduct(file.getOwnerId(), company);
+        } else if (!Set.of("GROUP", "VALUE", "FAQ", "INPUT").contains(file.getOwnerType())) {
             throw new NoSuchElementException();
         }
         return assets.content(file, download);
@@ -146,7 +148,7 @@ public class StorePreviewController {
     @PostMapping("/api/items/metadata") @ResponseBody
     public Object metadata(@AuthenticationPrincipal PrincipalDetails principal, @RequestBody MetadataRequest body) {
         access.company(principal);
-        return ApiResponse.ok(preview.cardMetadata(body.productIds()));
+        return ApiResponse.ok(preview.cardMetadata(body.productIds(), access.company(principal)));
     }
 
     @GetMapping("/api/counts") @ResponseBody

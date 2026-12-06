@@ -17,5 +17,8 @@ public interface ProductStudioAssetRepository extends JpaRepository<ProductStudi
 
   List<ProductStudioAsset> findByOwnerTypeAndOwnerIdOrderByCreatedAtAsc(String type, Long id);
 
+  List<ProductStudioAsset> findByOwnerTypeAndOwnerIdInOrderByOwnerIdAscCreatedAtAscIdAsc(
+      String type, java.util.Collection<Long> ids);
+
   List<ProductStudioAsset> findTop200ByOwnerTypeAndCreatedAtBefore(String type, LocalDateTime time);
 }

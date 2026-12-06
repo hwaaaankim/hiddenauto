@@ -26,6 +26,7 @@ public class ProductStudioCustomerService {
   private final ProductStudioAssetService assets;
   private final ProductMasterCodeService codes;
   private final ProductStudioJson json;
+  private final ProductOrderCompanyService orderCompanies;
 
   /** One product query for the showroom. Never writes sample products into the database. */
   public record ShowroomSection(String key, String category, String subcategory, String series,
@@ -84,24 +85,38 @@ public class ProductStudioCustomerService {
   }
 
   ShowroomData showroomData(boolean nonStandard) {
-    List<GroupView> catalog = attributes.catalog();
-    Map<Long, GroupView> byGroup = catalog.stream().collect(Collectors.toMap(GroupView::id, g -> g));
-    List<GroupView> basics = new ArrayList<>();
-    for (String role : List.of("CATEGORY", "SUBCATEGORY", "SERIES")) {
-      List<GroupView> matching = catalog.stream().filter(g -> role.equals(g.role())).toList();
-      if (matching.size() != 1) throw new IllegalStateException("필수 분류 그룹을 확인해 주세요: " + role);
+    return showroomData(nonStandard,false,Set.of());
+  }
+
+  ShowroomData showroomData(boolean nonStandard,boolean activeOnly,Set<Long> denied) {
+    List<ProductMaster> candidates;
+    if (activeOnly) candidates=products.findCatalogRows(nonStandard,true,denied.isEmpty()?Set.of(-1L):denied,
+        ProductMasterStatus.ACTIVE,ProductMasterStatus.DISCONTINUED).stream().map(row -> {
+      ProductMaster p=new ProductMaster();p.setId(row.getId());p.setProductName(row.getProductName());
+      p.setProductCode(row.getProductCode());p.setCatalogCode(row.getCatalogCode());p.setQrPublicToken(row.getQrPublicToken());
+      p.setNonStandard(row.isNonStandard());p.setStatus(row.getStatus());p.setCurrentStock(row.getCurrentStock());
+      p.setStudioDefinitionJson(row.getStudioDefinitionJson());p.setProductionHours(row.getProductionHours());p.setUnitPrice(row.getUnitPrice());
+      return p;
+    }).toList();
+    else candidates=products.findAll((Specification<ProductMaster>) (r,q,b) -> b.and(
+        b.equal(r.get("nonStandard"),nonStandard),b.notEqual(r.get("status"),ProductMasterStatus.DISCONTINUED),
+        b.isNotNull(r.get("studioDefinitionJson"))),Sort.by("id"));
+    Map<Long,List<Variant>> parsed=new HashMap<>();Set<Long> needed=new LinkedHashSet<>();
+    for (ProductMaster p:candidates) {var v=studio.variants(p);parsed.put(p.getId(),v);v.forEach(x -> needed.add(x.groupId()));}
+    List<GroupView> catalog=activeOnly?attributes.customerCatalog(needed):attributes.catalog();
+    Map<Long,GroupView> byGroup=catalog.stream().collect(Collectors.toMap(GroupView::id,g -> g));
+    List<GroupView> basics=new ArrayList<>();
+    for (String role:List.of("CATEGORY","SUBCATEGORY","SERIES")) {
+      List<GroupView> matching=catalog.stream().filter(g -> role.equals(g.role())).toList();
+      if (matching.size()!=1) throw new IllegalStateException("필수 분류 그룹을 확인해 주세요: "+role);
       if (!"SUBCATEGORY".equals(role)) basics.add(matching.get(0));
     }
-    List<ProductMaster> candidates = products.findAll((Specification<ProductMaster>) (r, q, b) -> b.and(
-        b.equal(r.get("nonStandard"), nonStandard),
-        b.notEqual(r.get("status"), ProductMasterStatus.DISCONTINUED),
-        b.isNotNull(r.get("studioDefinitionJson"))), Sort.by("id"));
     Map<String, List<ProductMaster>> buckets = new LinkedHashMap<>();
     Map<Long, List<Variant>> definitions = new HashMap<>();
     Map<String, Map<Long, String>> paths = new LinkedHashMap<>();
     Map<String, Map<String, String>> names = new HashMap<>();
     for (ProductMaster p : candidates) {
-      List<Variant> variants = studio.variants(p);
+      List<Variant> variants = parsed.get(p.getId());
       if (!available(variants, byGroup)) continue;
       Map<Long, String> path = new LinkedHashMap<>();
       Map<String, String> labels = new HashMap<>();
@@ -192,7 +207,9 @@ public class ProductStudioCustomerService {
     }
     Map<Long, List<Variant>> definitions = new LinkedHashMap<>();
     List<ProductMaster> scope = new ArrayList<>();
+    Set<Long> denied = admin ? Set.of() : orderCompanies.publicDeniedIds();
     for (ProductMaster p : candidates) {
+      if (denied.contains(p.getId())) continue;
       if (p.getStudioDefinitionJson() == null || p.getStatus() == ProductMasterStatus.DISCONTINUED
           || !admin && p.getStatus() != ProductMasterStatus.ACTIVE) continue;
       List<Variant> variants = studio.variants(p);
@@ -329,7 +346,12 @@ public class ProductStudioCustomerService {
 
   ProductCard card(ProductMaster p, List<Variant> variants,
       Map<Long, GroupView> groups, boolean admin) {
-    List<AssetView> media = assets.owned("PRODUCT", p.getId());
+    return card(p,variants,groups,admin,assets.owned("PRODUCT",p.getId()));
+  }
+
+  ProductCard card(ProductMaster p,List<Variant> variants,Map<Long,GroupView> groups,
+      boolean admin,List<AssetView> productMedia) {
+    List<AssetView> media=productMedia;
     // Question/option/field guidance is not a product representative image.
     // Keep an empty image slot until the administrator uploads PRODUCT media explicitly.
     if (!admin) media = assets.publicViews(media, p.getQrPublicToken());

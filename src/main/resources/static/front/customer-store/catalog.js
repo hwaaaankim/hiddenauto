@@ -93,7 +93,7 @@
       errorBox.scrollIntoView({ block: 'nearest', behavior: duration(1) ? 'smooth' : 'instant' });
     }
   }
-  let stepLoading = null, focusMotion = null, focusAfterRestore = false;
+  let stepLoading = null, focusMotion = null, focusAfterRestore = false, localPageBusy = false;
   const stepLoaderHtml = '<span class="hb-step-loader" aria-hidden="true"><i></i></span>';
   function loaderIn(node) {
     if (!node) return null;
@@ -102,10 +102,13 @@
     return loader;
   }
   function localBusy(on, label, lockCurrent = true) {
+    if (!on && localPageBusy) { setBusy(false); localPageBusy=false; }
     const config = document.getElementById('hb-config');
+    const current = config?.querySelector('.hb-question.is-current');
+    // Resetting a completed configuration has no current question to host the small loader.
+    if (on && !current) { localPageBusy=true; setBusy(true,label); }
     if (!config) return;
     config.setAttribute('aria-busy', String(on));
-    const current = config.querySelector('.hb-question.is-current');
     if (on) {
       if (!busy) { clearTimeout(loadingHide); overlay.hidden = true; }
       cancelFocusMotion();
@@ -464,7 +467,8 @@
     if (context.series.nonStandard && context.products.length === 1) return detail(context.products[0].id, replace, context);
     const restored = saved?.item;
     const selections = restored?.selection.options || {};
-    const state = context.series.nonStandard ? null : await entryRequest(saved, `/customer-series/${id}/configure`, 'POST', selections);
+    const state = context.series.nonStandard ? null : !Object.keys(selections).length && context.initialConfiguration
+      ? context.initialConfiguration : await entryRequest(saved, `/customer-series/${id}/configure`, 'POST', selections);
     if (pendingRoute) return;
     if (saved && (!state.complete || !state.products.some(candidate => candidate.id === restored.selection.productId))) {
       await blockChangedRestore(saved);
@@ -1138,9 +1142,7 @@
     const target = document.getElementById('hb-price');
     const placeholder = resultLoading(target);
     try {
-      const status = (await request('/pricing/status', 'POST', { productIds: [product.id] }))[0];
-      if (!status?.registered) throw Error('등록된 가격계산식이 없습니다. 제품 관리에서 가격계산식을 등록해 주세요.');
-      if (!status.ready || status.stale) throw Error(status.message || '현재 프로세스에 맞게 가격계산식을 검증하고 다시 저장해 주세요.');
+      // The price endpoint rechecks company access and saved pricing itself.
       const calculation = await request(`/products/${product.id}/pricing/evaluate`, 'POST', { answers: evaluation.answers });
       if (pendingRoute) return;
       if (!calculation.complete) throw Error(list(calculation.errors).join('\n') || '가격계산을 완료하지 못했습니다.');

@@ -73,6 +73,7 @@ public class StorePreviewService {
     private final CompanyRepository companies;
     private final ObjectMapper json;
     private final JdbcTemplate db;
+    private final com.dev.HiddenBATHAuto.service.productmaster.ProductOrderCompanyService orderCompanies;
     private final Set<LocalDate> holidays;
     // Extend this boundary together with hiddenbath.storefront.holidays when the next official calendar is published.
     private LocalDate calendarThrough = LocalDate.of(2027, 12, 31);
@@ -84,8 +85,10 @@ public class StorePreviewService {
     public StorePreviewService(ProductStudioService studio, ProductStorefrontService storefront,
             ProductPricingService prices, CompanyRepository companies,
             ObjectMapper json, @Qualifier("dataSource") DataSource source,
-            @Value("${hiddenbath.storefront.holidays:}") String holidays) {
+            @Value("${hiddenbath.storefront.holidays:}") String holidays,
+            com.dev.HiddenBATHAuto.service.productmaster.ProductOrderCompanyService orderCompanies) {
         this.studio = studio;
+        this.orderCompanies = orderCompanies;
         this.storefront = storefront;
         this.prices = prices;
         this.companies = companies;
@@ -104,9 +107,13 @@ public class StorePreviewService {
 
     public String actor(long company) { return "SHOP_PREVIEW_COMPANY:" + company; }
 
-    public ProductView orderable(long id) {
-        storefront.requireCustomerProduct(id);
-        var p = studio.detail(id);
+    public void requireOrderable(long id,long company) {
+        storefront.requireCustomerProduct(id,company);
+    }
+
+    public ProductView orderable(long id, long company) {
+        storefront.requireCustomerProduct(id, company);
+        var p = studio.customerDetail(id);
         if (p.nonStandard() && (p.process() == null || p.process().questions() == null || p.process().questions().isEmpty()))
             throw new UnavailableConfiguration("비규격 제품의 질문 구성이 등록되지 않았습니다.");
         return p;
@@ -115,7 +122,7 @@ public class StorePreviewService {
     public Item item(Selection selection, long company, boolean bookmark) {
         if (selection == null || selection.productId() <= 0)
             throw new IllegalArgumentException("제품의 저장된 선택 정보를 확인해 주세요.");
-        var p = orderable(selection.productId());
+        var p = orderable(selection.productId(), company);
         Map<Long, String> options = selection.options() == null ? Map.of() : selection.options();
         Map<String, Answer> answers = selection.answers() == null ? Map.of() : selection.answers();
         BigDecimal price = p.unitPrice();
@@ -175,7 +182,10 @@ public class StorePreviewService {
                     if (userAnswer && value != null && millimetres(field.unit()))
                         collectWidth(widths, field.labels().customer(), value.toString());
                     if (value instanceof List<?> files) values.add(field.labels().customer() + " " + files.size() + "개 파일");
-                    else if (value != null) values.add(field.labels().customer() + " " + comparableValue(value));
+                    else if (value != null) {
+                        String detail = com.dev.HiddenBATHAuto.service.productmaster.ProductDiagramEngine.countText(q.answer().diagram(),field.key());
+                        values.add(field.labels().customer() + " " + (detail == null ? comparableValue(value) : detail));
+                    }
                 });
                 if (!values.isEmpty()) {
                     String line = q.question().labels().customer() + " · " + String.join(" / ", values);
@@ -210,7 +220,7 @@ public class StorePreviewService {
             }
         } else {
             if (bookmark) throw new IllegalArgumentException("비규격 제품의 진행 상태만 저장할 수 있습니다.");
-            var config = storefront.configure(selection.seriesId(), options, true);
+            var config = storefront.configure(selection.seriesId(), options, true, company);
             if (!config.complete() || config.products().stream().noneMatch(candidate -> candidate.id().equals(p.id()))) {
                 throw new UnavailableConfiguration("규격 옵션과 제품을 다시 확인해 주세요.");
             }
@@ -367,9 +377,12 @@ public class StorePreviewService {
     }
 
     /** A list page can refresh dated metadata without re-evaluating every saved configuration. */
-    public Map<Long, CardMetadata> cardMetadata(List<Long> ids) {
+    public Map<Long, CardMetadata> cardMetadata(List<Long> ids, long company) {
         if (ids == null || ids.isEmpty() || ids.size() > 10 || ids.stream().anyMatch(id -> id == null || id <= 0))
             throw new IllegalArgumentException("표시할 제품을 1~10개 지정해 주세요.");
+        Set<Long> denied = orderCompanies.deniedIds(company);
+        ids = ids.stream().filter(id -> !denied.contains(id)).toList();
+        if (ids.isEmpty()) return Map.of();
         // Use the same per-product variant IDs as ProductStudioService.detail and the catalog.
         // Legacy rows can have matching definitions even when a mirrored component row is missing.
         record Label(long groupId, String role, String text) {}
@@ -422,13 +435,20 @@ public class StorePreviewService {
 
     public Map<String, Long> savedCounts(long company) {
         Map<String, Long> counts = new HashMap<>(Map.of("interest", 0L, "bookmark", 0L));
-        db.query("SELECT kind, COUNT(*) FROM tb_store_preview_saved WHERE company_id=? GROUP BY kind",
+        db.query("SELECT kind, COUNT(*) FROM tb_store_preview_saved s WHERE company_id=? " + SAVED_ACCESS_FILTER + " GROUP BY kind",
                 rs -> { counts.put(rs.getString(1), rs.getLong(2)); }, company);
         return counts;
     }
 
+    // Apply visibility to saved lists and badges without rewriting historical payloads.
+    private static final String SAVED_ACCESS_FILTER = """
+        AND NOT EXISTS (SELECT 1 FROM tb_pm_product_order_policy p WHERE p.restricted=1
+          AND p.product_id=CAST(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(s.payload),s.payload,'{}'),'$.selection.productId')) AS UNSIGNED)
+          AND NOT EXISTS (SELECT 1 FROM tb_pm_product_order_company a
+                          WHERE a.product_id=p.product_id AND a.company_id=s.company_id))
+        """;
     private static final String SAVED_SELECT =
-            "SELECT id, kind, note, payload, created_at FROM tb_store_preview_saved WHERE company_id=?";
+            "SELECT id, kind, note, payload, created_at FROM tb_store_preview_saved s WHERE company_id=? " + SAVED_ACCESS_FILTER;
 
     private Saved readSaved(ResultSet rs, int index) throws SQLException {
         Item item;

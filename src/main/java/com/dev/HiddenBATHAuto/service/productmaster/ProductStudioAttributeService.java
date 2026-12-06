@@ -111,6 +111,17 @@ public class ProductStudioAttributeService {
     return groups.findAllByOrderBySortOrderAscIdAsc().stream().map(this::view).toList();
   }
 
+  /** Customer reads include only used groups plus the three base classification groups. */
+  public List<GroupView> customerCatalog(Collection<Long> groupIds) {
+    var selected = groups.findForCustomer(groupIds.isEmpty()?List.of(-1L):groupIds,
+        List.of(ProductAttributeRole.CATEGORY,ProductAttributeRole.SUBCATEGORY,ProductAttributeRole.SERIES));
+    Map<Long,List<AssetView>> groupFiles=assets.ownedBatch("GROUP",selected.stream().map(ProductAttributeGroup::getId).toList());
+    Map<Long,List<AssetView>> valueFiles=assets.ownedBatch("VALUE",selected.stream().flatMap(g -> g.getValues().stream()).map(ProductAttributeValue::getId).toList());
+    List<Long> custom=selected.stream().filter(ProductAttributeGroup::isNonStandard).map(ProductAttributeGroup::getId).toList();
+    Set<Long> locked=custom.isEmpty()?Set.of():new HashSet<>(components.findUsedGroupIds(custom));
+    return selected.stream().map(g -> view(g,groupFiles.getOrDefault(g.getId(),List.of()),valueFiles,locked.contains(g.getId()))).toList();
+  }
+
   public ProductAttributeGroup require(Long id) {
     return groups.findById(id).orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."));
   }
@@ -149,13 +160,17 @@ public class ProductStudioAttributeService {
   }
 
   public GroupView view(ProductAttributeGroup g) {
-    List<AssetView> groupAssets = new ArrayList<>(assets.owned("GROUP", g.getId()));
+    return view(g,assets.owned("GROUP",g.getId()),null,g.isNonStandard() && components.existsByGroupId(g.getId()));
+  }
+
+  private GroupView view(ProductAttributeGroup g,List<AssetView> groupAssets,
+      Map<Long,List<AssetView>> valueFiles,boolean locked) {
     List<ValueView> options =
         g.getValues().stream()
             .sorted(
                 Comparator.comparingInt(ProductAttributeValue::getSortOrder)
                     .thenComparing(ProductAttributeValue::getId))
-            .map(this::view)
+            .map(v -> valueFiles==null?view(v):view(v,valueFiles.getOrDefault(v.getId(),List.of())))
             .toList();
     return new GroupView(
         g.getId(),
@@ -174,11 +189,14 @@ public class ProductStudioAttributeService {
         groupAssets,
         asksQuestion(g),
         g.getSystemRole() != ProductAttributeRole.SUBCATEGORY && g.isPriceImpact(),
-        g.isNonStandard() && components.existsByGroupId(g.getId()), g.getHelpDisplay(), g.isDiagramResponse());
+        locked, g.getHelpDisplay(), g.isDiagramResponse());
   }
 
   public ValueView view(ProductAttributeValue v) {
-    List<AssetView> files = new ArrayList<>(assets.owned("VALUE", v.getId()));
+    return view(v,assets.owned("VALUE",v.getId()));
+  }
+
+  private ValueView view(ProductAttributeValue v,List<AssetView> files) {
     return new ValueView(
         v.getId(),
         v.getRowVersion(),

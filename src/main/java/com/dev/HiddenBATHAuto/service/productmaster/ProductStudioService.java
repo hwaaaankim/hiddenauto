@@ -39,6 +39,7 @@ public class ProductStudioService {
   private final ProductInventoryService inventory;
   private final ProductStudioDeletionService deletions;
   private final SubcategoryMembers categoryMembers;
+  private final ProductOrderCompanyService orderCompanies;
   private final ProductStudioJson json;
   // Deferred to avoid the pricing -> studio -> pricing constructor dependency cycle.
   private final ObjectProvider<ProductPricingService> pricing;
@@ -654,6 +655,7 @@ public class ProductStudioService {
     p.setLegacyUnallocatedStock(0);
     addComponents(p, merged);
     products.saveAndFlush(p);
+    orderCompanies.copy(source.getId(), p.getId(), actor);
     if (members == null) {
       categoryMembers.copy(source.getId(), p.getId());
       categoryMembers.save(p.getId(), categoryMembers.assigned(p.getId()));
@@ -809,6 +811,11 @@ public class ProductStudioService {
     return view(require(id), true);
   }
 
+  /** Same detail DTO with request-local batch loading for the customer storefront. */
+  public ProductView customerDetail(Long id) {
+    return view(require(id),true,List.of(),null,true);
+  }
+
   public String status(ProductMaster p) {
     if (p.getStatus() == ProductMasterStatus.DRAFT) return "DRAFT";
     if (p.getStatus() == ProductMasterStatus.DISCONTINUED) return "DISCONTINUED";
@@ -825,7 +832,19 @@ public class ProductStudioService {
 
   private ProductView view(ProductMaster p, boolean detailed, List<Issue> compositionWarnings,
       CompositionReview compositionReview) {
+    return view(p,detailed,compositionWarnings,compositionReview,false);
+  }
+
+  private ProductView view(ProductMaster p,boolean detailed,List<Issue> compositionWarnings,
+      CompositionReview compositionReview,boolean batched) {
     List<Variant> v = variants(p);
+    List<GroupView> batchGroups=List.of();
+    if (detailed && batched) {
+      Map<Long,GroupView> byId=attributes.customerCatalog(v.stream().map(Variant::groupId).toList()).stream()
+          .collect(Collectors.toMap(GroupView::id,g -> g));
+      batchGroups=v.stream().map(x -> Optional.ofNullable(byId.get(x.groupId()))
+          .orElseThrow(() -> new NoSuchElementException("그룹을 찾을 수 없습니다."))).toList();
+    }
     return new ProductView(
         p.getId(),
         p.getRowVersion(),
@@ -844,9 +863,9 @@ public class ProductStudioService {
             ? normalizeProcess(p, readProcess(p))
             : null,
         detailed ? assets.owned("PRODUCT", p.getId()) : List.of(),
-        detailed ? allProductAssets(p) : List.of(),
+        detailed ? batched?allProductAssets(p,batchGroups):allProductAssets(p) : List.of(),
         detailed
-            ? v.stream().map(x -> attributes.view(attributes.require(x.groupId()))).toList()
+            ? batched?batchGroups:v.stream().map(x -> attributes.view(attributes.require(x.groupId()))).toList()
             : List.of(),
         p.getProductionHours(),
         p.getUnitPrice(),
@@ -1503,6 +1522,7 @@ public class ProductStudioService {
                     x.getStatus() == ProductMasterStatus.ACTIVE
                         && x.getStudioDefinitionJson() != null)
             .orElseThrow(() -> new NoSuchElementException("공개된 제품을 찾을 수 없습니다."));
+    orderCompanies.requirePublicAllowed(p.getId());
     if (variants(p).stream()
         .anyMatch(
             v -> {
@@ -1679,6 +1699,19 @@ public class ProductStudioService {
         result.complete());
   }
 
+  private List<AssetView> allProductAssets(ProductMaster p,List<GroupView> groups) {
+    List<AssetView> files=new ArrayList<>(assets.owned("PRODUCT",p.getId()));
+    files.addAll(assets.owned("PROCESS",p.getId()));
+    Map<Long,Variant> byGroup=variants(p).stream().collect(Collectors.toMap(Variant::groupId,v -> v));
+    for (GroupView group:groups) {
+      files.addAll(group.assets());Variant v=byGroup.get(group.id());
+      group.values().stream().filter(value -> list(v.valueIds()).contains(value.id())).forEach(value -> files.addAll(value.assets()));
+      if (group.control()==Control.FILE) for (Object raw:map(v.inputs()).values())
+        if (raw instanceof List<?> ids) for (Object id:ids) files.add(assets.view(assets.require(String.valueOf(id))));
+    }
+    return files.stream().collect(Collectors.toMap(AssetView::id,x -> x,(a,b) -> a,LinkedHashMap::new)).values().stream().toList();
+  }
+
   public List<AssetView> allProductAssets(ProductMaster p) {
     List<AssetView> files = new ArrayList<>(assets.owned("PRODUCT", p.getId()));
     files.addAll(assets.owned("PROCESS", p.getId()));
@@ -1775,6 +1808,8 @@ public class ProductStudioService {
                         b.equal(r.get("status"), ProductMasterStatus.ACTIVE),
                         b.isNotNull(r.get("studioDefinitionJson"))),
             Sort.by("id"));
+    Set<Long> denied = orderCompanies.publicDeniedIds();
+    candidates = candidates.stream().filter(p -> !denied.contains(p.getId())).toList();
     if (custom != null)
       candidates = candidates.stream().filter(p -> p.isNonStandard() == custom).toList();
     Map<Long, List<Variant>> byProduct = new LinkedHashMap<>();

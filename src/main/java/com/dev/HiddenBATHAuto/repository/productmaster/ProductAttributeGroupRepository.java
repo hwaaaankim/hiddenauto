@@ -19,6 +19,11 @@ public interface ProductAttributeGroupRepository
   @Query("select g from ProductAttributeGroup g where g.id = :id")
   Optional<ProductAttributeGroup> findWithValuesById(@Param("id") Long id);
 
+  @EntityGraph(attributePaths = "values")
+  @Query("select g from ProductAttributeGroup g where g.id in :ids or g.systemRole in :roles order by g.sortOrder,g.id")
+  List<ProductAttributeGroup> findForCustomer(@Param("ids") java.util.Collection<Long> ids,
+      @Param("roles") java.util.Collection<ProductAttributeRole> roles);
+
   boolean existsByGroupCode(String groupCode);
 
   boolean existsByCustomerLabelIgnoreCase(String customerLabel);

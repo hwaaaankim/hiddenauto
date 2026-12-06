@@ -163,8 +163,10 @@ public final class ProductDiagramEngine {
       Placement x=l.items().get(i); require(x!=null,"빈 배치 도형이 포함되어 있습니다.");key(x.id());
       require(ids.add(x.id()),"배치 도형 식별값이 중복됩니다."); Variant v=variants.get(x.variantKey());
       require(v!=null && allowed.contains(v.fieldKey()) && available(v,preceding) && list(v.conditions()).stream().noneMatch(k -> hiddenFields.contains(k.groupKey()+":"+k.fieldKey())),"현재 분기에서 사용할 수 없는 도형이 배치되어 있습니다.");
-      checkDimension((i+1)+"번 "+v.name()+" · 가로",v.width(),x.width(),preceding,v.sizeStep());
-      checkDimension((i+1)+"번 "+v.name()+" · 높이",v.height(),x.height(),preceding,v.sizeStep());
+      String fieldName=q.fields().stream().filter(f -> f.key().equals(v.fieldKey())).map(f -> f.labels().customer()).findFirst().orElse("");
+      String shapeName=fieldName.isBlank() || v.name().startsWith(fieldName)?v.name():fieldName+" - "+v.name();
+      checkDimension((i+1)+"번 ["+shapeName+"] · 가로",v.width(),x.width(),preceding,v.sizeStep());
+      checkDimension((i+1)+"번 ["+shapeName+"] · 높이",v.height(),x.height(),preceding,v.sizeStep());
       require(Math.abs((long)x.x())<=MAX_SIZE && Math.abs((long)x.y())<=MAX_SIZE,v.name()+": 위치 좌표는 ±1,000,000mm 안에 입력해 주세요.");
       if("FILL".equals(c.mode())) require(x.x()>=0 && x.y()>=0 && (long)x.x()+x.width()<=w && (long)x.y()+x.height()<=h,
           (i+1)+"번 "+v.name()+": 도면 밖으로 나갑니다. 초과 치수: 왼쪽 "+Math.max(0L,-(long)x.x())+" / 오른쪽 "+Math.max(0L,(long)x.x()+x.width()-w)+" / 위 "+Math.max(0L,-(long)x.y())+" / 아래 "+Math.max(0L,(long)x.y()+x.height()-h)+"mm. 위치·크기를 도면 안으로 조정해 주세요.");
@@ -181,8 +183,28 @@ public final class ProductDiagramEngine {
     List<Placement> items=l.items().stream().sorted(Comparator.comparing(Placement::id)).toList();
     return new Answer(List.of(),counts,new Layout(1,c.revision(),w,h,items,c));
   }
+  /** Saved shape identities provide display detail; the original aggregate fields still drive pricing. */
+  public static String countText(Layout layout, String fieldKey) {
+    if (layout == null || layout.snapshot() == null || layout.items() == null || layout.snapshot().variants() == null) return null;
+    Map<String,Variant> variants = new LinkedHashMap<>();
+    for (Variant v : layout.snapshot().variants()) variants.put(v.key(),v);
+    Map<String,Integer> counts = new LinkedHashMap<>();
+    for (Placement item : layout.items()) {
+      Variant v = item == null ? null : variants.get(item.variantKey());
+      if (v == null) return null;
+      if (Objects.equals(v.fieldKey(),fieldKey)) counts.merge(v.key(),1,Integer::sum);
+    }
+    List<String> parts = new ArrayList<>();
+    for (Variant v : layout.snapshot().variants()) if (counts.containsKey(v.key())) parts.add(v.name()+" "+counts.get(v.key())+"개");
+    int total = counts.values().stream().mapToInt(Integer::intValue).sum();
+    return parts.isEmpty() ? "0개" : String.join(", ",parts)+(parts.size()>1?" (합계 "+total+"개)":"");
+  }
   private static void checkDimension(String name,Dimension d,int n,Map<String,Answer> answers,int step) {
     if(fits(d,n,answers,step)) return;
+    if ("RANGE".equals(d.mode())) {
+      if (n < min(d,step)) throw new IllegalArgumentException(name+": 최소 "+min(d,step)+"mm 미만으로 제작할 수 없습니다. 현재 "+n+"mm / 최대 "+max(d,step)+"mm · "+step+"mm 단위입니다.");
+      if (n > max(d,step)) throw new IllegalArgumentException(name+": 최대 "+max(d,step)+"mm를 초과하여 제작할 수 없습니다. 현재 "+n+"mm / 최소 "+min(d,step)+"mm · "+step+"mm 단위입니다.");
+    }
     String expected=switch(d.mode()) {
       case "RANGE" -> "허용 "+min(d,step)+"~"+max(d,step)+"mm · 크기 조정 단위 "+step+"mm 배수";
       case "REFERENCE" -> "앞 답변 연결값 "+value(d.source(),answers)+"mm와 동일";

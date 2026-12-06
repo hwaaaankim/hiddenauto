@@ -262,6 +262,7 @@
       '<div class="pms-triple"><section class="pms-panel"><div class="pms-panel-title"><h2>구성 가능한 그룹</h2></div><div class="pms-toolbar"><input id="pms-palette-filter" placeholder="그룹 검색"></div><div id="pms-palette" class="pms-palette"></div></section><section class="pms-panel"><div class="pms-panel-title"><div><h2>제품 구성 · 질문 순서</h2><small>그룹을 드래그하여 추가·순서 변경 · 필수 3개 포함 최대 100개</small></div><button id="pms-name-rule">제품명 구성</button></div><div id="pms-selected" class="pms-selected"></div></section><section class="pms-panel"><div class="pms-panel-title"><h2>' +
       (detail ? "제품 정보" : "생성 요약") +
       '</h2></div><div class="pms-panel-body" id="pms-summary"></div></section></div>';
+    if (detail && product) S.mountOrderCompanies(root,product);
     if (detail && product) S.summaryButton(root.querySelector(".pms-panel-title"),product);
     if (detail && !nonStandard) root.insertAdjacentHTML("afterbegin", '<div data-standard-price-top></div>');
     if (detail && nonStandard) root.insertAdjacentHTML("afterbegin", `<div class="pms-help"><strong>이 제품의 구성·질문 순서</strong><p>그룹 추가·제거·순서와 제품별 질문·답변·분기는 이 제품에만 저장됩니다. 복사 원본에는 적용되지 않습니다. 그룹 자체의 입력 유형·가격영향 설정과 필수 분류는 공통 정의입니다.</p>${priceState?.registered ? `<p><strong>${priceState.stale ? "기존 가격계산식의 연결 확인이 필요합니다." : "기존 가격계산식을 유지하며 구성을 수정할 수 있습니다."}</strong> 수정한 프로세스를 검증한 뒤 가격계산식에서 연결 항목과 테스트 결과를 다시 확인하세요. 연결이 맞지 않는 항은 기존 내용을 보며 수정할 수 있습니다.</p><a class="pms-button" href="/admin/product-master/products/${product.id}/pricing">가격계산식 확인·수정</a>` : ""}</div>`);

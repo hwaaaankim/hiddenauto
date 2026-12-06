@@ -60,6 +60,18 @@ public class ProductStudioAssetService {
         .toList();
   }
 
+  /** Request-local batch reads; no shared cache can retain another company's product visibility. */
+  public Map<Long,List<AssetView>> ownedBatch(String type, Collection<Long> ownerIds) {
+    List<Long> ids = ownerIds.stream().filter(Objects::nonNull).distinct().toList();
+    Map<Long,List<AssetView>> result = new LinkedHashMap<>();
+    for (int start=0; start<ids.size(); start+=200)
+      for (ProductStudioAsset asset : repository.findByOwnerTypeAndOwnerIdInOrderByOwnerIdAscCreatedAtAscIdAsc(
+          type, ids.subList(start,Math.min(start+200,ids.size()))))
+        result.computeIfAbsent(asset.getOwnerId(),k -> new ArrayList<>()).add(view(asset));
+    result.replaceAll((id,files) -> List.copyOf(files));
+    return result;
+  }
+
   public AssetView view(ProductStudioAsset a) {
     return new AssetView(
         a.getId(),

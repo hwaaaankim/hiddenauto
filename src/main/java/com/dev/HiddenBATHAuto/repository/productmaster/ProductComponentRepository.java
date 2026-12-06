@@ -12,6 +12,9 @@ public interface ProductComponentRepository extends JpaRepository<ProductCompone
   @Query("select distinct a.product.id from ProductComponent a, ProductComponent b where a.product = b.product and a.value.id = :first and b.value.valueCode in :others")
   List<Long> conflictingProducts(@Param("first") Long first, @Param("others") Collection<String> others);
 
+  @Query("select distinct c.group.id from ProductComponent c where c.group.id in :ids")
+  List<Long> findUsedGroupIds(@Param("ids") Collection<Long> ids);
+
   boolean existsByGroupId(Long groupId);
 
   boolean existsByValueId(Long valueId);

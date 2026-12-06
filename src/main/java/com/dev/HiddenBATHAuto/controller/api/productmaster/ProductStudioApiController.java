@@ -24,6 +24,7 @@ public class ProductStudioApiController {
   private final ProductStudioService service;
   private final ProductStudioAssetService assets;
   private final ProductStudioCustomerService customer;
+  private final ProductOrderCompanyService orderCompanies;
   private final ProductStorefrontService storefront;
   private final com.dev.HiddenBATHAuto.repository.productmaster.ProductMasterRepository products;
 
@@ -175,6 +176,22 @@ public class ProductStudioApiController {
   public ApiResponse<ProductView> update(
       @PathVariable Long id, @RequestBody ProductEdit r, Principal p) {
     return ApiResponse.ok(service.update(id, r, p.getName()));
+  }
+
+  @GetMapping("/order-companies/search")
+  public ApiResponse<?> orderCompanySearch(@RequestParam(defaultValue = "") String keyword) {
+    return ApiResponse.ok(orderCompanies.search(keyword));
+  }
+
+  @GetMapping("/products/{id}/order-companies")
+  public ApiResponse<?> orderCompanies(@PathVariable Long id) {
+    return ApiResponse.ok(orderCompanies.policy(id));
+  }
+
+  @PutMapping("/products/{id}/order-companies")
+  public ApiResponse<?> saveOrderCompanies(@PathVariable Long id,
+      @RequestBody ProductOrderCompanyService.Edit edit, Principal actor) {
+    return ApiResponse.ok(orderCompanies.save(id, edit, actor.getName()));
   }
 
   public record UnitPriceEdit(Long version, BigDecimal unitPrice) {}

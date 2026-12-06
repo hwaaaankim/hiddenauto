@@ -209,6 +209,8 @@
     if (S.isChoice(q.control))
       return ((answer.choices || []).map((key) => audienceLabel(q.choices?.find((c) => c.key === key)) || key).join(", ") || "선택 안 함") + (answer.fields?.__numeric_value != null ? " · 계산값: " + answer.fields.__numeric_value : "");
     return (q.fields || []).filter((f) => present(answer.fields?.[f.key])).map((f) => {
+      const detail = answer.diagram && window.ProductDiagram?.countText(answer.diagram, f.key);
+      if (detail != null && detail !== false) return `${audienceLabel(f)}: ${detail}`;
       const value = answer.fields[f.key];
       const text = Array.isArray(value)
         ? value.map((id) => assets.get(id)?.name).filter(Boolean).join(", ") || `${value.length}개 파일`

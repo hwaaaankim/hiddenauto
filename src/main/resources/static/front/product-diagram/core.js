@@ -47,6 +47,28 @@
     }
     return next;
   }
+  // Display counts by saved variant identity; numeric fields remain the pricing input.
+  function countText(layout,fieldKey,config=layout?.snapshot) {
+    if(!Array.isArray(layout?.items)||!Array.isArray(config?.variants))return null;
+    const variants=new Map(config.variants.map(v=>[v.key,v])),counts=new Map();
+    for(const item of layout.items){const v=variants.get(item?.variantKey);if(!v)return null;if(v.fieldKey===fieldKey)counts.set(v.key,(counts.get(v.key)||0)+1);}
+    const parts=config.variants.filter(v=>v.fieldKey===fieldKey&&counts.has(v.key)).map(v=>`${v.name} ${counts.get(v.key)}개`);
+    const total=[...counts.values()].reduce((sum,n)=>sum+n,0);
+    return parts.length?parts.join(', ')+(parts.length>1?` (합계 ${total}개)`:''):'0개';
+  }
+  function variantName(v,labels={}) {
+    const field=labels[v.fieldKey],name=v.name||'도형';
+    return field&&!name.startsWith(field)?field+' - '+name:name;
+  }
+  function dimensionMessage(v,axis,n,answers,labels={}) {
+    const d=v[axis],step=sizeStep(v),[lo,hi]=bounds(d,answers,step),name=variantName(v,labels),label=axis==='width'?'가로':'높이';
+    if(d.mode!=='RANGE')return n===lo?'':`[${name}]의 ${label}는 ${d.mode==='REFERENCE'?'앞 답변 연결값':'고정값'} ${lo}mm와 같아야 합니다. (입력 ${numberText(n)}mm)`;
+    const range=`허용 ${lo}~${hi}mm · 크기 조정 ${step}mm 단위`;
+    if(n<lo-1e-7)return `[${name}]의 ${label}는 최소 ${lo}mm입니다. ${lo}mm 미만으로 제작할 수 없습니다. (시도 ${numberText(n)}mm / ${range})`;
+    if(n>hi+1e-7)return `[${name}]의 ${label}는 최대 ${hi}mm입니다. ${hi}mm를 초과하여 제작할 수 없습니다. (시도 ${numberText(n)}mm / ${range})`;
+    if(!integer(n)||n%step!==0)return `[${name}]의 ${label}는 ${step}mm 배수로 입력해 주세요. (입력 ${numberText(n)}mm / ${range})`;
+    return '';
+  }
   function matches(c, answers) {
     const a=answers?.[c.groupKey]; if (!a) return false;
     let v=c.fieldKey ? a.fields?.[c.fieldKey] : (a.choices||[]), present=Array.isArray(v)?v.length>0:v!=null && v!=='';
@@ -85,7 +107,7 @@
     const ids=new Set();let validGeometry=true;
     layout.items.forEach((x,i)=>{
       if(!x){add('EMPTY_ITEM',`${i+1}번 도형의 배치 정보가 비어 있습니다.`);validGeometry=false;return;}
-      const v=variants.get(x.variantKey),name=`${i+1}번 ${v?.name||'도형'}`,itemIds=[x.id];
+      const v=variants.get(x.variantKey),name=`${i+1}번 ${v?'['+variantName(v,config.fieldLabels)+']':'도형'}`,itemIds=[x.id];
       if(!v||!available(v,answers,fields)){validGeometry=false;add('VARIANT_UNAVAILABLE',`${name}: 현재 앞 답변·분기에서 허용하지 않는 도형입니다. 이 도형을 삭제하고 현재 허용되는 종류를 다시 배치해 주세요.`,{itemIds});return;}
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(x.id)||ids.has(x.id))add('ITEM_ID',`${name}: 배치 식별값이 중복되거나 올바르지 않습니다. 해당 도형을 삭제 후 다시 추가해 주세요.`,{itemIds});ids.add(x.id);
       const valid=[x.x,x.y,x.width,x.height].every(integer)&&x.width>=1&&x.height>=1&&x.width<=1000000&&x.height<=1000000&&Math.abs(x.x)<=1000000&&Math.abs(x.y)<=1000000;
@@ -123,16 +145,16 @@
     const u=unit,s=scale,w=layout.width*s,h=layout.height*s,midX=layout.width/2,midY=layout.height/2;
     const items=layout.items||[],bounds={minX:Math.min(0,...items.map(i=>i.x)),minY:Math.min(0,...items.map(i=>i.y)),maxX:Math.max(layout.width,...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height,...items.map(i=>i.y+i.height))};
     const left=ox+bounds.minX*s,top=oy+bounds.minY*s,right=ox+bounds.maxX*s,bottom=oy+bounds.maxY*s;
-    const marker='pd-arrow-'+(++measurementSerial),font=11*u;
+    const marker='pd-arrow-'+(++measurementSerial),font=15*u,rulerFont=11*u;
     const line=(x1,y1,x2,y2,color='#b1bfce',arrow=false)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${u}" ${arrow?`marker-start="url(#${marker})" marker-end="url(#${marker})"`:''}/>`;
-    const label=(x,y,value,rotate=false,color='#62758c')=>`<text x="${x}" y="${y}" ${rotate?`transform="rotate(-90 ${x} ${y})"`:''} text-anchor="middle" font-family="sans-serif" font-size="${font}" fill="${color}" stroke="white" stroke-width="${3*u}" paint-order="stroke">${esc(value)}</text>`;
+    const label=(x,y,value,rotate=false,color='#334155',dimension=true)=>`<text x="${x}" y="${y}" ${rotate?`transform="rotate(-90 ${x} ${y})"`:''} text-anchor="middle" font-family="sans-serif" font-size="${dimension?font:rulerFont}" font-weight="${dimension?700:400}" data-pd-label="${dimension?'dimension':'axis'}" fill="${color}" stroke="white" stroke-width="${3*u}" paint-order="stroke">${esc(value)}</text>`;
     let markup=`<defs><marker id="${marker}" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="${6*u}" markerHeight="${6*u}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 6 3 0 6" fill="none" stroke="#7890a9" stroke-width="1"/></marker></defs>`;
     function horizontal(x1,x2,y,value,color){markup+=line(x1,oy+h,x1,y+4*u)+line(x2,oy+h,x2,y+4*u)+line(x1,y,x2,y,color,true)+label((x1+x2)/2,y-5*u,value,false,color);}
     function vertical(y1,y2,x,value,color){markup+=line(ox+w,y1,x+4*u,y1)+line(ox+w,y2,x+4*u,y2)+line(x,y1,x,y2,color,true)+label(x+14*u,(y1+y2)/2,value,true,color);}
     markup+=line(ox,top-57*u,ox+w,top-57*u,'#7890a9',true)+line(ox,oy,ox,top-63*u)+line(ox+w,oy,ox+w,top-63*u)+label(ox+w/2,top-64*u,layout.width+' mm');
     markup+=line(left-78*u,oy,left-78*u,oy+h,'#7890a9',true)+line(ox,oy,left-84*u,oy)+line(ox,oy+h,left-84*u,oy+h)+label(left-87*u,oy+h/2,layout.height+' mm',true);
     function spans(axis){const result=new Map();for(const item of layout.items||[]){const start=axis==='x'?item.x:item.y,length=axis==='x'?item.width:item.height,key=start+':'+length;if(!result.has(key))result.set(key,{start,length});}return [...result.values()].filter(x=>x.length>0).sort((a,b)=>a.start-b.start||a.length-b.length);}
-    function dimensions(axis){const lanes=[];for(const part of spans(axis)){const start=part.start*s,end=(part.start+part.length)*s,center=(start+end)/2,half=Math.max((end-start)/2,String(part.length).length*font*.32+16*u);let lane=0;while(lanes[lane]!=null&&lanes[lane]>center-half+.1)lane++;lanes[lane]=center+half;if(axis==='x')horizontal(ox+start,ox+end,bottom+(33+lane*23)*u,(Math.round(part.length*1e6)/1e6)+' mm','#95a5b8');else vertical(oy+start,oy+end,right+(36+lane*23)*u,(Math.round(part.length*1e6)/1e6)+' mm','#95a5b8');}return lanes.length;}
+    function dimensions(axis){const lanes=[];for(const part of spans(axis)){const start=part.start*s,end=(part.start+part.length)*s,center=(start+end)/2,half=Math.max((end-start)/2,(String(part.length).length+3)*font*.32+16*u);let lane=0;while(lanes[lane]!=null&&lanes[lane]>center-half+.1)lane++;lanes[lane]=center+half;if(axis==='x')horizontal(ox+start,ox+end,bottom+(33+lane*28)*u,(Math.round(part.length*1e6)/1e6)+' mm','#475569');else vertical(oy+start,oy+end,right+(36+lane*28)*u,(Math.round(part.length*1e6)/1e6)+' mm','#475569');}return lanes.length;}
     const xLanes=showParts?dimensions('x'):0,yLanes=showParts?dimensions('y'):0;
     let major=100,minor=10;
     while(major*s/u<28)major*=10;
@@ -141,17 +163,17 @@
     if(showRuler){
       for(const axis of ['x','y']){const low=axis==='x'?bounds.minX-midX:midY-bounds.maxY,high=axis==='x'?bounds.maxX-midX:midY-bounds.minY;let lastLabel=-Infinity;
         for(let value=Math.ceil(low/minor)*minor;value<=high;value+=minor){const big=value%major===0,x=axis==='x'?ox+(value+midX)*s:left-8*u,y=axis==='y'?oy+(midY-value)*s:top-8*u;markup+=`<circle cx="${x}" cy="${y}" r="${(big?1.8:.7)*u}" fill="${big?'#8397ae':'#c1ccd9'}"/>`;
-          const position=axis==='x'?x:-y;if(big&&position-lastLabel>=28*u){markup+=axis==='x'?label(x,top-21*u,value):label(left-32*u,y+3*u,value);lastLabel=position;}
+          const position=axis==='x'?x:-y;if(big&&position-lastLabel>=28*u){markup+=axis==='x'?label(x,top-21*u,value,false,'#62758c',false):label(left-32*u,y+3*u,value,false,'#62758c',false);lastLabel=position;}
         }
       }
       // Origin labels live on the outer rulers. No coordinate text or axes cover the furniture.
-      markup+=label(right+10*u,top-21*u,'+X')+label(left-32*u,top-39*u,'+Y');
+      markup+=label(right+10*u,top-21*u,'+X',false,'#62758c',false)+label(left-32*u,top-39*u,'+Y',false,'#62758c',false);
     }
-    return {markup,extent:{left:110*u-bounds.minX*s,top:85*u-bounds.minY*s,right:Math.max(70,58+yLanes*23)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*23)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
+    return {markup,extent:{left:110*u-bounds.minX*s,top:85*u-bounds.minY*s,right:Math.max(70,58+yLanes*28)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*28)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
   }
-  function svg(layout,config=layout?.snapshot,labels=true){
-    if(!layout||!config)return '';const w=layout.width,h=layout.height,u=Math.max(w,h)/900,guide=measure(layout,{unit:u,showParts:labels}),p=guide.extent,variants=new Map((config.variants||[]).map(v=>[v.key,v]));
+  function svg(layout,config=layout?.snapshot,labels=true,showRuler=true){
+    if(!layout||!config)return '';const w=layout.width,h=layout.height,u=Math.max(w,h)/900,guide=measure(layout,{unit:u,showParts:labels,showRuler}),p=guide.extent,variants=new Map((config.variants||[]).map(v=>[v.key,v]));
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-p.left} ${-p.top} ${w+p.left+p.right} ${h+p.top+p.bottom}" role="img" aria-label="중앙 원점 정면 배치 도면 ${w} × ${h} mm"><rect x="0" y="0" width="${w}" height="${h}" fill="white" stroke="#334155" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${layout.items.map(x=>{const v=variants.get(x.variantKey);if(!v)return '';return `<g transform="translate(${x.x} ${x.y})" color="#334155">${v.shape==='ELLIPSE'?`<ellipse cx="${x.width/2}" cy="${x.height/2}" rx="${x.width/2}" ry="${x.height/2}"`:`<rect x="0" y="0" width="${x.width}" height="${x.height}"`} fill="#f1f5f9" stroke="#334155" vector-effect="non-scaling-stroke"/>${marksSvg(v.marks,x.width,x.height)}</g>`;}).join('')}${guide.markup}</svg>`;
   }
-  return {copy,integer,esc,id,source,sizeStep,bounds,resize,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
+  return {copy,integer,esc,id,source,sizeStep,bounds,resize,countText,variantName,dimensionMessage,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
 });

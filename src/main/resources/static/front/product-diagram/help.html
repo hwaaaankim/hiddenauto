@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>웹다이어그램 응답 · 실제 화면 사용법</title><link rel="stylesheet" href="/front/product-diagram/style.css?v=20261127-diagram-confirm-r2"></head><body class="pd-help-body"><nav aria-label="사용법 목차"><a href="#start">시작 경로</a><a href="#group">그룹 설정</a><a href="#process">개수 항목</a><a href="#map">W/H 연결</a><a href="#variants">도형 등록</a><a href="#dimensions">치수 제한</a><a href="#marks">내부 기호</a><a href="#mode">완료 조건</a><a href="#save">저장 순서</a><a href="#branch">분기 3개/2개</a><a href="#price">가격 연결</a><a href="#customer">고객 사용</a><a href="#coordinates">중심·간격</a><a href="#troubleshooting">문제 해결</a></nav><div class="pd-help-controls"><p><a href="/admin/product-master/groups">그룹·옵션 열기</a> · <a href="/admin/product-master/non-standard">비규격 제품 관리 열기</a></p><small>관리자 로그인이 필요합니다. 제품ID가 필요한 주소는 설명서의 형식을 참고해 해당 제품에서 여세요.</small></div><main><h1>웹다이어그램으로 개수 응답받기 · 실제 화면 사용 설명서</h1>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>웹다이어그램 응답 · 실제 화면 사용법</title><link rel="stylesheet" href="/front/product-diagram/style.css?v=20261206-product-improvements-r1"></head><body class="pd-help-body"><nav aria-label="사용법 목차"><a href="#start">시작 경로</a><a href="#group">그룹 설정</a><a href="#process">개수 항목</a><a href="#map">W/H 연결</a><a href="#variants">도형 등록</a><a href="#dimensions">치수 제한</a><a href="#marks">내부 기호</a><a href="#mode">완료 조건</a><a href="#save">저장 순서</a><a href="#branch">분기 3개/2개</a><a href="#price">가격 연결</a><a href="#customer">고객 사용</a><a href="#coordinates">중심·간격</a><a href="#troubleshooting">문제 해결</a></nav><div class="pd-help-controls"><p><a href="/admin/product-master/groups">그룹·옵션 열기</a> · <a href="/admin/product-master/non-standard">비규격 제품 관리 열기</a></p><small>관리자 로그인이 필요합니다. 제품ID가 필요한 주소는 설명서의 형식을 참고해 해당 제품에서 여세요.</small></div><main><h1>웹다이어그램으로 개수 응답받기 · 실제 화면 사용 설명서</h1>
 <p>이 기능은 비규격 숫자입력 질문의 답변을 <strong>고객이 배치한 도형 개수</strong>로 받습니다. 도면·도형을 설정한 다음 기존 질문 분기와 가격계산에 그대로 연결합니다.</p>
 <p><a id="start"></a></p>
 <h2>1. 어디서 시작하나요?</h2>
@@ -344,7 +344,7 @@
 <li><strong>선택</strong> 도구로 도형을 누르거나 오른쪽 배치 도형 목록에서 선택합니다. 내부 경첩 기호를 눌러도 문 전체가 선택됩니다.</li>
 <li>도형을 이동하거나 조절점을 드래그합니다. 오른쪽 중심 X/Y·가로·높이에 숫자를 입력해도 됩니다. 고정·앞 답변 축은 잠기며 범위 축만 크기를 바꿀 수 있습니다.</li>
 <li>마지막 <strong>확정</strong>을 누릅니다. 꽉 채우기라면 전체가 채워져야 하며, 기존 숫자 최소·최대·합계 제한도 확인합니다.</li>
-<li>이전 질문 화면에 종류별 개수와 도면이 반영됩니다. 다음 질문으로 진행합니다.</li>
+<li>이전 질문 화면에 입력 항목별 도형 종류와 개수, 도면이 반영됩니다. 예: 600 이하 서랍 — 1단서랍 1개, 2단 서랍 2개 (합계 3개). 가격계산에는 기존 합계 수량 3개가 사용됩니다. 다음 질문으로 진행합니다.</li>
 <li>확정한 답변을 바꾸려면 질문 화면의 <strong>배치 수정</strong>을 엽니다. 별도 편집 해제 없이 바로 수정하고 확정하면 됩니다.</li>
 </ol>
 <h3>배치 편의 기능</h3>
@@ -357,9 +357,10 @@
 <li><strong>여러 개 정렬:</strong> 여러 도형을 선택하면 왼쪽·오른쪽·위·아래·중앙 정렬 버튼이 나옵니다. 겹침이 생기는 정렬은 적용하지 않습니다.</li>
 <li><strong>마우스 휠:</strong> 가리키는 위치를 기준으로 조금씩 확대·축소. Shift+휠은 가로 이동, Alt+휠은 일반 스크롤입니다.</li>
 <li><strong>전체 보기:</strong> 외부 배치 부품과 치수 표시까지 들어오도록 맞춥니다.</li>
-<li><strong>모눈 / 눈금 / 개별 치수:</strong> 필요한 표시를 켜거나 끕니다.</li>
+<li><strong>모눈 / X·Y축 눈금 / 개별 치수:</strong> 체크하면 표시하고 해제하면 숨깁니다. X·Y축 눈금을 숨겨도 전체·개별 치수는 유지됩니다. 전체 크기와 도어별 치수는 큰 굵은 글씨로 표시됩니다.</li>
 </ul>
 <p><a id="coordinates"></a></p>
+<p>최소·최대 크기를 벗어나게 드래그하거나 숫자를 입력하면 도형 이름, 가로·높이, 실제 허용 최소·최대값을 도면 위 안내에 표시합니다. 예를 들어 최소 601mm에 조정 단위가 5mm이면 실제 허용 최소는 605mm입니다. 허용 범위 밖의 크기로는 적용되지 않습니다.</p>
 <h2>12. 중앙 좌표·외부 치수·눈금을 읽는 방법</h2>
 <p>기본 가구 도면의 중앙이 (0,0)입니다. 오른쪽은 +X, 왼쪽은 −X, 위쪽은 +Y, 아래쪽은 −Y입니다. 좌표 기준점이나 전체 좌표축을 가구 안에 표시하지 않습니다.</p>
 <p>좌표·치수 숫자와 간격 숫자는 가구와 배치 부품을 모두 포함한 바깥 영역에 표시합니다. 가구 내부에 숫자를 덮어쓰지 않습니다. 위치 지정 부품이 가구 밖에 있어도 그 부품을 가리지 않도록 표시 영역을 확장합니다.</p>

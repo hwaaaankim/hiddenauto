@@ -2,14 +2,15 @@
   'use strict';
   const $=s=>document.querySelector(s), container=$('#graph'), frameToken=new URLSearchParams(location.search).get('channel');
   const post=(type,data={})=>parent.postMessage({app:'hiddenbath-diagram',channel:frameToken,type,...data},location.origin);
-  let opts,config,answers,fields,layout,graph,board,selected=null,history=[],cursor=-1,loading=false,tool=null,emptyRegions=[],measurementCache=null,exactMove=false,lastReport=null;
+  let opts,config,answers,fields,layout,graph,board,selected=null,history=[],cursor=-1,loading=false,tool=null,emptyRegions=[],measurementCache=null,exactMove=false,lastReport=null,resizeWarning='';
   const clean=n=>Math.abs(n)<1e-8?0:Math.round(n*1e6)/1e6;
   const fmt=n=>typeof n==='number'?String(clean(n)):String(n??'—');
   const editable=()=>!opts?.readOnly;
   const cellKey=cell=>cell?.pdItem?.id||cell?.pdId;
   const selectionKeys=()=>graph.getSelectionCells().map(cellKey);
   const coordinate=g=>({x:clean(g.x+g.width/2-layout.width/2),y:clean(layout.height/2-g.y-g.height/2)});
-  function notice(s){$('#message').textContent=s||'';}
+  function notice(s){$('#message').textContent=s||'';const node=$('#interaction-notice');if(node){node.textContent=s||'';node.hidden=!s;}}
+  function resizeNotice(v,old,requested){const messages=['width','height'].filter(axis=>v[axis]?.mode==='RANGE'&&Math.abs(requested[axis]-old[axis])>1e-7).map(axis=>{const [lo,hi]=D.bounds(v[axis],answers,D.sizeStep(v));return requested[axis]<lo-1e-7||requested[axis]>hi+1e-7?D.dimensionMessage(v,axis,requested[axis]<lo?Math.floor(requested[axis]):Math.ceil(requested[axis]),answers,opts.labels):'';}).filter(Boolean);return messages.join(' / ');}
   function updateStepGuide(){
     const node=$('#step-guide');if(!node||!opts)return;
     let action,link;
@@ -64,12 +65,14 @@
       const handler=createVertexHandler.call(this,state),v=variant(state.cell);
       if(!opts.template&&v){
         handler.livePreview=true;
+        const start=handler.start;handler.start=function(...args){resizeWarning='';notice('');return start.apply(this,args);};
         handler.union=function(old,dx,dy,index){
           const requested={x:old.x,y:old.y,width:old.width,height:old.height};
           if([0,3,5].includes(index)){requested.x+=dx;requested.width-=dx;}
           if([2,4,7].includes(index))requested.width+=dx;
           if(index<3){requested.y+=dy;requested.height-=dy;}
           if(index>4)requested.height+=dy;
+          resizeWarning=resizeNotice(v,old,requested);notice(resizeWarning);
           const n=D.resize(v,answers,old,requested);
           return new mxRectangle(n.x,n.y,n.width,n.height);
         };
@@ -88,8 +91,8 @@
     };
     const resizing=graph.resizeCells;
     graph.resizeCells=function(cells,bounds,...rest){
-      if(!editable())return cells;const previous=state();const corrected=bounds.map((b,i)=>{const v=variant(cells[i]),n=!opts.template&&v?D.resize(v,answers,cells[i].geometry,b):{x:clean(b.x),y:clean(b.y),width:clean(b.width),height:clean(b.height)};return new mxRectangle(n.x,n.y,n.width,n.height);});
-      loading=true;let result;try{result=resizing.call(this,cells,corrected,...rest);}finally{loading=false;}finish(previous);return result;
+      if(!editable())return cells;const previous=state(),warning=bounds.map((b,i)=>{const v=variant(cells[i]);return !opts.template&&v?resizeNotice(v,cells[i].geometry,b):'';}).filter(Boolean).join(' / ')||resizeWarning;const corrected=bounds.map((b,i)=>{const v=variant(cells[i]),n=!opts.template&&v?D.resize(v,answers,cells[i].geometry,b):{x:clean(b.x),y:clean(b.y),width:clean(b.width),height:clean(b.height)};return new mxRectangle(n.x,n.y,n.width,n.height);});
+      loading=true;let result;try{result=resizing.call(this,cells,corrected,...rest);}finally{loading=false;}if(finish(previous))notice(warning);resizeWarning='';return result;
     };
     graph.getSelectionModel().addListener(mxEvent.CHANGE,()=>{if(loading)return;selected=graph.getSelectionCell();drawSelection();drawGuides();renderObjects();});
     graph.addMouseListener({mouseDown(){},mouseMove(){},mouseUp(){drawGuides();}});
@@ -102,7 +105,7 @@
     $('#select-tool').onclick=()=>chooseTool(null);$('#toolbar-delete').onclick=remove;$('#toolbar-duplicate').onclick=duplicate;
     $('#undo').onclick=()=>restore(cursor-1);$('#redo').onclick=()=>restore(cursor+1);
     $('#fit').onclick=fit;$('#zoom-in').onclick=()=>zoom(1.2);$('#zoom-out').onclick=()=>zoom(1/1.2);
-    $('#print').onclick=()=>{const win=window.open('','_blank');if(!win)return notice('출력 창을 열 수 없습니다. 팝업 설정을 확인해 주세요.');win.document.write('<!doctype html><html lang="ko"><meta charset="UTF-8"><title>확정 도면</title><body>'+D.svg(state(),config)+table()+'</body></html>');win.document.close();win.focus();win.print();};
+    $('#print').onclick=()=>{const win=window.open('','_blank');if(!win)return notice('출력 창을 열 수 없습니다. 팝업 설정을 확인해 주세요.');win.document.write('<!doctype html><html lang="ko"><meta charset="UTF-8"><title>확정 도면</title><body>'+D.svg(state(),config,$('#show-dimensions').checked,$('#show-rulers').checked)+table()+'</body></html>');win.document.close();win.focus();win.print();};
     $('#apply').onclick=()=>{
       if(opts.template){const marks=state().marks;if(marks.some(m=>[m.x1,m.y1,m.x2,m.y2].some(n=>!D.integer(n)||n<0||n>1000)))return notice('기호는 바탕 도형 안에 놓아 주세요.');if(marks.length>100)return notice('내부 기호는 최대 100개입니다.');const cleaned=marks.map(({_editorId,...m})=>m);post('apply',{marks:cleaned});return;}
       const value=state(),result=check(value);if(result.errors.length){status();$('#validation').scrollIntoView({block:'nearest'});notice(result.errors.join(' / '));return;}
@@ -175,7 +178,7 @@
     if(opts.template){for(const m of next.marks){if(m.kind==='LINE'&&m.x1===m.x2&&m.y1===m.y2)errors.push('선의 시작점과 끝점을 다르게 지정해 주세요.');if(m.kind!=='LINE'&&m.kind!=='TEXT'&&(m.x1===m.x2||m.y1===m.y2))errors.push('기호가 너무 작습니다. 가로·세로를 조금 늘려 주세요.');if(Math.min(m.x1,m.x2)<0||Math.min(m.y1,m.y2)<0||Math.max(m.x1,m.x2)>1000||Math.max(m.y1,m.y2)>1000)errors.push('내부 기호는 외곽 도형 안에 놓아 주세요.');}}
     else errors=check(next,true).errors;
     if(errors.length){applyState(previous,keys);notice(errors.join(' / '));return;}
-    applyState(next,keys);remember();notice('');
+    applyState(next,keys);remember();notice('');return true;
   }
   function snap(cell,g){if(!$('#snap')?.checked)return;const threshold=7/graph.view.scale,others=graph.getChildVertices(board).filter(c=>c!==cell&&!graph.isCellSelected(c)).map(c=>c.geometry);let bestX=threshold,bestY=threshold,newX=g.x,newY=g.y;
     const xs=[0,layout.width/2,layout.width],ys=[0,layout.height/2,layout.height];for(const o of others){xs.push(o.x,o.x+o.width/2,o.x+o.width);ys.push(o.y,o.y+o.height/2,o.y+o.height);}
@@ -202,7 +205,7 @@
     let g=selected?displayGeometry(selected):null;if(g&&graph.graphHandler?.currentDx!=null){g=g.clone();g.x+=Math.round(graph.graphHandler.currentDx/s);g.y+=Math.round(graph.graphHandler.currentDy/s);}
     if(g){const x=ox+g.x*s,r=x+g.width*s,y=oy+g.y*s,b=y+g.height*s,c=coordinate(g),gap=nearest(g),bottom=oy+h+m.extent.bottom+12,right=ox+w+m.extent.right+12,outerLeft=ox+m.bounds.minX*s,outerTop=oy+m.bounds.minY*s;
       out+=line(x,oy-36,x,oy+h+15)+line(r,oy-36,r,oy+h+15)+line(ox-15,y,ox+w+20,y)+line(ox-15,b,ox+w+20,b);
-      out+=text((x+r)/2,outerTop-39,`중심 X ${fmt(c.x)} mm`,'#0e7490')+text(outerLeft-45,(y+b)/2,`Y ${fmt(c.y)}`,'#0e7490');
+      if($('#show-rulers').checked)out+=text((x+r)/2,outerTop-39,`중심 X ${fmt(c.x)} mm`,'#0e7490')+text(outerLeft-45,(y+b)/2,`Y ${fmt(c.y)}`,'#0e7490');
       if(gap.left>0){out+=line(x-gap.left*s,bottom,x,bottom,'#d6a769',false,true)+text(x-gap.left*s/2,bottom-5,'간격 '+fmt(gap.left)+' mm','#ac7b3b');}
       if(gap.right>0){out+=line(r,bottom,r+gap.right*s,bottom,'#d6a769',false,true)+text(r+gap.right*s/2,bottom-5,'간격 '+fmt(gap.right)+' mm','#ac7b3b');}
       if(gap.top>0)out+=line(right,y-gap.top*s,right,y,'#d6a769',false,true)+text(right+32,y-gap.top*s/2,'간격 '+fmt(gap.top),'#ac7b3b');
@@ -231,7 +234,7 @@
   function drawSelection(){updateStepGuide();buttons();const cells=graph.getSelectionCells();if(!selected||selected===board){$('#selection').innerHTML=`<h3>선택·편집</h3><small>선택 도구로 도형을 누르거나 아래 목록에서 고르세요. ${opts.template?'방향키 미세 이동, Shift로 10배 이동':'방향키 1mm, Shift+방향키 10mm 이동'}. Delete 삭제, Ctrl+D 복제.</small>`;return;}
     const g=displayGeometry(selected),v=variant(selected),gap=nearest(g),center=coordinate(g),disabled=editable()?'':'disabled',multi=cells.length>1;
     $('#selection').innerHTML=`<h3>${multi?cells.length+'개 선택':D.esc(opts.template?'내부 기호':v?.name||'사용 불가 도형')}</h3><div class="pd-grid">${[['x','중심 X',center.x],['y','중심 Y',center.y],['width','가로',g.width],['height','높이',g.height]].map(([key,label,value])=>`<label>${label} (mm)<input data-geometry="${key}" type="number" step="${opts.template?'any':['width','height'].includes(key)&&v?.[key]?.mode==='RANGE'?D.sizeStep(v):'1'}" ${!opts.template&&v?.[key]?.mode==='RANGE'?`min="${D.bounds(v[key],answers,D.sizeStep(v))[0]}" max="${D.bounds(v[key],answers,D.sizeStep(v))[1]}"`:''} value="${fmt(value)}" ${disabled} ${['width','height'].includes(key)&&(multi||!opts.template&&v?.[key]?.mode!=='RANGE')?'readonly':''}></label>`).join('')}</div><small class="pd-selection-help">도면 중앙 (0,0) · 오른쪽 +X / 위쪽 +Y. ${opts.template?'내부 기호는 소수 좌표로 편집할 수 있으며 고객 치수에 비례해 표시됩니다.':'위치는 1mm, 범위 치수는 '+D.sizeStep(v)+'mm 배수로 조절합니다. 드래그는 '+D.sizeStep(v)+'mm 움직일 때 한 단계 바뀝니다.'}${opts.template?'':' 고정값·앞 답변 연결 축은 잠기며, 범위 축만 크기를 바꿀 수 있습니다.'}</small><div class="pd-metric">중심에서 외곽까지 가로 ${fmt(g.width/2)} / 세로 ${fmt(g.height/2)} mm<br>왼쪽 간격 ${fmt(gap.left??'—')} / 오른쪽 ${fmt(gap.right??'—')}<br>위 간격 ${fmt(gap.top??'—')} / 아래 ${fmt(gap.bottom??'—')} mm${graph.getChildVertices(board).some(c=>c!==selected&&c.geometry.width===g.width)?'<br>같은 폭의 도형 있음':''}${graph.getChildVertices(board).some(c=>c!==selected&&c.geometry.height===g.height)?'<br>같은 높이의 도형 있음':''}</div>${opts.template&&selected.pdMark?.kind==='LINE'&&!multi?'<button type="button" id="line-endpoints">선의 시작점·끝점 입력</button>':''}${opts.template&&selected.pdMark?.kind==='TEXT'&&!multi?'<button type="button" id="edit-mark-text">문자 수정</button>':''}<div class="pd-actions"><button id="duplicate" ${disabled}>복제</button><button id="delete" ${disabled}>삭제</button>${!opts.template?'<button id="remaining" '+disabled+'>남은 공간에 맞추기</button>':''}</div>${multi?'<div class="pd-align-tools">'+[['left','왼쪽'],['centerX','가로 중앙'],['right','오른쪽'],['top','위쪽'],['centerY','세로 중앙'],['bottom','아래쪽']].map(([key,name])=>'<button type="button" data-align="'+key+'" '+disabled+'>'+name+' 정렬</button>').join('')+'</div>':''}${opts.template?'<div class="pd-actions"><button type="button" data-layer="up" '+disabled+'>앞으로</button><button type="button" data-layer="down" '+disabled+'>뒤로</button></div>':''}`;
-    document.querySelectorAll('[data-geometry]').forEach(input=>{input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();const key=input.dataset.geometry;input.dispatchEvent(new Event('change'));queueMicrotask(()=>{$('[data-geometry='+key+']')?.focus();});}};input.onchange=()=>{if(!editable()||loading||!selected||!input.isConnected)return;if(input.value.trim()==='')return notice('값을 입력해 주세요.');const n=Number(input.value),key=input.dataset.geometry;if(!Number.isFinite(n))return notice('유효한 숫자를 입력해 주세요.');let target=clean(key==='x'?n+layout.width/2-g.width/2:key==='y'?layout.height/2-n-g.height/2:n);if(!opts.template&&Math.abs(target-Math.round(target))<1e-7)target=Math.round(target);if(!opts.template&&!D.integer(target)) {drawSelection();return notice('실제 위치·치수는 1mm 간격이어야 합니다. 홀수 치수의 중심은 0.5mm로 표시될 수 있습니다.');}if(key==='x'||key==='y'){moveExact(cells,key==='x'?target-g.x:0,key==='y'?target-g.y:0);}else{const previous=state(),next=selected.geometry.clone();if(target<0||target===0&&selected.pdMark?.kind!=='LINE')return notice('크기는 0보다 커야 합니다.');if(!opts.template){const d=v?.[key];if(multi||d?.mode!=='RANGE'){drawSelection();return notice('고정값·앞 답변 연결 치수는 직접 변경할 수 없습니다.');}const step=D.sizeStep(v),[lo,hi]=D.bounds(d,answers,step);if(target<lo||target>hi||target%step!==0){drawSelection();return notice(`${key==='width'?'가로':'높이'}는 ${lo}~${hi}mm 안에서 ${step}mm 배수로 입력해 주세요.`);}}next[key]=target;graph.model.setGeometry(selected,next);finish(previous);}};});
+    document.querySelectorAll('[data-geometry]').forEach(input=>{input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();const key=input.dataset.geometry;input.dispatchEvent(new Event('change'));queueMicrotask(()=>{$('[data-geometry='+key+']')?.focus();});}};input.onchange=()=>{if(!editable()||loading||!selected||!input.isConnected)return;if(input.value.trim()==='')return notice('값을 입력해 주세요.');const n=Number(input.value),key=input.dataset.geometry;if(!Number.isFinite(n))return notice('유효한 숫자를 입력해 주세요.');let target=clean(key==='x'?n+layout.width/2-g.width/2:key==='y'?layout.height/2-n-g.height/2:n);if(!opts.template&&Math.abs(target-Math.round(target))<1e-7)target=Math.round(target);if(!opts.template&&!D.integer(target)) {drawSelection();return notice('실제 위치·치수는 1mm 간격이어야 합니다. 홀수 치수의 중심은 0.5mm로 표시될 수 있습니다.');}if(key==='x'||key==='y'){moveExact(cells,key==='x'?target-g.x:0,key==='y'?target-g.y:0);}else{const previous=state(),next=selected.geometry.clone();if(opts.template&&(target<0||target===0&&selected.pdMark?.kind!=='LINE'))return notice('크기는 0보다 커야 합니다.');if(!opts.template){const d=v?.[key];if(multi||d?.mode!=='RANGE'){drawSelection();return notice('고정값·앞 답변 연결 치수는 직접 변경할 수 없습니다.');}const step=D.sizeStep(v),[lo,hi]=D.bounds(d,answers,step);if(target<lo||target>hi||target%step!==0){drawSelection();return notice(D.dimensionMessage(v,key,target,answers,opts.labels));}}next[key]=target;graph.model.setGeometry(selected,next);finish(previous);}};});
     if(opts.template&&selected.pdMark?.kind==='LINE'&&!multi)installLineInspector(selected,disabled);
     $('#duplicate').onclick=duplicate;$('#delete').onclick=remove;$('#remaining')?.addEventListener('click',remaining);
     $('#line-endpoints')?.addEventListener('click',()=>{if(!editable())return;const old=state(),mark=old.marks.find(m=>m._editorId===selected.pdId),values=['x1','y1','x2','y2'].map(key=>key[0]==='x'?mark[key]*layout.width/1000-layout.width/2:layout.height/2-mark[key]*layout.height/1000),raw=prompt('시작X, 시작Y, 끝X, 끝Y (도면 중앙 기준 · 오른쪽 +X / 위쪽 +Y · mm)',values.join(', '));if(raw==null)return;const parts=raw.split(',');if(parts.some(v=>v.trim()===''))return notice('시작점과 끝점의 네 좌표를 입력해 주세요.');const input=parts.map(v=>Number(v.trim())),list=input.map((v,i)=>i%2?layout.height/2-v:v+layout.width/2);if(list.length!==4||!list.every(Number.isFinite)||list[0]===list[2]&&list[1]===list[3])return notice('서로 다른 두 점의 좌표를 입력해 주세요.');if(list.some((v,i)=>v<0||v>(i%2?layout.height:layout.width)))return notice('두 점은 바탕 도형 안에 있어야 합니다.');['x1','y1','x2','y2'].forEach((key,i)=>mark[key]=Math.round(list[i]/(key[0]==='x'?layout.width:layout.height)*1000));applyState(old,[mark._editorId]);remember();});
@@ -250,7 +253,7 @@
   function status(){
     if(opts.template){$('#validation').hidden=true;$('#status').textContent='내부 기호 '+graph.getChildVertices(board).length+'개 · 고객 치수에 비례해 표시됩니다. 기호 적용 후 이전 창에서 도형저장을 눌러 주세요.';buttons();renderObjects();updateStepGuide();return;}
     const result=opts.readOnly?{errors:[],counts:state().items.reduce((a,i)=>{const v=config.variants.find(v=>v.key===i.variantKey);if(v)a[v.fieldKey]=(a[v.fieldKey]||0)+1;return a;},{})}:check(state());lastReport=result;
-    $('#counts').innerHTML='<h3>배치 개수</h3>'+fields.map(k=>`<div class="pd-count"><span>${D.esc(opts.labels?.[k]||config.variants.find(v=>v.fieldKey===k)?.name||'항목')}</span><strong>${result.counts[k]||0}개</strong></div>`).join('');
+    $('#counts').innerHTML='<h3>배치 개수</h3>'+fields.map(k=>`<div class="pd-count"><span>${D.esc(opts.labels?.[k]||config.variants.find(v=>v.fieldKey===k)?.name||'항목')}</span><strong>${D.esc(D.countText(state(),k,config)??(result.counts[k]||0)+'개')}</strong></div>`).join('');
     $('#status').textContent=result.errors.length?result.errors[0]+(result.errors.length>1?` (외 ${result.errors.length-1}건 · 오른쪽 상세 검증 확인)`:''):opts.readOnly?'저장된 확정 도면 · 조회 전용':'배치 검사를 통과했습니다. 확정을 누르면 개수를 질문에 반영합니다.';$('#status').classList.toggle('pd-error',!!result.errors.length);
     emptyRegions=!opts.readOnly&&config.mode==='FILL'?(result.coverage?.gaps||[]):[];
     const panel=$('#validation');panel.hidden=!!opts.readOnly;

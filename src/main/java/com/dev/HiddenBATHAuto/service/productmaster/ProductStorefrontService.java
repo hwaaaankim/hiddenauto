@@ -21,22 +21,29 @@ public class ProductStorefrontService {
   private final ProductMasterCodeService codes;
   private final ProductStudioJson json;
   private final ProductPricingService pricing;
+  private final ProductOrderCompanyService orderCompanies;
 
   public ProductStorefrontService(ProductStudioCustomerService customer, ProductStudioService studio,
       ProductStudioAssetService assets, ProductMasterCodeService codes, ProductStudioJson json,
-      ProductPricingService pricing) {
+      ProductPricingService pricing, ProductOrderCompanyService orderCompanies) {
     this.customer = customer;
     this.studio = studio;
     this.assets = assets;
     this.codes = codes;
     this.json = json;
     this.pricing = pricing;
+    this.orderCompanies = orderCompanies;
   }
 
   public record SeriesCard(String key, String categoryKey, String category, String series,
       boolean nonStandard, Long productId, long total, List<AssetView> assets) {}
   public record Collection(String key, String category, List<SeriesCard> series) {}
-  public record SeriesDetail(SeriesCard series, ProductView representative, List<ProductCard> products) {}
+  public record SeriesDetail(SeriesCard series,ProductView representative,List<ProductCard> products,
+      Configuration initialConfiguration) {
+    public SeriesDetail(SeriesCard series,ProductView representative,List<ProductCard> products) {
+      this(series,representative,products,null);
+    }
+  }
   public record DisplayRow(Long groupId, Labels group, String question, Labels answer) {}
   public record StandardOption(String key, String label, List<AssetView> assets, String guide,
       String helpDisplay, List<CatalogHelp> helpSections, List<String> choices,
@@ -53,30 +60,42 @@ public class ProductStorefrontService {
   }
 
   public List<Collection> collections(boolean nonStandard, String subject, String keyword, boolean activeOnly) {
+    return collections(nonStandard, subject, keyword, activeOnly, orderCompanies.viewerCompany());
+  }
+
+  public List<Collection> collections(boolean nonStandard, String subject, String keyword, boolean activeOnly, Long company) {
+    Set<Long> denied = activeOnly ? orderCompanies.deniedIds(company) : Set.of();
     String term = keyword.strip().toLowerCase(Locale.ROOT);
-    var data = customer.showroomData(nonStandard);
-    Set<Long> ready = activeOnly && nonStandard
-        ? priceReadyIds(data.buckets().stream().flatMap(entry -> entry.getValue().stream()).toList())
-        : Set.of();
-    Map<String, List<SeriesCard>> categories = new LinkedHashMap<>();
+    var data = customer.showroomData(nonStandard,activeOnly,denied);
+    List<Map.Entry<String,List<ProductMaster>>> matched = new ArrayList<>();
     for (var entry : data.buckets()) {
       var matches = entry.getValue().stream()
-          .filter(p -> !activeOnly || (p.getStatus() == ProductMasterStatus.ACTIVE
-              && (!nonStandard || ready.contains(p.getId()))))
+          .filter(p -> !denied.contains(p.getId()))
+          .filter(p -> !activeOnly || p.getStatus() == ProductMasterStatus.ACTIVE)
           .filter(p -> term.isEmpty() || ("series".equals(subject)
               ? data.names().get(entry.getKey()).get("SERIES") : p.getProductName())
               .toLowerCase(Locale.ROOT).contains(term))
           .toList();
       if (matches.isEmpty()) continue;
-      SeriesCard card = seriesCard(data, Map.entry(entry.getKey(), matches), nonStandard);
-      categories.computeIfAbsent(card.categoryKey(), k -> new ArrayList<>()).add(card);
+      matched.add(Map.entry(entry.getKey(),matches));
+    }
+    if (activeOnly && nonStandard) {
+      Set<Long> ready=priceReadyIds(matched.stream().flatMap(entry -> entry.getValue().stream()).toList());
+      matched=matched.stream().map(entry -> Map.entry(entry.getKey(),entry.getValue().stream()
+          .filter(p -> ready.contains(p.getId())).toList())).filter(entry -> !entry.getValue().isEmpty()).toList();
+    }
+    var covers=assets.ownedBatch("PRODUCT",matched.stream().map(entry -> entry.getValue().get(0).getId()).toList());
+    Map<String,List<SeriesCard>> categories=new LinkedHashMap<>();
+    for (var entry:matched) {
+      SeriesCard card=seriesCard(data,entry,nonStandard,covers.getOrDefault(entry.getValue().get(0).getId(),List.of()));
+      categories.computeIfAbsent(card.categoryKey(),k -> new ArrayList<>()).add(card);
     }
     return categories.entrySet().stream().map(entry ->
         new Collection(entry.getKey(), entry.getValue().get(0).category(), entry.getValue())).toList();
   }
 
   private SeriesCard seriesCard(ProductStudioCustomerService.ShowroomData data,
-      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard) {
+      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard,List<AssetView> cover) {
     Map<Long, String> path = data.paths().get(entry.getKey());
     var category = path.entrySet().stream()
         .filter(p -> "CATEGORY".equals(data.groups().get(p.getKey()).role())).findFirst().orElseThrow();
@@ -84,7 +103,7 @@ public class ProductStorefrontService {
     ProductMaster first = entry.getValue().get(0);
     return new SeriesCard(entry.getKey(), category.getKey() + ":" + category.getValue(),
         names.get("CATEGORY"), names.get("SERIES"), nonStandard, first.getId(),
-        entry.getValue().size(), assets.owned("PRODUCT", first.getId()).stream()
+        entry.getValue().size(), cover.stream()
             .filter(AssetView::image).limit(1).toList());
   }
 
@@ -99,7 +118,7 @@ public class ProductStorefrontService {
     public UnavailableConfiguration(String message) { super(message); }
   }
 
-  public ProductMaster requireCustomerProduct(Long id) {
+  private ProductMaster activeProduct(Long id) {
     ProductMaster product;
     try {
       product = studio.require(id);
@@ -114,12 +133,28 @@ public class ProductStorefrontService {
       throw new IllegalArgumentException("제품의 게시 상태를 확인해 주세요.");
     if (product.getStudioDefinitionJson() == null || product.getStudioDefinitionJson().isBlank())
       throw new UnavailableConfiguration("제품의 분류와 옵션 구성이 등록되지 않았습니다.");
+    return product;
+  }
+
+  /** Image authorization needs visibility, not a full process/price evaluation per image. */
+  public ProductMaster requireVisibleProduct(Long id,Long company) {
+    orderCompanies.requireAllowed(id,company);
+    return activeProduct(id);
+  }
+
+  public ProductMaster requireCustomerProduct(Long id) {
+    ProductMaster product=activeProduct(id);
     if (product.isNonStandard()) {
       var status = pricing.verifiedStatus(List.of(id)).get(0);
       if (!status.registered() || !status.ready() || status.stale())
         throw new UnavailableConfiguration("이 제품의 가격 구성이 현재 고객용으로 공개되지 않았습니다.");
     }
     return product;
+  }
+
+  public ProductMaster requireCustomerProduct(Long id, Long company) {
+    orderCompanies.requireAllowed(id, company);
+    return requireCustomerProduct(id);
   }
 
   private Set<Long> priceReadyIds(List<ProductMaster> candidates) {
@@ -142,21 +177,28 @@ public class ProductStorefrontService {
   }
 
   public SeriesDetail series(Long productId, boolean activeOnly) {
-    ProductMaster anchor = activeOnly ? requireCustomerProduct(productId) : studio.require(productId);
-    var data = customer.showroomData(anchor.isNonStandard());
+    return series(productId, activeOnly, orderCompanies.viewerCompany());
+  }
+
+  public SeriesDetail series(Long productId, boolean activeOnly, Long company) {
+    Set<Long> denied = activeOnly ? orderCompanies.deniedIds(company) : Set.of();
+    ProductMaster anchor = activeOnly ? requireCustomerProduct(productId, company) : studio.require(productId);
+    var data = customer.showroomData(anchor.isNonStandard(),activeOnly,denied);
     var entry = bucket(data, productId);
     if (activeOnly) {
       Set<Long> ready = anchor.isNonStandard() ? priceReadyIds(entry.getValue()) : Set.of();
       if (anchor.isNonStandard() && !ready.contains(productId))
         throw new IllegalArgumentException("현재 고객용으로 공개되지 않은 비규격 제품입니다.");
       entry = Map.entry(entry.getKey(), entry.getValue().stream()
-          .filter(p -> p.getStatus() == ProductMasterStatus.ACTIVE
+          .filter(p -> !denied.contains(p.getId()) && p.getStatus() == ProductMasterStatus.ACTIVE
               && (!anchor.isNonStandard() || ready.contains(p.getId()))).toList());
     }
     // Standard prices are deliberately withheld until all configuration questions are answered.
-    return new SeriesDetail(seriesCard(data, entry, anchor.isNonStandard()), studio.detail(productId),
-        anchor.isNonStandard() ? entry.getValue().stream().map(p -> customer.card(p,
-            data.definitions().get(p.getId()), data.groups(), true)).toList() : List.of());
+    var cover=assets.owned("PRODUCT",entry.getValue().get(0).getId());
+    return new SeriesDetail(seriesCard(data,entry,anchor.isNonStandard(),cover),
+        activeOnly?studio.customerDetail(productId):studio.detail(productId),
+        anchor.isNonStandard()?cards(data,entry.getValue()):List.of(),
+        activeOnly && !anchor.isNonStandard()?configuration(data,entry.getValue(),Map.of()):null);
   }
 
   public Configuration configure(Long productId, Map<Long, String> selections) {
@@ -164,15 +206,25 @@ public class ProductStorefrontService {
   }
 
   public Configuration configure(Long productId, Map<Long, String> selections, boolean activeOnly) {
+    return configure(productId, selections, activeOnly, orderCompanies.viewerCompany());
+  }
+
+  public Configuration configure(Long productId, Map<Long, String> selections, boolean activeOnly, Long company) {
+    Set<Long> denied = activeOnly ? orderCompanies.deniedIds(company) : Set.of();
     if (selections == null || selections.size() > 200 || selections.entrySet().stream()
         .anyMatch(e -> e.getKey() == null || e.getValue() == null || e.getValue().length() > 200))
       throw new IllegalArgumentException("규격 옵션 선택값을 확인해 주세요.");
-    ProductMaster anchor = activeOnly ? requireCustomerProduct(productId) : studio.require(productId);
+    ProductMaster anchor = activeOnly ? requireCustomerProduct(productId, company) : studio.require(productId);
     if (anchor.isNonStandard())
       throw new UnavailableConfiguration("비규격 제품은 제품별 맞춤 구성에서 선택해 주세요.");
-    var data = customer.showroomData(false);
+    var data = customer.showroomData(false,activeOnly,denied);
     List<ProductMaster> scope = bucket(data, productId).getValue();
-    if (activeOnly) scope = scope.stream().filter(p -> p.getStatus() == ProductMasterStatus.ACTIVE).toList();
+    if (activeOnly) scope = scope.stream().filter(p -> !denied.contains(p.getId()) && p.getStatus() == ProductMasterStatus.ACTIVE).toList();
+    return configuration(data,scope,selections);
+  }
+
+  private Configuration configuration(ProductStudioCustomerService.ShowroomData data,
+      List<ProductMaster> scope,Map<Long,String> selections) {
     if (scope.isEmpty()) throw new UnavailableConfiguration("발주 가능한 제품이 없습니다.");
     // Saved product composition order, with later models' additional groups appended deterministically.
     Set<Long> ordered = new LinkedHashSet<>();
@@ -210,7 +262,13 @@ public class ProductStorefrontService {
           variantLabel(g, selected, "management"))));
     }
     return new Configuration(steps, null, groups.size(), remaining.size(), true,
-        remaining.stream().map(p -> customer.card(p, data.definitions().get(p.getId()), data.groups(), true)).toList(), display);
+        cards(data,remaining), display);
+  }
+
+  private List<ProductCard> cards(ProductStudioCustomerService.ShowroomData data,List<ProductMaster> products) {
+    var media=assets.ownedBatch("PRODUCT",products.stream().map(ProductMaster::getId).toList());
+    return products.stream().map(p -> customer.card(p,data.definitions().get(p.getId()),data.groups(),true,
+        media.getOrDefault(p.getId(),List.of()))).toList();
   }
 
   private String label(Labels labels, String role) {

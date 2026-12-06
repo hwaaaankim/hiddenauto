@@ -11,6 +11,29 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductMasterRepository
     extends JpaRepository<ProductMaster, Long>, JpaSpecificationExecutor<ProductMaster> {
+  /** Catalog rows exclude large process/pricing JSON, stock history and lazy collections. */
+  interface CatalogRow {
+    Long getId(); String getProductName(); String getProductCode(); String getCatalogCode();
+    String getQrPublicToken(); boolean isNonStandard();
+    com.dev.HiddenBATHAuto.enums.productmaster.ProductMasterStatus getStatus();
+    int getCurrentStock(); String getStudioDefinitionJson();
+    java.math.BigDecimal getProductionHours(); java.math.BigDecimal getUnitPrice();
+  }
+
+  @Query("""
+      select p.id as id,p.productName as productName,p.productCode as productCode,
+        p.catalogCode as catalogCode,p.qrPublicToken as qrPublicToken,p.nonStandard as nonStandard,
+        p.status as status,p.currentStock as currentStock,p.studioDefinitionJson as studioDefinitionJson,
+        p.productionHours as productionHours,p.unitPrice as unitPrice
+      from ProductMaster p where p.nonStandard=:nonStandard and p.status<>:discontinued
+        and (:activeOnly=false or p.status=:active) and p.id not in :excluded
+        and p.studioDefinitionJson is not null order by p.id
+      """)
+  java.util.List<CatalogRow> findCatalogRows(@Param("nonStandard") boolean nonStandard,
+      @Param("activeOnly") boolean activeOnly,@Param("excluded") java.util.Collection<Long> excluded,
+      @Param("active") com.dev.HiddenBATHAuto.enums.productmaster.ProductMasterStatus active,
+      @Param("discontinued") com.dev.HiddenBATHAuto.enums.productmaster.ProductMasterStatus discontinued);
+
   java.util.Optional<ProductMaster> findByCatalogCode(String code);
 
   long countByNonStandard(boolean nonStandard);
