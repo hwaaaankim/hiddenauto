@@ -9,7 +9,35 @@
   const cellKey=cell=>cell?.pdItem?.id||cell?.pdId;
   const selectionKeys=()=>graph.getSelectionCells().map(cellKey);
   const coordinate=g=>({x:clean(g.x+g.width/2-layout.width/2),y:clean(layout.height/2-g.y-g.height/2)});
-  function notice(s){$('#message').textContent=s||'';const node=$('#interaction-notice');if(node){node.textContent=s||'';node.hidden=!s;}}
+  let noticeTimer=0,noticeHideTimer=0,fitFrame=0,viewPending=false,autoFit=true;
+  function notice(message,timeout=4000){
+    clearTimeout(noticeTimer);clearTimeout(noticeHideTimer);
+    const node=$('#interaction-notice'),guide=$('#step-guide');
+    node.classList.remove('pd-notice-leaving');
+    $('#notice-text').textContent=message||'';node.hidden=!message;
+    guide.hidden=!!message;
+    if(message&&timeout)noticeTimer=setTimeout(()=>{
+      node.classList.add('pd-notice-leaving');
+      noticeHideTimer=setTimeout(()=>notice(''),matchMedia('(prefers-reduced-motion: reduce)').matches?0:360);
+    },timeout);
+  }
+  $('#notice-close').onclick=()=>notice('');
+  // Layout and selection can change in the same frame. Fit once after they settle.
+  // Explicit wheel/button zoom is retained until the user chooses 전체 보기 again.
+  function scheduleView(){
+    if(fitFrame)return;
+    fitFrame=requestAnimationFrame(()=>{
+      fitFrame=0;if(!graph||!board)return;
+      if(graph.isMouseDown||gesture){viewPending=true;return;}
+      viewPending=false;if(autoFit)fit();else drawGuides();
+    });
+  }
+  function measurementOptions(scale){return {scale,showParts:$('#show-dimensions').checked,showRuler:$('#show-rulers').checked,compact:true};}
+  function gapPadding(){
+    if(!selected)return {right:0,bottom:0};
+    const gap=nearest(displayGeometry(selected));
+    return {right:gap.top>0||gap.bottom>0?110:0,bottom:$('#show-rulers').checked&&(gap.left>0||gap.right>0)?35:0};
+  }
   function resizeNotice(v,old,requested){const messages=['width','height'].filter(axis=>v[axis]?.mode==='RANGE'&&Math.abs(requested[axis]-old[axis])>1e-7).map(axis=>{const [lo,hi]=D.bounds(v[axis],answers,D.sizeStep(v));return requested[axis]<lo-1e-7||requested[axis]>hi+1e-7?D.dimensionMessage(v,axis,requested[axis]<lo?Math.floor(requested[axis]):Math.ceil(requested[axis]),answers,opts.labels):'';}).filter(Boolean);return messages.join(' / ');}
   function updateStepGuide(){
     const node=$('#step-guide');if(!node||!opts)return;
@@ -95,23 +123,24 @@
       loading=true;let result;try{result=resizing.call(this,cells,corrected,...rest);}finally{loading=false;}if(finish(previous))notice(warning);resizeWarning='';return result;
     };
     graph.getSelectionModel().addListener(mxEvent.CHANGE,()=>{if(loading)return;selected=graph.getSelectionCell();drawSelection();drawGuides();renderObjects();});
-    graph.addMouseListener({mouseDown(){},mouseMove(){},mouseUp(){drawGuides();}});
-    window.addEventListener('blur',()=>{cancelDrawing();graph.fireEvent(new mxEventObject(mxEvent.ESCAPE));graph.graphHandler?.reset();graph.isMouseDown=false;drawGuides();});
+    graph.addMouseListener({mouseDown(){},mouseMove(){},mouseUp(){drawGuides();if(viewPending)scheduleView();}});
+    graph.panningHandler.addListener(mxEvent.PAN_START,()=>{autoFit=false;});
+    window.addEventListener('blur',()=>{cancelDrawing();graph.fireEvent(new mxEventObject(mxEvent.ESCAPE));graph.graphHandler?.reset();graph.isMouseDown=false;drawGuides();if(viewPending)scheduleView();});
     graph.view.addListener(mxEvent.SCALE_AND_TRANSLATE,drawGuides);graph.view.addListener(mxEvent.SCALE,drawGuides);
     container.addEventListener('wheel',event=>{if(event.shiftKey||event.altKey)return;event.preventDefault();const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?container.clientHeight:1);zoomAt(Math.exp(Math.max(-.16,Math.min(.16,-delta*.001))),event.clientX,event.clientY);},{passive:false});
-    for(const id of ['show-grid','show-rulers','show-dimensions','show-validation'])$('#'+id).onchange=drawGuides;
-    draw();remember();palette();fit();
-    new ResizeObserver(()=>{if(graph)drawGuides();}).observe(container);
+    for(const id of ['show-grid','show-rulers','show-dimensions','show-validation'])$('#'+id).onchange=()=>{drawGuides();scheduleView();};
+    draw();remember();palette();scheduleView();
+    new ResizeObserver(scheduleView).observe(container);
     $('#select-tool').onclick=()=>chooseTool(null);$('#toolbar-delete').onclick=remove;$('#toolbar-duplicate').onclick=duplicate;
     $('#undo').onclick=()=>restore(cursor-1);$('#redo').onclick=()=>restore(cursor+1);
-    $('#fit').onclick=fit;$('#zoom-in').onclick=()=>zoom(1.2);$('#zoom-out').onclick=()=>zoom(1/1.2);
+    $('#fit').onclick=()=>{autoFit=true;scheduleView();};$('#zoom-in').onclick=()=>zoom(1.2);$('#zoom-out').onclick=()=>zoom(1/1.2);
     $('#print').onclick=()=>{const win=window.open('','_blank');if(!win)return notice('출력 창을 열 수 없습니다. 팝업 설정을 확인해 주세요.');win.document.write('<!doctype html><html lang="ko"><meta charset="UTF-8"><title>확정 도면</title><body>'+D.svg(state(),config,$('#show-dimensions').checked,$('#show-rulers').checked)+table()+'</body></html>');win.document.close();win.focus();win.print();};
     $('#apply').onclick=()=>{
       if(opts.template){const marks=state().marks;if(marks.some(m=>[m.x1,m.y1,m.x2,m.y2].some(n=>!D.integer(n)||n<0||n>1000)))return notice('기호는 바탕 도형 안에 놓아 주세요.');if(marks.length>100)return notice('내부 기호는 최대 100개입니다.');const cleaned=marks.map(({_editorId,...m})=>m);post('apply',{marks:cleaned});return;}
       const value=state(),result=check(value);if(result.errors.length){status();$('#validation').scrollIntoView({block:'nearest'});notice(result.errors.join(' / '));return;}
       post('apply',{answer:{choices:[],fields:result.counts,diagram:{...value,snapshot:config}}});
     };
-    document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName))return;
+    document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||event.target.closest('#notice-text'))return;
       if(event.key==='Escape'){event.preventDefault();graph.fireEvent(new mxEventObject(mxEvent.ESCAPE));graph.isMouseDown=false;if(tool||gesture){chooseTool(null);notice('선택 도구로 전환했습니다.');}else graph.clearSelection();}
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){event.preventDefault();graph.setSelectionCells(graph.getChildVertices(board));}
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();restore(cursor+(event.shiftKey?1:-1));}
@@ -186,13 +215,40 @@
     for(const y of ys)for(const offset of [0,g.height/2,g.height]){const dy=y-g.y-offset;if(Math.abs(dy)<bestY){bestY=Math.abs(dy);newY=opts.template?clean(g.y+dy):Math.round(g.y+dy);}}g.x=newX;g.y=newY;
   }
   function point(event){const r=container.getBoundingClientRect(),v=graph.view;return {x:Math.round((event.clientX-r.left+container.scrollLeft)/v.scale-v.translate.x+layout.width/2),y:Math.round((event.clientY-r.top+container.scrollTop)/v.scale-v.translate.y+layout.height/2)};}
-  function fit(){const drawing=stateForMeasurements();let scale=.5,m,left,right,top,bottom,bounds;for(let pass=0;pass<3;pass++){m=D.measure(drawing,{scale});bounds=m.bounds;left=m.extent.left+bounds.minX*scale;right=m.extent.right-(bounds.maxX-layout.width)*scale;top=m.extent.top+bounds.minY*scale;bottom=m.extent.bottom-(bounds.maxY-layout.height)*scale;scale=Math.max(.0001,Math.min((container.clientWidth-left-right-30)/(bounds.maxX-bounds.minX),(container.clientHeight-top-bottom-30)/(bounds.maxY-bounds.minY),2));}const x=left+Math.max(0,(container.clientWidth-left-right-(bounds.maxX-bounds.minX)*scale)/2)-bounds.minX*scale,y=top+Math.max(0,(container.clientHeight-top-bottom-(bounds.maxY-bounds.minY)*scale)/2)-bounds.minY*scale;graph.view.scaleAndTranslate(scale,layout.width/2+x/scale,layout.height/2+y/scale);drawGuides();}
+  function fit(){
+    if(container.clientWidth<=0||container.clientHeight<=0)return;
+    const drawing=stateForMeasurements(),extra=gapPadding(),margin=12;
+    // Remove stale scrollbars before measuring the actual available viewport.
+    container.style.overflow='hidden';container.scrollLeft=0;container.scrollTop=0;
+    const width=container.clientWidth,height=container.clientHeight;
+    let scale=2,m,p;
+    const measure=()=>{
+      m=D.measure(drawing,measurementOptions(scale));
+      const b=m.bounds;
+      p={left:m.extent.left+b.minX*scale,top:m.extent.top+b.minY*scale,
+        right:m.extent.right-(b.maxX-layout.width)*scale+extra.right,
+        bottom:m.extent.bottom-(b.maxY-layout.height)*scale+extra.bottom};
+    };
+    // Small parts may require additional dimension lanes as the scale shrinks.
+    // Re-measure those lanes before committing the final scale and translation.
+    for(let pass=0;pass<12;pass++){
+      measure();const b=m.bounds,next=Math.max(.0001,Math.min(scale,
+        (width-p.left-p.right-margin*2)/(b.maxX-b.minX),
+        (height-p.top-p.bottom-margin*2)/(b.maxY-b.minY)));
+      if(Math.abs(next-scale)<.000001)break;scale=next;
+    }
+    measure();const b=m.bounds,
+      x=p.left+Math.max(margin,(width-p.left-p.right-(b.maxX-b.minX)*scale)/2)-b.minX*scale,
+      y=p.top+Math.max(margin,(height-p.top-p.bottom-(b.maxY-b.minY)*scale)/2)-b.minY*scale;
+    graph.view.scaleAndTranslate(scale,layout.width/2+x/scale,layout.height/2+y/scale);
+    drawGuides();container.style.overflow='auto';
+  }
   function zoom(factor){const rect=container.getBoundingClientRect();zoomAt(factor,rect.left+container.clientWidth/2,rect.top+container.clientHeight/2);}
-  function zoomAt(factor,clientX,clientY){const rect=container.getBoundingClientRect(),old=graph.view.scale,next=Math.max(.0001,Math.min(10,old*factor)),sx=container.scrollLeft,sy=container.scrollTop,px=clientX-rect.left+sx,py=clientY-rect.top+sy,worldX=px/old-graph.view.translate.x,worldY=py/old-graph.view.translate.y,padding=D.measure(stateForMeasurements(),{scale:next}).extent;let tx=px/next-worldX,ty=py/next-worldY;const dx=Math.max(0,padding.left+10-(tx-layout.width/2)*next),dy=Math.max(0,padding.top+10-(ty-layout.height/2)*next);tx+=dx/next;ty+=dy/next;graph.view.scaleAndTranslate(next,tx,ty);container.scrollLeft=sx+dx;container.scrollTop=sy+dy;}
+  function zoomAt(factor,clientX,clientY){autoFit=false;const rect=container.getBoundingClientRect(),old=graph.view.scale,next=Math.max(.0001,Math.min(10,old*factor)),sx=container.scrollLeft,sy=container.scrollTop,px=clientX-rect.left+sx,py=clientY-rect.top+sy,worldX=px/old-graph.view.translate.x,worldY=py/old-graph.view.translate.y,padding=D.measure(stateForMeasurements(),measurementOptions(next)).extent;let tx=px/next-worldX,ty=py/next-worldY;const dx=Math.max(0,padding.left+10-(tx-layout.width/2)*next),dy=Math.max(0,padding.top+10-(ty-layout.height/2)*next);tx+=dx/next;ty+=dy/next;graph.view.scaleAndTranslate(next,tx,ty);container.scrollLeft=sx+dx;container.scrollTop=sy+dy;}
   function stateForMeasurements(){const g=selected?displayGeometry(selected):null;return opts.template?{width:layout.width,height:layout.height,items:g?[{x:clean(g.x),y:clean(g.y),width:clean(g.width),height:clean(g.height)}]:[]}:state();}
   function drawGuides(){if(!graph||!board)return;const s=graph.view.scale,t=graph.view.translate,ox=(t.x-layout.width/2)*s,oy=(t.y-layout.height/2)*s,w=layout.width*s,h=layout.height*s;
     $('#zoom').textContent=Math.round(s*100)+'%';let minor=10,major=100;while(minor*s<6)minor*=5;while(major*s<35)major*=10;container.style.backgroundSize=`${major*s}px ${major*s}px,${major*s}px ${major*s}px,${minor*s}px ${minor*s}px,${minor*s}px ${minor*s}px`;container.style.backgroundPosition=`${ox}px ${oy}px`;container.classList.toggle('pd-no-grid',!$('#show-grid').checked);
-    const drawing=stateForMeasurements(),measureOptions={scale:s,ox,oy,showParts:$('#show-dimensions').checked,showRuler:$('#show-rulers').checked},key=JSON.stringify([layout.width,layout.height,measureOptions,drawing.items.map(i=>[i.x,i.y,i.width,i.height])]);if(measurementCache?.key!==key)measurementCache={key,value:D.measure(drawing,measureOptions)};const m=measurementCache.value;let out=m.markup;
+    const drawing=stateForMeasurements(),measureOptions={scale:s,ox,oy,showParts:$('#show-dimensions').checked,showRuler:$('#show-rulers').checked,compact:true},key=JSON.stringify([layout.width,layout.height,measureOptions,drawing.items.map(i=>[i.x,i.y,i.width,i.height])]);if(measurementCache?.key!==key)measurementCache={key,value:D.measure(drawing,measureOptions)};const m=measurementCache.value;let out=m.markup;
     if($('#show-validation').checked){
       out+=emptyRegions.slice(0,100).map((r,i)=>{const rw=Math.max(3,r.width*s),rh=Math.max(3,r.height*s),x=ox+(r.x+r.width/2)*s-rw/2,y=oy+(r.y+r.height/2)*s-rh/2;return `<g data-pd-gap-region="${i}" data-gap-width="${r.width}" data-gap-height="${r.height}"><title>${i+1}번 빈 공간: ${D.esc(D.regionText(r))}</title><rect x="${x}" y="${y}" width="${rw}" height="${rh}" fill="#fbbf24" fill-opacity=".35" stroke="#b45309" stroke-width="2" stroke-dasharray="4 2"/>${rw>85&&rh>20?`<text x="${x+rw/2}" y="${y+rh/2}" text-anchor="middle" font-size="12" fill="#92400e" stroke="white" stroke-width="3" paint-order="stroke">빈 공간 ${r.width} × ${r.height}mm</text>`:''}</g>`;}).join('');
       const badIds=new Set((lastReport?.issues||[]).flatMap(issue=>issue.itemIds||[]));
@@ -203,7 +259,7 @@
     const text=(x,y,value,color='#60758c')=>`<text x="${x}" y="${y}" fill="${color}" font-size="11" text-anchor="middle" stroke="white" stroke-width="3" paint-order="stroke">${D.esc(value)}</text>`;
     // Every coordinate/dimension label stays outside the complete board, including gap labels.
     let g=selected?displayGeometry(selected):null;if(g&&graph.graphHandler?.currentDx!=null){g=g.clone();g.x+=Math.round(graph.graphHandler.currentDx/s);g.y+=Math.round(graph.graphHandler.currentDy/s);}
-    if(g){const x=ox+g.x*s,r=x+g.width*s,y=oy+g.y*s,b=y+g.height*s,c=coordinate(g),gap=nearest(g),bottom=oy+h+m.extent.bottom+12,right=ox+w+m.extent.right+12,outerLeft=ox+m.bounds.minX*s,outerTop=oy+m.bounds.minY*s;
+    if(g){const x=ox+g.x*s,r=x+g.width*s,y=oy+g.y*s,b=y+g.height*s,c=coordinate(g),gap=nearest(g),bottom=oy+h+m.extent.bottom+($('#show-rulers').checked?12:-10),right=ox+w+m.extent.right+12,outerLeft=ox+m.bounds.minX*s,outerTop=oy+m.bounds.minY*s;
       out+=line(x,oy-36,x,oy+h+15)+line(r,oy-36,r,oy+h+15)+line(ox-15,y,ox+w+20,y)+line(ox-15,b,ox+w+20,b);
       if($('#show-rulers').checked)out+=text((x+r)/2,outerTop-39,`중심 X ${fmt(c.x)} mm`,'#0e7490')+text(outerLeft-45,(y+b)/2,`Y ${fmt(c.y)}`,'#0e7490');
       if(gap.left>0){out+=line(x-gap.left*s,bottom,x,bottom,'#d6a769',false,true)+text(x-gap.left*s/2,bottom-5,'간격 '+fmt(gap.left)+' mm','#ac7b3b');}
@@ -212,26 +268,26 @@
       if(gap.bottom>0)out+=line(right,b,right,b+gap.bottom*s,'#d6a769',false,true)+text(right+32,b+gap.bottom*s/2,'간격 '+fmt(gap.bottom),'#ac7b3b');
       for(const cell of graph.getChildVertices(board)){if(cell===selected)continue;const a=cell.geometry;for(const [u,v] of [[g.x,a.x],[g.x+g.width/2,a.x+a.width/2],[g.x+g.width,a.x+a.width]])if(u===v)out+=line(ox+u*s,oy+Math.min(g.y,a.y)*s,ox+u*s,oy+Math.max(g.y+g.height,a.y+a.height)*s,'#d946ef',true);for(const [u,v] of [[g.y,a.y],[g.y+g.height/2,a.y+a.height/2],[g.y+g.height,a.y+a.height]])if(u===v)out+=line(ox+Math.min(g.x,a.x)*s,oy+u*s,ox+Math.max(g.x+g.width,a.x+a.width)*s,oy+u*s,'#d946ef',true);}
     }
-    const svg=$('#guides');svg.style.width=Math.max(container.clientWidth,ox+w+m.extent.right+(g?110:25))+'px';svg.style.height=Math.max(container.clientHeight,oy+h+m.extent.bottom+(g?45:25))+'px';svg.innerHTML=out;drawLineHandles();if(gesture)previewDrawing();
+    const extra=gapPadding(),svg=$('#guides');svg.style.width=Math.max(container.clientWidth,Math.ceil(ox+w+m.extent.right+extra.right+8))+'px';svg.style.height=Math.max(container.clientHeight,Math.ceil(oy+h+m.extent.bottom+extra.bottom+8))+'px';svg.innerHTML=out;drawLineHandles();if(gesture)previewDrawing();
   }
   function nearest(g){const out={left:g.x>=layout.width?g.x-layout.width:g.x>=0?g.x:null,right:g.x+g.width<=0?-g.x-g.width:g.x+g.width<=layout.width?layout.width-g.x-g.width:null,top:g.y>=layout.height?g.y-layout.height:g.y>=0?g.y:null,bottom:g.y+g.height<=0?-g.y-g.height:g.y+g.height<=layout.height?layout.height-g.y-g.height:null};for(const c of graph.getChildVertices(board)){if(c===selected)continue;const a=c.geometry;
     if(a.y<g.y+g.height&&a.y+a.height>g.y){if(a.x+a.width<=g.x)out.left=Math.min(out.left??Infinity,g.x-a.x-a.width);if(a.x>=g.x+g.width)out.right=Math.min(out.right??Infinity,a.x-g.x-g.width);}
     if(a.x<g.x+g.width&&a.x+a.width>g.x){if(a.y+a.height<=g.y)out.top=Math.min(out.top??Infinity,g.y-a.y-a.height);if(a.y>=g.y+g.height)out.bottom=Math.min(out.bottom??Infinity,a.y-g.y-g.height);}}
     return out;}
-  function palette(){if(opts.template){$('#palette').innerHTML='<h3>내부 기호 도구</h3><small>한 번 그린 뒤 선택 도구로 자동 전환합니다. Shift+클릭은 여러 개 선택입니다.</small><label><input id="snap" type="checkbox" checked>경계·기호에 붙이기</label>'+Object.entries({LINE:'선',RECT:'사각형',ELLIPSE:'원·타원',TRIANGLE_LEFT:'좌향 삼각형',TRIANGLE_RIGHT:'우향 삼각형',TEXT:'문자'}).map(([k,v])=>`<button data-tool="${k}">${v}</button>`).join('');document.querySelectorAll('[data-tool]').forEach(b=>{b.disabled=!!opts.readOnly;b.onclick=()=>{chooseTool(b.dataset.tool);graph.clearSelection();notice(b.textContent+' · 도형 안에서 드래그해 주세요.');};});bindSnap();return;}
+  function palette(){if(opts.template){$('#palette').innerHTML='<h3>내부 기호 도구</h3><small>한 번 그린 뒤 선택 도구로 자동 전환합니다. Shift+클릭은 여러 개 선택입니다.</small><label class="pd-snap-toggle"><input id="snap" type="checkbox" checked><span>경계·기호에 붙이기</span></label>'+Object.entries({LINE:'선',RECT:'사각형',ELLIPSE:'원·타원',TRIANGLE_LEFT:'좌향 삼각형',TRIANGLE_RIGHT:'우향 삼각형',TEXT:'문자'}).map(([k,v])=>`<button data-tool="${k}">${v}</button>`).join('');document.querySelectorAll('[data-tool]').forEach(b=>{b.disabled=!!opts.readOnly;b.onclick=()=>{chooseTool(b.dataset.tool);graph.clearSelection();notice(b.textContent+' · 도형 안에서 드래그해 주세요.');};});bindSnap();return;}
     if(opts.readOnly){$('#palette').innerHTML='<h3>확정 배치 도면</h3><small>주문·실제품 사양에 저장된 원본 도면입니다. 선택하면 위치·중심점·치수를 확인할 수 있습니다.</small>';return;}
-    $('#palette').innerHTML='<h3>배치할 항목</h3><label><input id="snap" type="checkbox" checked>경계·도형에 붙이기</label>'+fields.map(k=>`<div><strong>${D.esc(opts.labels?.[k]||config.variants.find(v=>v.fieldKey===k)?.fieldLabel||config.variants.find(v=>v.fieldKey===k)?.name||'항목')}</strong>${config.variants.filter(v=>v.fieldKey===k&&D.available(v,answers,fields)).map(v=>`<button class="pd-variant" data-variant="${D.esc(v.key)}" ${opts.readOnly?'disabled':''}>＋ ${D.esc(v.name)}</button>`).join('')||'<small>현재 조건에서 생성할 도형이 없습니다.</small>'}</div>`).join('');document.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>add(b.dataset.variant));bindSnap();}
+    $('#palette').innerHTML='<h3>배치할 항목</h3><label class="pd-snap-toggle"><input id="snap" type="checkbox" checked><span>경계·도형에 붙이기</span></label>'+fields.map(k=>`<div><strong>${D.esc(opts.labels?.[k]||config.variants.find(v=>v.fieldKey===k)?.fieldLabel||config.variants.find(v=>v.fieldKey===k)?.name||'항목')}</strong>${config.variants.filter(v=>v.fieldKey===k&&D.available(v,answers,fields)).map(v=>`<button class="pd-variant" data-variant="${D.esc(v.key)}" ${opts.readOnly?'disabled':''}>＋ ${D.esc(v.name)}</button>`).join('')||'<small>현재 조건에서 생성할 도형이 없습니다.</small>'}</div>`).join('');document.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>add(b.dataset.variant));bindSnap();}
   function bindSnap(){if($('#snap'))$('#snap').onchange=event=>{if(graph.graphHandler)graph.graphHandler.guidesEnabled=event.target.checked;};}
   function chooseTool(value){cancelDrawing();tool=value;document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)));container.classList.toggle('pd-drawing',!!tool);buttons();drawLineHandles();updateStepGuide();}
   function add(key){if(!editable())return;const v=config.variants.find(v=>v.key===key),s=state();if(s.items.length>=500)return notice('배치 도형은 최대 500개입니다.');let w,h;try{w=D.bounds(v.width,answers,D.sizeStep(v))[0];h=D.bounds(v.height,answers,D.sizeStep(v))[0];}catch(e){return notice(e.message);}
     const xs=[0,...s.items.flatMap(i=>[i.x+i.width,i.x-w]),Math.floor((s.width-w)/2)],ys=[0,...s.items.flatMap(i=>[i.y+i.height,i.y-h]),Math.floor((s.height-h)/2)];
     let found;for(const y of ys){for(const x of xs){const n={id:D.id(),variantKey:key,x,y,width:w,height:h},test={...s,items:[...s.items,n]};if(!check(test,true).errors.length){found=n;break;}}if(found)break;}
     if(!found)return notice(config.mode==='FILL'?'도형을 놓을 공간이 없습니다. 기존 도형의 위치·크기를 바꾸거나 삭제한 뒤 추가하세요.':'겹치지 않는 위치에 도형을 놓을 수 없습니다. 기존 도형을 옮긴 뒤 추가하세요.');
-    s.items.push(found);applyState(s);selected=graph.getChildVertices(board).find(c=>c.pdItem.id===found.id);graph.setSelectionCell(selected);remember();notice('도형을 추가했습니다. 오른쪽에서 위치와 치수를 직접 입력할 수 있습니다.');}
+    s.items.push(found);applyState(s);selected=graph.getChildVertices(board).find(c=>c.pdItem.id===found.id);graph.setSelectionCell(selected);remember();notice('도형을 추가했습니다. 오른쪽에서 위치와 치수를 직접 입력할 수 있습니다.',4000);}
   function renderObjects(){const node=$('#objects');if(!node||!graph||!board)return;const cells=graph.getChildVertices(board),keys=new Set(selectionKeys());node.innerHTML='<h3>'+ (opts.template?'내부 기호 목록':'배치 도형 목록')+'</h3><small>목록에서도 선택할 수 있습니다. Shift+클릭으로 여러 개를 선택하세요.</small><div class="pd-object-list">'+cells.map((cell,i)=>{const g=cell.geometry,name=opts.template?({LINE:'선',RECT:'사각형',ELLIPSE:'원·타원',TEXT:'문자',TRIANGLE_LEFT:'좌향 삼각형',TRIANGLE_RIGHT:'우향 삼각형'}[cell.pdMark.kind]):variant(cell)?.name||'사용 불가 도형';return `<button type="button" data-object="${i}" aria-pressed="${keys.has(cellKey(cell))}" title="${D.esc(name)} 선택"><span>${i+1}. ${D.esc(name)}</span><small>${Math.round(g.width)} × ${Math.round(g.height)} mm</small></button>`;}).join('')+'</div>';
     node.querySelectorAll('[data-object]').forEach(b=>b.onclick=event=>{chooseTool(null);const cell=cells[Number(b.dataset.object)],selection=event.shiftKey?graph.getSelectionCells().filter(c=>c!==cell):[];if(!event.shiftKey||!graph.isCellSelected(cell))selection.push(cell);graph.setSelectionCells(selection);});
   }
-  function drawSelection(){updateStepGuide();buttons();const cells=graph.getSelectionCells();if(!selected||selected===board){$('#selection').innerHTML=`<h3>선택·편집</h3><small>선택 도구로 도형을 누르거나 아래 목록에서 고르세요. ${opts.template?'방향키 미세 이동, Shift로 10배 이동':'방향키 1mm, Shift+방향키 10mm 이동'}. Delete 삭제, Ctrl+D 복제.</small>`;return;}
+  function drawSelection(){scheduleView();updateStepGuide();buttons();const cells=graph.getSelectionCells();if(!selected||selected===board){$('#selection').innerHTML=`<h3>선택·편집</h3><small>선택 도구로 도형을 누르거나 아래 목록에서 고르세요. ${opts.template?'방향키 미세 이동, Shift로 10배 이동':'방향키 1mm, Shift+방향키 10mm 이동'}. Delete 삭제, Ctrl+D 복제.</small>`;return;}
     const g=displayGeometry(selected),v=variant(selected),gap=nearest(g),center=coordinate(g),disabled=editable()?'':'disabled',multi=cells.length>1;
     $('#selection').innerHTML=`<h3>${multi?cells.length+'개 선택':D.esc(opts.template?'내부 기호':v?.name||'사용 불가 도형')}</h3><div class="pd-grid">${[['x','중심 X',center.x],['y','중심 Y',center.y],['width','가로',g.width],['height','높이',g.height]].map(([key,label,value])=>`<label>${label} (mm)<input data-geometry="${key}" type="number" step="${opts.template?'any':['width','height'].includes(key)&&v?.[key]?.mode==='RANGE'?D.sizeStep(v):'1'}" ${!opts.template&&v?.[key]?.mode==='RANGE'?`min="${D.bounds(v[key],answers,D.sizeStep(v))[0]}" max="${D.bounds(v[key],answers,D.sizeStep(v))[1]}"`:''} value="${fmt(value)}" ${disabled} ${['width','height'].includes(key)&&(multi||!opts.template&&v?.[key]?.mode!=='RANGE')?'readonly':''}></label>`).join('')}</div><small class="pd-selection-help">도면 중앙 (0,0) · 오른쪽 +X / 위쪽 +Y. ${opts.template?'내부 기호는 소수 좌표로 편집할 수 있으며 고객 치수에 비례해 표시됩니다.':'위치는 1mm, 범위 치수는 '+D.sizeStep(v)+'mm 배수로 조절합니다. 드래그는 '+D.sizeStep(v)+'mm 움직일 때 한 단계 바뀝니다.'}${opts.template?'':' 고정값·앞 답변 연결 축은 잠기며, 범위 축만 크기를 바꿀 수 있습니다.'}</small><div class="pd-metric">중심에서 외곽까지 가로 ${fmt(g.width/2)} / 세로 ${fmt(g.height/2)} mm<br>왼쪽 간격 ${fmt(gap.left??'—')} / 오른쪽 ${fmt(gap.right??'—')}<br>위 간격 ${fmt(gap.top??'—')} / 아래 ${fmt(gap.bottom??'—')} mm${graph.getChildVertices(board).some(c=>c!==selected&&c.geometry.width===g.width)?'<br>같은 폭의 도형 있음':''}${graph.getChildVertices(board).some(c=>c!==selected&&c.geometry.height===g.height)?'<br>같은 높이의 도형 있음':''}</div>${opts.template&&selected.pdMark?.kind==='LINE'&&!multi?'<button type="button" id="line-endpoints">선의 시작점·끝점 입력</button>':''}${opts.template&&selected.pdMark?.kind==='TEXT'&&!multi?'<button type="button" id="edit-mark-text">문자 수정</button>':''}<div class="pd-actions"><button id="duplicate" ${disabled}>복제</button><button id="delete" ${disabled}>삭제</button>${!opts.template?'<button id="remaining" '+disabled+'>남은 공간에 맞추기</button>':''}</div>${multi?'<div class="pd-align-tools">'+[['left','왼쪽'],['centerX','가로 중앙'],['right','오른쪽'],['top','위쪽'],['centerY','세로 중앙'],['bottom','아래쪽']].map(([key,name])=>'<button type="button" data-align="'+key+'" '+disabled+'>'+name+' 정렬</button>').join('')+'</div>':''}${opts.template?'<div class="pd-actions"><button type="button" data-layer="up" '+disabled+'>앞으로</button><button type="button" data-layer="down" '+disabled+'>뒤로</button></div>':''}`;
     document.querySelectorAll('[data-geometry]').forEach(input=>{input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();const key=input.dataset.geometry;input.dispatchEvent(new Event('change'));queueMicrotask(()=>{$('[data-geometry='+key+']')?.focus();});}};input.onchange=()=>{if(!editable()||loading||!selected||!input.isConnected)return;if(input.value.trim()==='')return notice('값을 입력해 주세요.');const n=Number(input.value),key=input.dataset.geometry;if(!Number.isFinite(n))return notice('유효한 숫자를 입력해 주세요.');let target=clean(key==='x'?n+layout.width/2-g.width/2:key==='y'?layout.height/2-n-g.height/2:n);if(!opts.template&&Math.abs(target-Math.round(target))<1e-7)target=Math.round(target);if(!opts.template&&!D.integer(target)) {drawSelection();return notice('실제 위치·치수는 1mm 간격이어야 합니다. 홀수 치수의 중심은 0.5mm로 표시될 수 있습니다.');}if(key==='x'||key==='y'){moveExact(cells,key==='x'?target-g.x:0,key==='y'?target-g.y:0);}else{const previous=state(),next=selected.geometry.clone();if(opts.template&&(target<0||target===0&&selected.pdMark?.kind!=='LINE'))return notice('크기는 0보다 커야 합니다.');if(!opts.template){const d=v?.[key];if(multi||d?.mode!=='RANGE'){drawSelection();return notice('고정값·앞 답변 연결 치수는 직접 변경할 수 없습니다.');}const step=D.sizeStep(v),[lo,hi]=D.bounds(d,answers,step);if(target<lo||target>hi||target%step!==0){drawSelection();return notice(D.dimensionMessage(v,key,target,answers,opts.labels));}}next[key]=target;graph.model.setGeometry(selected,next);finish(previous);}};});
@@ -249,7 +305,7 @@
     for(const r of regions.filter(r=>r.x<=g.x+g.width/2&&r.x+r.width>=g.x+g.width/2&&r.y<=g.y+g.height/2&&r.y+r.height>=g.y+g.height/2)){
       const next=D.copy(previous),i=next.items.find(x=>x.id===sid);Object.assign(i,r);if(!check(next,true).errors.length){applyState(next);remember();return notice('허용 치수 안에서 남은 영역에 맞췄습니다.');}}
     notice(v.name+': 남은 영역이 허용 치수·크기 조정 단위 ('+D.sizeStep(v)+'mm 배수)를 만족하지 않습니다.');}
-  function focusGap(index){const r=emptyRegions[index];if(!r)return;const scale=Math.min(10,Math.max(graph.view.scale,40/Math.max(1,Math.min(r.width,r.height))));graph.view.scaleAndTranslate(scale,layout.width/2-r.x-r.width/2+container.clientWidth/(2*scale),layout.height/2-r.y-r.height/2+container.clientHeight/(2*scale));container.scrollLeft=0;container.scrollTop=0;drawGuides();notice(`${index+1}번 빈 공간 · ${D.regionText(r)}. 주황색 표시는 작은 틈도 보이도록 최소 3픽셀로 강조하며 실제 검사는 mm 치수로 합니다.`);}
+  function focusGap(index){autoFit=false;const r=emptyRegions[index];if(!r)return;const scale=Math.min(10,Math.max(graph.view.scale,40/Math.max(1,Math.min(r.width,r.height))));graph.view.scaleAndTranslate(scale,layout.width/2-r.x-r.width/2+container.clientWidth/(2*scale),layout.height/2-r.y-r.height/2+container.clientHeight/(2*scale));container.scrollLeft=0;container.scrollTop=0;drawGuides();notice(`${index+1}번 빈 공간 · ${D.regionText(r)}. 주황색 표시는 작은 틈도 보이도록 최소 3픽셀로 강조하며 실제 검사는 mm 치수로 합니다.`);}
   function status(){
     if(opts.template){$('#validation').hidden=true;$('#status').textContent='내부 기호 '+graph.getChildVertices(board).length+'개 · 고객 치수에 비례해 표시됩니다. 기호 적용 후 이전 창에서 도형저장을 눌러 주세요.';buttons();renderObjects();updateStepGuide();return;}
     const result=opts.readOnly?{errors:[],counts:state().items.reduce((a,i)=>{const v=config.variants.find(v=>v.key===i.variantKey);if(v)a[v.fieldKey]=(a[v.fieldKey]||0)+1;return a;},{})}:check(state());lastReport=result;

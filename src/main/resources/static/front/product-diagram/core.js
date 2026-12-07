@@ -141,18 +141,19 @@
     const left=Math.min(x,x2),right=Math.max(x,x2),top=Math.min(y,y2),bottom=Math.max(y,y2),points=m.kind==='TRIANGLE_LEFT'?`${right},${top} ${left},${(top+bottom)/2} ${right},${bottom}`:`${left},${top} ${right},${(top+bottom)/2} ${left},${bottom}`;return `<polygon points="${points}" ${base}/>`;
   }).join('');}
   let measurementSerial=0;
-  function measure(layout,{scale=1,ox=0,oy=0,unit=1,showParts=true,showRuler=true}={}) {
+  function measure(layout,{scale=1,ox=0,oy=0,unit=1,showParts=true,showRuler=true,compact=false}={}) {
     const u=unit,s=scale,w=layout.width*s,h=layout.height*s,midX=layout.width/2,midY=layout.height/2;
     const items=layout.items||[],bounds={minX:Math.min(0,...items.map(i=>i.x)),minY:Math.min(0,...items.map(i=>i.y)),maxX:Math.max(layout.width,...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height,...items.map(i=>i.y+i.height))};
     const left=ox+bounds.minX*s,top=oy+bounds.minY*s,right=ox+bounds.maxX*s,bottom=oy+bounds.maxY*s;
+    const topOffset=compact&&!showRuler?31:57,leftOffset=compact&&!showRuler?54:78;
     const marker='pd-arrow-'+(++measurementSerial),font=15*u,rulerFont=11*u;
     const line=(x1,y1,x2,y2,color='#b1bfce',arrow=false)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${u}" ${arrow?`marker-start="url(#${marker})" marker-end="url(#${marker})"`:''}/>`;
     const label=(x,y,value,rotate=false,color='#334155',dimension=true)=>`<text x="${x}" y="${y}" ${rotate?`transform="rotate(-90 ${x} ${y})"`:''} text-anchor="middle" font-family="sans-serif" font-size="${dimension?font:rulerFont}" font-weight="${dimension?700:400}" data-pd-label="${dimension?'dimension':'axis'}" fill="${color}" stroke="white" stroke-width="${3*u}" paint-order="stroke">${esc(value)}</text>`;
     let markup=`<defs><marker id="${marker}" viewBox="0 0 6 6" refX="6" refY="3" markerWidth="${6*u}" markerHeight="${6*u}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 6 3 0 6" fill="none" stroke="#7890a9" stroke-width="1"/></marker></defs>`;
     function horizontal(x1,x2,y,value,color){markup+=line(x1,oy+h,x1,y+4*u)+line(x2,oy+h,x2,y+4*u)+line(x1,y,x2,y,color,true)+label((x1+x2)/2,y-5*u,value,false,color);}
     function vertical(y1,y2,x,value,color){markup+=line(ox+w,y1,x+4*u,y1)+line(ox+w,y2,x+4*u,y2)+line(x,y1,x,y2,color,true)+label(x+14*u,(y1+y2)/2,value,true,color);}
-    markup+=line(ox,top-57*u,ox+w,top-57*u,'#7890a9',true)+line(ox,oy,ox,top-63*u)+line(ox+w,oy,ox+w,top-63*u)+label(ox+w/2,top-64*u,layout.width+' mm');
-    markup+=line(left-78*u,oy,left-78*u,oy+h,'#7890a9',true)+line(ox,oy,left-84*u,oy)+line(ox,oy+h,left-84*u,oy+h)+label(left-87*u,oy+h/2,layout.height+' mm',true);
+    markup+=line(ox,top-topOffset*u,ox+w,top-topOffset*u,'#7890a9',true)+line(ox,oy,ox,top-(topOffset+6)*u)+line(ox+w,oy,ox+w,top-(topOffset+6)*u)+label(ox+w/2,top-(topOffset+7)*u,layout.width+' mm');
+    markup+=line(left-leftOffset*u,oy,left-leftOffset*u,oy+h,'#7890a9',true)+line(ox,oy,left-(leftOffset+6)*u,oy)+line(ox,oy+h,left-(leftOffset+6)*u,oy+h)+label(left-(leftOffset+9)*u,oy+h/2,layout.height+' mm',true);
     function spans(axis){const result=new Map();for(const item of layout.items||[]){const start=axis==='x'?item.x:item.y,length=axis==='x'?item.width:item.height,key=start+':'+length;if(!result.has(key))result.set(key,{start,length});}return [...result.values()].filter(x=>x.length>0).sort((a,b)=>a.start-b.start||a.length-b.length);}
     function dimensions(axis){const lanes=[];for(const part of spans(axis)){const start=part.start*s,end=(part.start+part.length)*s,center=(start+end)/2,half=Math.max((end-start)/2,(String(part.length).length+3)*font*.32+16*u);let lane=0;while(lanes[lane]!=null&&lanes[lane]>center-half+.1)lane++;lanes[lane]=center+half;if(axis==='x')horizontal(ox+start,ox+end,bottom+(33+lane*28)*u,(Math.round(part.length*1e6)/1e6)+' mm','#475569');else vertical(oy+start,oy+end,right+(36+lane*28)*u,(Math.round(part.length*1e6)/1e6)+' mm','#475569');}return lanes.length;}
     const xLanes=showParts?dimensions('x'):0,yLanes=showParts?dimensions('y'):0;
@@ -169,7 +170,7 @@
       // Origin labels live on the outer rulers. No coordinate text or axes cover the furniture.
       markup+=label(right+10*u,top-21*u,'+X',false,'#62758c',false)+label(left-32*u,top-39*u,'+Y',false,'#62758c',false);
     }
-    return {markup,extent:{left:110*u-bounds.minX*s,top:85*u-bounds.minY*s,right:Math.max(70,58+yLanes*28)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*28)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
+    return {markup,extent:{left:(leftOffset+32)*u-bounds.minX*s,top:(topOffset+28)*u-bounds.minY*s,right:Math.max(70,58+yLanes*28)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*28)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
   }
   function svg(layout,config=layout?.snapshot,labels=true,showRuler=true){
     if(!layout||!config)return '';const w=layout.width,h=layout.height,u=Math.max(w,h)/900,guide=measure(layout,{unit:u,showParts:labels,showRuler}),p=guide.extent,variants=new Map((config.variants||[]).map(v=>[v.key,v]));

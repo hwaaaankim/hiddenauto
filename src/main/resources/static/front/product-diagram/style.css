@@ -32,3 +32,38 @@
 .pd-diagnostics.has-errors{border-color:#e5b78b;background:#fff9f0}.pd-diagnostics>strong{display:block;font-size:13px}.pd-diagnostics p{margin:5px 0}.pd-diagnostics ul{padding-left:18px;margin:8px 0}.pd-diagnostics li+li{margin-top:7px}
 .pd-debug{margin-top:10px;border-top:1px solid #d5dce5;padding-top:8px}.pd-debug summary{cursor:pointer;font-weight:600}.pd-debug pre{max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:1.5;background:#f1f5f9;padding:8px;color:#334155}
 .pd-gap-list{display:grid;gap:5px;margin-top:8px}.pd-gap-list button{text-align:left;font-size:11px;white-space:normal}.pd-answer-state{display:block;margin:8px 0;color:#173c68}.pd-editor #validation{padding-top:0}.pd-editor #validation .pd-diagnostics{margin:0}.pd-editor #status{max-height:90px;overflow:auto;flex-shrink:0}
+
+/* Keep notices in the existing help band so adding a shape never shrinks the drawing. */
+.pd-editor .pd-guide-band { position:relative; flex:0 0 58px; min-width:0; border-bottom:1px solid #dbeafe; background:#eff6ff; }
+.pd-editor .pd-guide-band > .pd-step-guide { position:absolute; inset:0; overflow:auto; border:0; margin:0; }
+.pd-editor .pd-guide-band [hidden] { display:none; }
+.pd-editor .pd-interaction-notice { position:absolute; inset:0; display:flex; align-items:center; gap:10px; padding:8px 10px 8px 14px; border:0; margin:0; max-height:none; overflow:hidden; }
+.pd-editor #notice-text { flex:1; min-width:0; max-height:100%; overflow:auto; overflow-wrap:anywhere; padding-right:4px; }
+.pd-editor #notice-close { flex:0 0 30px; width:30px; height:30px; padding:0; margin:0; display:grid; place-items:center; align-self:flex-start; font-size:19px; line-height:1; border-color:#e5b78b; color:#9a3412; background:#fff; }
+.pd-editor > footer { justify-content:flex-end; }
+.pd-editor #palette .pd-snap-toggle { display:flex; align-items:center; gap:8px; margin:0 0 12px; padding:8px 10px; min-height:36px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer; line-height:1.5; }
+.pd-editor #palette .pd-snap-toggle input { flex:0 0 15px; width:15px; height:15px; margin:0; padding:0; }
+.pd-editor #palette .pd-snap-toggle span { flex:1; min-width:0; }
+/* The iframe receives all space left below the dialog title, on every monitor. */
+.pms-dialog.pms:has(.pd-frame) { height:96dvh; max-height:96dvh; }
+.pms-dialog.pms:has(.pd-frame) > .pms-dialog-body { display:flex; flex:1 1 0; min-height:0; padding:0; overflow:hidden; scrollbar-gutter:auto; }
+.pms-dialog.pms:has(.pd-frame) .pd-frame { display:block; flex:1 1 0; height:100%; min-height:0; }
+@media(max-width:760px) { .pd-editor .pd-guide-band { flex-basis:68px; } }
+@media print { .pd-editor .pd-guide-band { display:none; } }
+
+@media(prefers-reduced-motion:no-preference) { .pd-editor .pd-interaction-notice { transition:opacity .36s ease,transform .36s ease; } }
+.pd-editor .pd-interaction-notice.pd-notice-leaving { opacity:0; transform:translateY(-3px); pointer-events:none; }
+
+/* Keep the work area usable on laptops with a short CSS viewport. */
+.pms-dialog.pms:has(.pd-frame) > .pms-dialog-head { padding:10px 16px; }
+@media(max-height:700px) {
+  .pd-editor > header { flex-direction:column; align-items:stretch; padding:8px 12px; gap:6px; }
+  .pd-editor > header #title { display:none; }
+  .pd-editor > header #subtitle { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; line-height:1.5; }
+  .pd-editor header .pd-actions { justify-content:flex-start; gap:5px; }
+  .pd-editor button { padding:7px 9px; }
+  .pd-editor .pd-guide-band { flex-basis:48px; }
+  .pd-editor .pd-guide-band > .pd-step-guide { padding:5px 12px; }
+  .pd-editor > footer { padding:8px 12px; }
+  .pd-editor #status { padding:6px 12px; max-height:42px; }
+}

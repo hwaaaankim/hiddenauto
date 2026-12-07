@@ -3,7 +3,7 @@
   if(!S||!D)return;
   const copy=D.copy,e=D.esc,$=(s,r=document)=>r.querySelector(s);
   function frame(options,onApply){
-    const channel=D.id(),dialog=S.dialog(options.title||'도면 배치',`<iframe class="pd-frame" title="${e(options.title||'도면 배치')}" src="/front/product-diagram/editor.html?channel=${channel}"></iframe>`,{wide:true});
+    const channel=D.id(),dialog=S.dialog(options.title||'도면 배치',`<iframe class="pd-frame" title="${e(options.title||'도면 배치')}" src="/front/product-diagram/editor.html?v=20261207-diagram-viewport-r1&channel=${channel}"></iframe>`,{wide:true});
     const iframe=$('iframe',dialog);let ready=false;
     const timer=setTimeout(()=>{if(!ready)S.toast('도면 도구를 불러오지 못했습니다. 창을 닫고 다시 시도해 주세요.');},20000);
     const listener=event=>{if(event.origin!==location.origin||event.source!==iframe.contentWindow||event.data?.app!=='hiddenbath-diagram'||event.data.channel!==channel)return;
