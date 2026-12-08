@@ -104,7 +104,7 @@
       stepLoading = null;
       if (current) { current.inert = false; current.classList.remove('is-loading'); }
     }
-    config.querySelectorAll('[data-edit],.hb-question.is-current .hb-next').forEach(button => { button.disabled = on; });
+    config.querySelectorAll('[data-edit],[data-pd-answer],.hb-question.is-current .hb-next').forEach(button => { button.disabled = on; });
     const status = document.getElementById('hb-inline-status');
     if (status) { status.textContent = on ? label : ''; status.hidden = !on; }
   }
@@ -636,7 +636,7 @@
     if (pendingRoute) return;
     if (selected.nonStandard || selected.status === 'DISCONTINUED' || !standardState.products.some(p => p.id === selected.id)) throw Error('현재 구성에 맞는 규격제품을 다시 확인해 주세요.');
     standardProduct = selected;
-    target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>선택하신 제품이 완성되었습니다.</h2><strong class="hb-selected-name">${e(selected.productName)}</strong>${selected.description ? `<p class="hb-info-description">${e(selected.description)}</p>` : ''}<dl class="hb-meta"><dt>제품코드</dt><dd>${e(selected.catalogCode)}</dd><dt>생산기간</dt><dd>${selected.productionHours == null ? '미등록' : e(S.productionTime(selected.productionHours))}</dd><dt>등록 상태</dt><dd>${e(S.status[selected.status] || selected.status)}</dd></dl><div class="hb-total">${e(money(selected.unitPrice))}</div><small>선택한 옵션에 일치하는 실제 규격제품의 등록 단가</small>${S.media(list(selected.assets).filter(a=>!a.image),'제품 첨부파일')}${standardGuidance(selected)}<p class="hb-result-note">배송비·할인·결제는 연결 전이며 주문은 저장되지 않습니다.</p>${standardState.steps.length ? '<button type="button" id="hb-standard-restart">옵션 다시 구성하기</button>' : ''}</section>`;
+    target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>선택하신 제품이 완성되었습니다.</h2><strong class="hb-selected-name">${e(selected.productName)}</strong>${selected.description ? `<p class="hb-info-description">${e(selected.description)}</p>` : ''}<dl class="hb-meta"><dt>제품코드</dt><dd>${e(selected.catalogCode)}</dd><dt>생산기간</dt><dd>${selected.productionHours == null ? '미등록' : e(S.productionTime(selected.productionHours))}</dd><dt>등록 상태</dt><dd>${e(S.status[selected.status] || selected.status)}</dd></dl>${S.priceSummary(selected.unitPrice,'선택한 옵션에 일치하는 실제 규격제품의 등록 단가')}${S.media(list(selected.assets).filter(a=>!a.image),'제품 첨부파일')}${standardGuidance(selected)}<p class="hb-result-note">표시 금액은 제품 단가이며 배송비·할인은 포함하지 않습니다.</p>${standardState.steps.length ? '<button type="button" id="hb-standard-restart">옵션 다시 구성하기</button>' : ''}</section>`;
     S.confirmationTest(target.querySelector('.hb-quote'), selected.process);
     const restart = document.getElementById('hb-standard-restart');
     if (restart) restart.onclick = () => resetStandard(standardState.steps[0].groupId);
@@ -796,6 +796,29 @@
     node.innerHTML = `<header class="hb-question-heading"><span class="hb-eyebrow">STEP ${String(index + 1).padStart(2, '0')} · ${state.required ? '필수' : '선택'}</span><span class="hb-question-state"></span></header><h2 tabindex="-1"></h2><div class="hb-question-body"></div>`;
     return node;
   }
+  function editCompletedDiagram(state) {
+    const q=state.question,c=product.process?.diagrams?.[q.key],fields=q.fields.filter(f=>state.allowed.includes(f.key));
+    if(running||!c||!state.answer?.diagram)return;
+    const sourceProduct=product;
+    S.diagram.frame({title:q.question||q.labels.customer,config:c,answers:evaluation.answers,
+      layout:state.answer.diagram,fields:fields.map(f=>f.key),countRules:fields,
+      labels:Object.fromEntries(fields.map(f=>[f.key,f.labels.customer]))},msg=>{
+      if(product!==sourceProduct)throw Error('제품 선택이 변경되었습니다. 현재 제품에서 배치를 다시 열어주세요.');
+      const result=ProductDiagram.validate(c,msg.answer.diagram,evaluation.answers,fields.map(f=>f.key),false,fields);
+      if(result.errors.length)throw Error(result.errors.join(' / '));
+      const next=prunedFrom(q.key);next[q.key]={...S.copy(msg.answer),fields:result.counts};
+      const done=beforeQuestion(q.key);
+      void run(async()=>{
+        const evaluated=await request(`/products/${sourceProduct.id}/customer-evaluate`,'POST',next);
+        if(pendingRoute||product!==sourceProduct)return;
+        const fresh=evaluated.questions.find(item=>item.question.key===q.key);
+        if(!fresh?.visible||fresh.errors.length)throw Error(fresh?.errors.join(' / ')||'현재 조건에서 배치를 사용할 수 없습니다.');
+        answers=next;completed=[...done,q.key];evaluation=evaluated;
+        document.getElementById('hb-price').replaceChildren();
+        await paintProcess();focusQuestion();
+      },'변경한 배치와 다음 질문을 확인하고 있습니다.','question');
+    });
+  }
   function completeQuestion(node, state) {
     const signature = JSON.stringify([state.question.question, state.answer]);
     if (node._hbComplete === signature) return null;
@@ -805,7 +828,12 @@
     const key = state.question.key;
     node.querySelector('.hb-question-state').innerHTML = `<span>선택 완료</span><button type="button" data-edit="${e(key)}" aria-label="${e(state.question.labels.customer)} 이 질문부터 초기화">이 질문부터 초기화</button>`;
     node.querySelector('h2').textContent = state.question.question || state.question.labels.customer;
-    node.querySelector('.hb-question-body').innerHTML = `<div class="hb-response"><span class="hb-response-label">선택하신 내용</span><p>${e(S.answerText(state.question, state.answer, assets)) || '선택하지 않음'}</p>${S.help(state.question,list(state.question.assetIds).map(id=>assets.get(id)).filter(Boolean),'질문 참고자료')}${S.answerNotices(state.question, state.answer, state, product.process).map(t => S.guideHtml(state.question,t,product.process)).join('')}${S.answerMedia(state.question, state.answer, assets)}</div>`;
+    const diagram=!!state.answer?.diagram&&!!product.process?.diagrams?.[key];
+    node.querySelector('.hb-question-body').innerHTML = diagram
+      ? '<div class="pd-answer is-confirmed">'+S.diagram.resultCard({...state.question,fields:state.question.fields.filter(f=>state.allowed.includes(f.key))},state.answer,product.process.diagrams[key])+'</div>'
+      : `<div class="hb-response"><span class="hb-response-label">선택하신 내용</span><p>${e(S.answerText(state.question, state.answer, assets)) || '선택하지 않음'}</p>${S.help(state.question,list(state.question.assetIds).map(id=>assets.get(id)).filter(Boolean),'질문 참고자료')}${S.answerNotices(state.question, state.answer, state, product.process).map(t => S.guideHtml(state.question,t,product.process)).join('')}${S.answerMedia(state.question, state.answer, assets)}</div>`;
+    const editPlacement=node.querySelector('[data-pd-answer]');
+    if(editPlacement){editPlacement.disabled=running;editPlacement.onclick=()=>editCompletedDiagram(state);}
     node.querySelector('[data-edit]').onclick = () => resetQuestion(key);
     return reveal(node, height);
   }
@@ -817,7 +845,7 @@
     answers[q.key] = answers[q.key] || S.copy(state.answer);
     node.querySelector('.hb-question-body').innerHTML = `${S.help(q, list(q.assetIds).map(id => assets.get(id)).filter(Boolean), "질문 참고자료")}<div id="hb-input" data-control="${e(q.control)}">${S.inputAnswer(q, answers[q.key], false, assets, true)}</div><div id="hb-guides"></div><div id="hb-question-errors" class="hb-question-errors" role="alert">${attemptedKey === q.key ? state.errors.map(e).join('<br>') : ''}</div><button type="button" class="hb-next" id="hb-answer-next">선택 완료 · 다음으로</button>`;
     const box = node.querySelector('#hb-input');
-    S.bindEqualInputs(box, q, product.process, answers, answers[q.key] || state.answer, state.errors, answers);
+    S.bindEqualInputs(box, q, product.process, answers, answers[q.key] || state.answer, attemptedKey === q.key || answers[q.key]?.diagram ? state.errors : [], answers);
     box.querySelectorAll('input[aria-required],textarea[aria-required]').forEach(input => { input.required = !!state.required && input.getAttribute('aria-required') === 'true'; });
     // Choice and dimension counts are based on the registered question, not label guesses.
     const grid = box.querySelector('.pm-answer-choices');
@@ -936,7 +964,7 @@
       const calculation = await request(`/products/${product.id}/pricing/evaluate`, 'POST', { answers: evaluation.answers });
       if (pendingRoute) return;
       if (!calculation.complete) throw Error(list(calculation.errors).join('\n') || '가격계산을 완료하지 못했습니다.');
-      target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>나만의 구성이 완성되었습니다.</h2><div class="hb-total">${e(money(calculation.total))}</div><small>저장된 가격식으로 계산한 구성 가격</small><details><summary>가격계산 내역 확인</summary>${list(calculation.terms).map(t => `<div class="hb-term"><span>${e(t.name)}${t.applied ? '' : ' · 적용 안 됨'}</span><span>${t.role === 'FACTOR' ? e(t.amount) + '배' : e(money(t.amount))}</span></div><p class="hb-term-why">${e(t.explanation)}</p>${list(t.multipliers).map(m => `<p class="hb-term-why">${e(m.name)}: ${e(m.value)}배 (${list(m.terms).map(f => e(f.name) + ' ' + e(f.value)).join(' / ')})</p>`).join('')}${list(t.adjustments).map(a => `<p class="hb-term-why">${e(a.name)}: ${e(a.before)} → ${e(a.after)} · ${e(a.range)}</p>`).join('')}`).join('')}</details><p class="hb-result-note">제품 구성 확인용 결과입니다. 배송비·할인·결제는 연결 전이며 주문은 저장되지 않습니다.</p><button id="hb-restart-config">옵션 다시 구성하기</button></section>`;
+      target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>나만의 구성이 완성되었습니다.</h2>${S.priceSummary(calculation.total,'저장된 가격식으로 계산한 구성 가격')}<details><summary>가격계산 내역 확인</summary>${list(calculation.terms).map(t => `<div class="hb-term"><span>${e(t.name)}${t.applied ? '' : ' · 적용 안 됨'}</span><span>${t.role === 'FACTOR' ? e(t.amount) + '배' : e(money(t.amount))}</span></div><p class="hb-term-why">${e(t.explanation)}</p>${list(t.multipliers).map(m => `<p class="hb-term-why">${e(m.name)}: ${e(m.value)}배 (${list(m.terms).map(f => e(f.name) + ' ' + e(f.value)).join(' / ')})</p>`).join('')}${list(t.adjustments).map(a => `<p class="hb-term-why">${e(a.name)}: ${e(a.before)} → ${e(a.after)} · ${e(a.range)}</p>`).join('')}`).join('')}</details><p class="hb-result-note">표시 금액은 제품 단가이며 배송비·할인은 포함하지 않습니다.</p><button id="hb-restart-config">옵션 다시 구성하기</button></section>`;
       S.confirmationTest(target.querySelector('.hb-quote'), product.process);
       document.getElementById('hb-restart-config').onclick = () => resetQuestion(list(product.process?.questions).find(q => !q.fixed)?.key);
       await reveal(target.querySelector('.hb-quote'), placeholder._hbHeight);

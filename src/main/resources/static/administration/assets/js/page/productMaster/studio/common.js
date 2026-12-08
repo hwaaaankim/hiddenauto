@@ -19,6 +19,32 @@
         })[c],
     );
   S.copy = (v) => JSON.parse(JSON.stringify(v));
+  S.actionIcon = (kind) => {
+    const paths = {
+      order:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+      cart:'<path d="M3 3h2l2 12h12l2-8H6m3 13h.01m8 0h.01"/>',
+      reset:'<path d="M3 10a9 9 0 1 1 1.8 7.4M3 4v6h6"/>',
+      edit:'<path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15v5Z"/>',
+      zoom:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7 10.5h7m-3.5-3.5v7"/>'
+    };
+    return '<svg class="pm-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[kind]||paths.edit)+'</svg>';
+  };
+  // Product prices are VAT-exclusive. Keep the existing two-decimal monetary
+  // precision and use integer arithmetic so adding VAT cannot introduce float drift.
+  S.priceParts = (value) => {
+    const match=String(value??'').match(/^\+?(\d+)(?:\.(\d{1,2}))?$/);
+    if(!match)return null;
+    const supply=BigInt(match[1])*100n+BigInt((match[2]||'').padEnd(2,'0')),
+      vat=(supply+5n)/10n;
+    const format=cents=>{const whole=String(cents/100n).replace(/\B(?=(\d{3})+(?!\d))/g,','),fraction=String(cents%100n).padStart(2,'0').replace(/0+$/,'');return whole+(fraction?'.'+fraction:'');};
+    return {supply:format(supply),vat:format(vat),total:format(supply+vat)};
+  };
+  S.priceSummary = (value,caption='') => {
+    const amount=S.priceParts(value);
+    if(!amount)return '<p class="pm-price-unavailable">가격 미등록</p>';
+    return `<section class="pm-price-summary" aria-label="제품 단가"><div class="pm-price-supply"><span>공급가 <small>VAT 별도</small></span><strong>₩${amount.supply}</strong></div><dl class="pm-price-tax"><div><dt>VAT (10%)</dt><dd>${amount.vat}원</dd></div><div class="pm-price-inclusive"><dt>VAT 포함 금액</dt><dd>${amount.total}원</dd></div></dl>${caption?'<p class="pm-price-caption">'+S.e(caption)+'</p>':''}</section>`;
+  };
+
   S.key = (prefix) => {
     const key = prefix + "_" + crypto.randomUUID().replaceAll("-", "");
     S.openEditor?.(key);
@@ -834,7 +860,7 @@
     if (q.control !== "NUMBER") return `<div class="pms-form-grid two pm-answer-fields">${(q.fields || []).map(fieldHtml).join("")}</div>`;
     const bundles = new Map();
     for (const f of q.fields || []) { const key = f.bundleKey || f.key; if (!bundles.has(key)) bundles.set(key, []); bundles.get(key).push(f); }
-    return `<div class="pm-number-answer-bundles">${[...bundles.values()].map((fs) => `<section class="pm-number-answer-bundle ${fs.length > 1 ? "grouped" : ""}">${fs.length > 1 ? '<div class="pm-answer-bundle-title">함께 입력하는 항목</div>' : ""}<div class="pms-form-grid two pm-answer-fields">${fs.map(fieldHtml).join("")}</div></section>`).join("")}</div>`;
+    return `<div class="pm-number-answer-bundles" style="--pm-number-columns:${Math.min(4,Math.max(1,(q.fields||[]).length))}" data-number-fields="${(q.fields||[]).length}">${[...bundles.values()].map((fs) => `<section class="pm-number-answer-bundle ${fs.length > 1 ? "grouped" : ""}">${fs.length > 1 ? '<div class="pm-answer-bundle-title">함께 입력하는 항목</div>' : ""}<div class="pms-form-grid two pm-answer-fields">${fs.map(fieldHtml).join("")}</div></section>`).join("")}</div>`;
   };
   S.readAnswer = (root, q, previous = {}) => {
     if (S.isChoice(q.control)) return { choices: S.$$("[data-answer-choice]:checked", root).map((x) => x.dataset.answerChoice), fields: {} };

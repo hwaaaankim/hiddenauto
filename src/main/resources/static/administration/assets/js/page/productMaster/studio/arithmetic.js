@@ -108,8 +108,14 @@
     root.querySelector('[data-confirm-preview]').onclick=()=>window.alert(process.confirmationMessage?.trim()||'문구가 없어 확인창 없이 진행됩니다.');
   };
   S.confirmationTest = (root, process) => {
-    const panel=document.createElement('section');panel.className='pms-card';panel.innerHTML='<h3>마지막 진행 테스트</h3><p class="pms-help">확인창과 진행 여부를 테스트합니다. 실제 주문·장바구니는 저장되지 않습니다.</p><div class="pms-actions"><button type="button" data-final-action="발주">발주하기</button><button type="button" data-final-action="장바구니">장바구니 담기</button></div><p data-final-status role="status"></p>';
-    panel.querySelectorAll('[data-final-action]').forEach(b=>b.onclick=()=>{const message=process?.confirmationMessage?.trim();if(message)window.alert(message);panel.querySelector('[data-final-status]').textContent=`${b.dataset.finalAction} 진행 테스트 완료${message?' · 확인 문구 확인됨':''}. 실제 저장은 하지 않았습니다.`;});root.append(panel);
+    const restart=root.querySelector('#hb-restart-config,#hb-standard-restart');
+    root.querySelector(':scope > .pm-completion')?.remove();
+    const panel=document.createElement('section');panel.className='pm-completion';
+    panel.innerHTML='<p class="pm-completion-note">관리자 미리보기 · 실제 주문과 장바구니에는 저장되지 않습니다.</p><div class="pm-completion-actions"><button type="button" data-final-action="발주" class="primary">'+S.actionIcon('order')+'<span>발주하기</span></button><button type="button" data-final-action="장바구니">'+S.actionIcon('cart')+'<span>장바구니 담기</span></button></div><p data-final-status role="status"></p>';
+    panel.querySelectorAll('[data-final-action]').forEach(b=>b.onclick=()=>{const message=process?.confirmationMessage?.trim();if(message)window.alert(message);panel.querySelector('[data-final-status]').textContent=`${b.dataset.finalAction} 진행 테스트 완료${message?' · 확인 문구 확인됨':''}. 실제 저장은 하지 않았습니다.`;});
+    if(restart){restart.innerHTML=S.actionIcon('reset')+'<span>옵션 다시 구성하기</span>';panel.querySelector('.pm-completion-actions').append(restart);}
+    panel.querySelector('.pm-completion-actions').style.setProperty('--pm-final-actions',restart?'3':'2');
+    root.append(panel);
   };
   S.bindEqualInputs = (root, q, process, answers) => {
     const limits=(process?.inputLimits||[]).filter(l=>l.targetKey===q.key&&l.equalTo&&l.fieldKeys?.length===2);

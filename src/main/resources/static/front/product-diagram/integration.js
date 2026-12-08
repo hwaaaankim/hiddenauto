@@ -18,7 +18,11 @@
   const drafts=new WeakMap();
   function remember(process,key,answer){if(!process||!answer?.diagram)return;let byKey=drafts.get(process);if(!byKey){byKey=new Map();drafts.set(process,byKey);}byKey.set(key,copy(answer.diagram));}
   const labels=q=>Object.fromEntries((q.fields||[]).map(f=>[f.key,f.labels?.customer||f.key]));
-  function summary(answer){const l=answer?.diagram;if(!l)return '';return `<button type="button" class="pd-thumbnail" data-diagram-view="${e(JSON.stringify(l))}" aria-label="확정 도면 크게 보기">${D.svg(l)}</button><small>${l.width} × ${l.height} mm · 배치 도형 ${l.items.length}개 · 도면을 눌러 치수·위치를 확인하세요.</small>`;}
+  function summary(answer){const l=answer?.diagram;if(!l)return '';return `<button type="button" class="pd-thumbnail pd-result-preview" data-diagram-view="${e(JSON.stringify(l))}" aria-label="확정 도면 크게 보기"><span class="pd-result-image">${D.svg(l,l.snapshot,true,false)}</span><span class="pd-preview-expand">${S.actionIcon('zoom')}<span>크게 보기</span></span></button>`;}
+  function resultCard(q,a,c,{edit=true,pending=false,counts={}}={}){
+    const l=a?.diagram;if(!l)return '';
+    return `<div class="pd-answer-layout"><div class="pd-answer-visual">${summary({diagram:{...l,snapshot:l.snapshot||c}})}${edit?'<button type="button" class="pd-edit-placement" data-pd-answer>'+S.actionIcon('edit')+'<span>배치 수정</span></button>':''}</div><section class="pd-answer-specs" aria-label="선택한 배치 내용"><h3>선택한 내용</h3><p class="pd-answer-size">${l.width} × ${l.height} mm<span>배치 도형 ${l.items.length}개</span></p><dl>${(q.fields||[]).map(f=>`<div><dt>${e(f.labels?.customer||f.key)}</dt><dd>${e(D.countText(l,f.key,c)??((counts[f.key]??a.fields?.[f.key]??0)+'개'))}${pending?' <small>확인 필요</small>':''}</dd></div>`).join('')}</dl></section></div>`;
+  }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-diagram-view]');if(!button)return;try{const l=JSON.parse(button.dataset.diagramView);frame({title:'확정 도면 조회',config:l.snapshot,layout:l,answers:sourceAnswers(l),readOnly:true},()=>{});}catch(ex){S.toast(ex.message);}});
   function sourceAnswers(l){const result={};for(const [ref,n] of [[l.snapshot.width,l.width],[l.snapshot.height,l.height]]){result[ref.questionKey]??={choices:[],fields:{}};result[ref.questionKey].fields[ref.fieldKey]=n;}return result;}
   // Views use the saved snapshot directly: no current product settings or guessed dimensions.
@@ -39,7 +43,7 @@
       if(!a.diagram&&draft){const message='이전 배치는 임시로 보관되어 있습니다. 현재 답변에는 확정 정보가 없습니다. 앞 질문·설정 변경 내용을 확인한 뒤 배치 수정에서 적용해 주세요.';report.errors.push(message);report.issues.push({code:'MISSING_CONFIRMATION',message});}
       const pending=(root._pdValidationErrors||[]).length||report.errors.length,confirmed=!!a.diagram&&!pending;
       const showReport=stored||(root._pdValidationErrors||[]).length;
-      root.innerHTML=`<div class="pd-answer">${helpCard(confirmed?'answered':stored?'draft':'answer')}<strong class="pd-answer-state">${confirmed?'확정된 배치가 답변에 반영되었습니다':a.diagram?'배치가 보존되어 있습니다 · 검사 내용 확인 필요':draft?'임시 배치 · 재확인 필요':'도면 답변 대기'}</strong><small>${c.mode==='FILL'?'사각형으로 전체 영역을 빈틈없이 채워 주세요.':'원하는 위치에 도형을 배치해 주세요.'} ${c.mode==='FILL'?'도면 밖으로 나갈 수 없습니다.':'도면 밖 위치도 지정할 수 있습니다.'} 도형끼리는 겹칠 수 없습니다.</small>${stored?summary({diagram:stored}):''}<div class="pd-actions"><button type="button" data-pd-answer class="primary">${stored?'배치 수정':'답변하기'}</button></div><div>${(q.fields||[]).map(f=>`<div class="pd-count"><span>${e(f.labels?.customer)}</span><strong>${a.diagram?e(D.countText(a.diagram,f.key,c)??((report.counts[f.key]??a.fields?.[f.key]??0)+'개'))+(pending?' · 확인 필요':''):'미확정'}</strong></div>`).join('')}</div>${showReport?D.diagnosticsHtml(report,{serverErrors:root._pdValidationErrors,confirmed}):''}</div>`;
+      root.innerHTML=`<div class="pd-answer ${confirmed?'is-confirmed':''}">${stored?resultCard(q,{...a,diagram:stored},c,{pending:!!pending,counts:report.counts}):`<div class="pd-answer-empty"><strong>도면에 배치해주세요</strong><p>${c.mode==='FILL'?'도형으로 전체 영역을 채운 뒤 확정해주세요.':'도형을 원하는 위치에 배치한 뒤 확정해주세요.'}</p><button type="button" data-pd-answer class="primary">${S.actionIcon('edit')}<span>도면 배치하기</span></button></div>`}${!confirmed&&stored?'<p class="pd-answer-review" role="status">'+(a.diagram?'앞 답변이나 배치가 변경되었습니다. 검사 내용을 확인하고 다시 확정해주세요.':'이전 배치를 보관하고 있습니다. 배치 수정에서 현재 조건에 맞게 다시 확정해주세요.')+'</p>':''}${showReport&&!confirmed?D.diagnosticsHtml(report,{serverErrors:root._pdValidationErrors,confirmed}):''}</div>`;
       root.querySelector('[data-pd-copy-debug]')?.addEventListener('click',async()=>{const text=root.querySelector('.pd-debug pre')?.textContent||'';try{await navigator.clipboard.writeText(text);S.toast('검사 정보를 복사했습니다.');}catch{root.querySelector('.pd-debug').open=true;S.toast('상세 검사 정보의 내용을 선택해 복사해 주세요.');}});
       root.querySelectorAll('[data-pd-gap]').forEach(button=>{button.textContent=button.textContent.replace(' · 확대','');button.onclick=()=>root.querySelector('[data-pd-answer]').click();});
       $('[data-pd-answer]',root).onclick=()=>{try{
@@ -54,7 +58,7 @@
   };
   const helpCard=(key,extra)=>window.PDGuidance?.card(key,extra)||'';
   function normalizeCounts(q){for(const f of q.fields||[]){f.allowNegative=false;f.step=1;f.unit='개';f.useDefault=false;f.placeholder='';if(f.min==null)f.min=0;}return q;}
-  S.diagram={frame,summary,remember,helpCard,normalizeCounts};
+  S.diagram={frame,summary,resultCard,remember,helpCard,normalizeCounts};
   function dimensionErrors(v,refOK){
     const errors=[];let step;try{step=D.sizeStep(v);}catch(ex){return [v.name+': '+ex.message];}
     for(const axis of ['width','height'])try{const d=v[axis];if(d?.mode==='REFERENCE'){if(!refOK(d.source))throw Error('앞 질문 치수 연결을 확인해 주세요.');}else D.bounds(d,{},step);}catch(ex){errors.push((v.name||'도형')+' · '+(axis==='width'?'가로':'높이')+': '+ex.message);}

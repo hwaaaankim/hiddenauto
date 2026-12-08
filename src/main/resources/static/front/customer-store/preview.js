@@ -75,7 +75,7 @@
   };
   const icon = key => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[key] + '</svg>';
   const button = (key, text, primary = false) => '<button type="button" class="store-btn' +
-    (primary ? ' is-primary' : '') + '" data-action="' + key + '">' + icon(key) + esc(text) + '</button>';
+    (primary ? ' is-primary' : '') + '" data-action="' + key + '">' + icon(key) + '<span>' + esc(text) + '</span></button>';
 
   S.base = root + '/api';
   let postcodeRequest;

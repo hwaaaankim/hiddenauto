@@ -564,3 +564,16 @@ body.hb-store { display: flex; flex-direction: column; min-height: 100vh; min-he
     grid-template-columns: minmax(0,1fr);
   }
 }
+
+/* Final product actions share the same width, height and icon/text alignment. */
+.hb-store .hb-quote { container-type:inline-size; }
+.hb-store .hb-quote > .store-product-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.hb-store .hb-quote > .store-product-actions:has(> .store-bookmark) { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.hb-store .hb-quote > .store-product-actions > .store-btn,
+.hb-store .hb-quote > .store-product-actions > .store-bookmark > .store-btn { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-width:0; height:52px; min-height:52px; margin:0; padding:8px 10px; font-size:12px; line-height:1.5; white-space:normal; }
+.hb-store .hb-quote > .store-product-actions .store-btn > span { min-width:0; overflow-wrap:anywhere; }
+@container(max-width:680px) {
+  .hb-store .hb-quote > .store-product-actions,
+  .hb-store .hb-quote > .store-product-actions:has(> .store-bookmark) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hb-store .hb-quote > .store-product-actions:has(> [data-action=reset]) > .store-bookmark > .store-btn { grid-column:1/-1; justify-self:center; width:calc((100% - 8px)/2); }
+}

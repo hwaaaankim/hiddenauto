@@ -361,7 +361,7 @@
     const basicChips = basics.map((q) => `<div><span>${S.e(label(q))}</span><strong>${S.e(S.answerText(q, answer(q) || {}, amap))}</strong></div>`).join("");
     const currency = p.unitPrice == null ? "가격 문의" : Number(p.unitPrice).toLocaleString("ko-KR") + "원";
     const metrics = `<div class="pm-product-metrics"><div><span>생산기간</span><strong>${p.productionHours == null ? "미등록" : S.e(S.productionTime(p.productionHours))}</strong></div>
-      ${!p.nonStandard ? `<div><span>제품 단가</span><strong>${currency}</strong></div>` : ""}<div><span>총 재고</span><strong>${Number(p.stock || 0).toLocaleString()}<small>개</small></strong></div>
+      ${!p.nonStandard && admin ? `<div><span>제품 단가 · VAT 별도</span><strong>${currency}</strong></div>` : ""}<div><span>총 재고</span><strong>${Number(p.stock || 0).toLocaleString()}<small>개</small></strong></div>
       ${admin && p.nonStandard ? `<div><span>실 제품 종류</span><strong>${p.actualCount || 0}<small>종</small></strong></div>` : ""}</div>`;
     // Product media has its own owner. A question or option image is never a product cover.
     const heroFiles = p.assets || [];
@@ -441,7 +441,7 @@
 
     const quoteDetails = pricingAdmin && (quote?.terms || []).length ? `<details><summary>적용된 금액·조건별 계산·배율 확인</summary>${quote.terms.filter(t => t.applied).map(t => `<section class="pm-customer-price-term"><p><strong>${S.e(t.name)}</strong> · ${t.amount == null ? "계산 확인 필요" : S.e(calculationValue(t.amount, t.role === 'FACTOR' ? ' (배율·수량)' : '원'))}<br><small>${S.e(t.explanation || "")}</small></p>${adjustmentResult(t)}</section>`).join('')}</details>` : '';
     const priceTest = quote ? `<section class="pm-customer-price-test pms-section" aria-live="polite"><h3>${pricingAdmin ? '가격계산 테스트 결과' : '선택 구성의 가격'}</h3>${quote.complete && quote.total != null
-      ? `<p class="pm-customer-price-total"><strong>${S.e(calculationValue(quote.total))}</strong></p>${quoteDetails}`
+      ? `${S.priceSummary(quote.total)}${quoteDetails}`
       : `<div class="pms-alert">${(quote.errors?.length ? quote.errors : ["가격계산을 완료하지 못했습니다."]).map(message => `<p>${S.e(message)}</p>`).join('')}</div>`}<p class="pms-help">제품 구성의 가격 확인 결과입니다. 배송비·할인·결제는 연결 전이며 주문은 저장되지 않습니다.</p>${pricingAdmin && summary.pricingProductId != null ? `<a class="pms-button" href="/admin/product-master/products/${encodeURIComponent(summary.pricingProductId)}/pricing">가격계산식 확인·수정</a>` : ''}</section>` : '';
     const summarySection = summary ? `<section id="${prefix}-selection" class="pm-product-section"><header><span class="pm-detail-eyebrow">YOUR SELECTION</span><h2>선택·입력한 제품 구성</h2><p>입력하신 사양이 이 제품의 제작 구성으로 정리되었습니다.</p></header>
       <div class="pm-selection-grid">${questions.map((q) => `<div><span>${S.e(label(q))}</span><strong>${S.e(S.answerText(q, answer(q) || {}, amap))}</strong></div>`).join("")}</div>
@@ -451,7 +451,7 @@
       <section class="pm-product-hero"><div class="pm-product-visual">${S.media(heroFiles, "제품 대표 이미지·공통 첨부파일", true) || '<div class="pm-no-image"><span>HIDDENBATH</span><p>등록된 제품 이미지가 없습니다.</p></div>'}</div>
         <div class="pm-product-intro"><div class="pm-product-heading"><span class="pm-detail-eyebrow">${summary ? "MY CONFIGURATION" : p.nonStandard ? "CUSTOM PRODUCT" : "STANDARD PRODUCT"}</span>
           <div class="pms-actions">${S.badge(p.nonStandard ? "비규격" : "규격", "blue")}${S.badge(S.status[p.status] || p.status)}</div><h1 class="pm-product-title">${S.e(p.productName)}</h1></div>
-          <p class="pm-product-code mono">${S.e(p.catalogCode)}</p>${note}<div class="pm-basic-specs">${basicChips}</div>${metrics}
+          <p class="pm-product-code mono">${S.e(p.catalogCode)}</p>${note}<div class="pm-basic-specs">${basicChips}</div>${metrics}${!admin&&!p.nonStandard?S.priceSummary(p.unitPrice):''}
           ${p.nonStandard && !summary ? `<p class="pm-custom-intro">${custom.filter((q) => !q.fixed).length}개 커스텀 항목 · 선택지와 입력 범위를 아래에서 확인하세요.</p>` : ""}
           <div class="pms-actions pm-detail-actions">${topicButton}${actions}</div></div></section>
       <nav class="pm-product-tabs" aria-label="상세 정보 영역">${summary ? `<a href="#${prefix}-selection">내 선택 내용</a>` : ""}<a href="#${prefix}-spec">${p.nonStandard && !summary ? "질문·선택 범위" : "구성 사양·가이드"}</a>
@@ -473,7 +473,8 @@
     S.$$("[data-detail-back]", root).forEach((b) => { b.onclick = onBack; });
     S.$("[data-copy-configuration]", root)?.addEventListener("click", async (e) => {
       try {
-        const acceptedPrice = quote?.complete && quote.total != null ? `\n구성 가격: ${calculationValue(quote.total)} (배송비·할인·결제 별도)` : '';
+        const price=quote?.complete?S.priceParts(quote.total):null;
+        const acceptedPrice=price?`\n공급가 (VAT 별도): ${price.supply}원\nVAT (10%): ${price.vat}원\nVAT 포함 금액: ${price.total}원 (배송비·할인 별도)`:'';
         await navigator.clipboard.writeText(`${p.productName}\n${p.catalogCode}\n` + questions.map((q) => `${label(q)}: ${S.answerText(q, answer(q) || {}, amap)}`).join("\n") + acceptedPrice);
         S.toast("구성 내용을 복사했습니다.");
       } catch { S.toast("복사 권한을 확인해 주세요."); }

@@ -67,3 +67,27 @@
   .pd-editor > footer { padding:8px 12px; }
   .pd-editor #status { padding:6px 12px; max-height:42px; }
 }
+
+/* Confirmed answers show the drawing and selected specifications, without editing help. */
+.pd-answer { container-type:inline-size; }
+.pd-answer.is-confirmed { background:#fff; border-color:var(--line,#d6dce5); }
+.pd-answer .pd-answer-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:clamp(16px,2vw,28px); }
+.pd-answer-visual,.pd-answer-specs { min-width:0; }
+.pms .pd-result-preview,.pd-answer .pd-result-preview { position:relative; display:block; width:100%; max-width:none; height:auto; aspect-ratio:auto; margin:0; padding:10px; border:1px solid var(--line,#d6dce5); border-radius:5px; background:#fbfcff; cursor:zoom-in; }
+.pd-result-preview .pd-result-image { display:flex; align-items:center; justify-content:center; width:100%; min-height:180px; aspect-ratio:1.2; }
+.pd-result-preview .pd-result-image > svg { display:block; width:100%; height:auto; max-width:100%; max-height:100%; }
+.pd-result-preview .pd-preview-expand { position:absolute; right:7px; bottom:7px; display:inline-flex; align-items:center; gap:4px; padding:4px 6px; border-radius:4px; background:#ffffffed; color:#5b6573; font-size:10px; line-height:1.4; }
+.pd-result-preview .pd-preview-expand .pm-action-icon { width:14px; height:14px; flex-basis:14px; }
+.pd-answer .pd-edit-placement,.pd-answer-empty button { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin:12px 0 0; padding:10px 12px; }
+.pd-answer .pd-answer-specs h3 { margin:0 0 10px; font-size:15px; line-height:1.5; }
+.pd-answer .pd-answer-size { margin:0 0 16px; font-size:13px; line-height:1.6; color:var(--muted,#64748b); }
+.pd-answer .pd-answer-size span { display:block; margin-top:3px; font-size:11px; }
+.pd-answer .pd-answer-specs dl { display:grid; margin:0; }
+.pd-answer .pd-answer-specs dl > div { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:12px 0; border-top:1px solid var(--line,#e2e8f0); }
+.pd-answer .pd-answer-specs dt { font-size:12px; color:var(--muted,#64748b); overflow-wrap:anywhere; }
+.pd-answer .pd-answer-specs dd { margin:0; font-size:13px; font-weight:600; line-height:1.65; overflow-wrap:anywhere; }
+.pd-answer .pd-answer-review { margin:16px 0 0; padding:10px 12px; border-radius:5px; background:#fff7ed; color:#9a3412; font-size:12px; line-height:1.7; }
+.pd-answer-empty { padding:4px; }
+.pd-answer-empty strong { display:block; font-size:15px; }
+.pd-answer-empty p { margin:8px 0 14px; color:var(--muted,#64748b); line-height:1.7; }
+@container(max-width:480px) { .pd-answer .pd-answer-layout { grid-template-columns:minmax(0,1fr); } }
