@@ -17,7 +17,8 @@ public final class ProductStudioEngine {
 
   public static final int MAX_QUESTIONS = 100;
   public static final int MAX_RULES = 200;
-  static final int MAX_VALIDATION_VISITS = 100_000;
+  static final int MAX_VALIDATION_VISITS = 500_000;
+  static final int MAX_VALIDATION_ATTEMPTS = 2_000_000;
   public static final int MAX_SCENARIOS = 20_000;
   private static final Set<String> FORMATS = Set.of("ANY", "EMAIL", "PHONE", "ALPHANUMERIC");
 
@@ -395,14 +396,19 @@ public final class ProductStudioEngine {
     List<QuestionState> states = new ArrayList<>();
     List<String> allErrors = new ArrayList<>();
     Set<String> visited = new HashSet<>(), hidden = new HashSet<>(), hiddenFields = new HashSet<>();
+    Map<String,List<Rule>> rulesByTarget = new HashMap<>();
+    for (Rule rule : list(process.rules())) {
+      Set<String> targets = new HashSet<>();
+      for (Action action : rule.actions()) if (targets.add(action.targetKey()))
+        rulesByTarget.computeIfAbsent(action.targetKey(),ignored -> new ArrayList<>()).add(rule);
+    }
     for (Question q : process.questions().subList(0, count)) {
       boolean visible = q.visible(), required = q.required();
       LinkedHashSet<String> allowed = (choice(q.control())
           ? list(q.choices()).stream().map(Choice::key) : list(q.fields()).stream().map(Field::key))
           .collect(Collectors.toCollection(LinkedHashSet::new));
-      List<Rule> matched = list(process.rules()).stream()
-          .filter(r -> matches(r, normalized, visited, hiddenFields))
-          .filter(r -> r.actions().stream().anyMatch(a -> a.targetKey().equals(q.key()))).toList();
+      List<Rule> matched = rulesByTarget.getOrDefault(q.key(),List.of()).stream()
+          .filter(r -> matches(r, normalized, visited, hiddenFields)).toList();
       List<Action> applied = matched.stream().flatMap(r -> r.actions().stream())
           .filter(a -> a.targetKey().equals(q.key())).toList();
       Set<Effect> effects = applied.stream().map(Action::effect).collect(Collectors.toSet());
@@ -682,7 +688,7 @@ public final class ProductStudioEngine {
           "ERROR",
           "LIMIT",
           "검증 범위",
-          "검증 가능한 상태 또는 질문별 입력 조합 한도를 초과했습니다. 조건 또는 질문을 나눠 다시 검증해 주세요. 미검증 상태로 등록완료할 수 없습니다.");
+          probe.limitMessage);
     for (Rule r : list(process.rules()))
       if (probe.exhaustive && !probe.hitRules.contains(r.key()))
         issue(issues, "ERROR", "UNREACHABLE_RULE", r.name(), "허용된 입력 범위에서 이 규칙에 도달하지 못했습니다.",
@@ -712,13 +718,19 @@ public final class ProductStudioEngine {
     // A later question can distinguish earlier histories only through its rule,
     // input-limit or arithmetic sources. Binding diagnostics need one witness per visible bundle.
     final Map<String, Integer> lastUse = new HashMap<>();
-    final Map<Integer, Set<List<QuestionState>>> seen = new HashMap<>();
-    long visits, leaves;
+    // Future evaluation reads normalized answers, visibility/validity and hidden field keys.
+    // Past rule names and UI labels cannot distinguish future states.
+    record SourceState(String key, boolean visible, boolean valid, List<String> fields, Answer answer) {}
+    final Map<Integer, Set<List<SourceState>>> seen = new HashMap<>();
+    final Map<String,Question> originals = new HashMap<>();
+    long visits, attempts, leaves;
+    String limitMessage;
     boolean exhaustive = true;
 
     Probe(Process p, Map<String, Answer> f, List<Issue> issueList, Set<String> pending,
         java.util.function.BiConsumer<QuestionState, Map<String, Answer>> observer) {
       process = p;
+      p.questions().forEach(q -> originals.put(q.key(),q));
       fixed = map(f);
       issues = issueList;
       this.pending = pending;
@@ -745,10 +757,16 @@ public final class ProductStudioEngine {
       }
     }
 
+    void stop(int index,String reason) {
+      exhaustive=false;
+      String at=index<process.questions().size()?"질문 "+(index+1)+"/"+process.questions().size()+" ["+label(process.questions().get(index))+"]":"최종 경로";
+      limitMessage=at+": "+reason+" 확인한 서로 다른 상태 "+String.format("%,d",Math.min(visits,MAX_VALIDATION_VISITS))
+          +"개 / 탐색 "+String.format("%,d",attempts)+"회. 전체 검증이 완료되지 않아 등록완료는 차단됩니다. 이 질문을 참조하는 조건의 중복이나 독립적으로 분리할 수 있는 입력 묶음을 확인해 주세요.";
+    }
+
     void walk(int index, Map<String, Answer> answers) {
-      if (++visits > MAX_VALIDATION_VISITS) {
-        exhaustive = false;
-        return;
+      if (++attempts > MAX_VALIDATION_ATTEMPTS) {
+        stop(index,"전체 경로 탐색 요청 "+String.format("%,d",MAX_VALIDATION_ATTEMPTS)+"회 한도에 도달했습니다.");return;
       }
       if (index == process.questions().size()) {
         leaves++;
@@ -756,9 +774,14 @@ public final class ProductStudioEngine {
       }
       Evaluation evaluation = evaluatePrefix(process, answers, index + 1);
       {
-        List<QuestionState> relevant = evaluation.questions().subList(0, index).stream()
-            .filter(row -> lastUse.getOrDefault(row.question().key(), -1) >= index).toList();
+        List<SourceState> relevant = evaluation.questions().subList(0, index).stream()
+            .filter(row -> lastUse.getOrDefault(row.question().key(), -1) >= index)
+            .map(row -> new SourceState(row.question().key(),row.visible(),row.errors().isEmpty(),
+                row.question().fields().stream().map(Field::key).toList(),row.answer())).toList();
         if (!seen.computeIfAbsent(index, ignored -> new HashSet<>()).add(relevant)) return;
+      }
+      if (++visits > MAX_VALIDATION_VISITS) {
+        stop(index,"서로 다른 검증 상태 "+String.format("%,d",MAX_VALIDATION_VISITS)+"개 한도에 도달했습니다.");return;
       }
       QuestionState state = evaluation.questions().get(index);
       Question q = state.question();
@@ -790,7 +813,7 @@ public final class ProductStudioEngine {
           .map(s -> s.question().key()).collect(Collectors.toSet());
       Set<String> hiddenFields = new HashSet<>();
       for (QuestionState evaluated : evaluation.questions()) {
-        Question original = process.questions().stream().filter(x -> x.key().equals(evaluated.question().key())).findFirst().orElseThrow();
+        Question original = originals.get(evaluated.question().key());
         Set<String> shownKeys = evaluated.question().fields().stream().map(Field::key).collect(Collectors.toSet());
         for (Field f : list(original.fields())) if (!shownKeys.contains(f.key()))
           hiddenFields.add(original.key() + ":" + f.key());
@@ -812,8 +835,7 @@ public final class ProductStudioEngine {
       List<Answer> samples = limits.sums().isEmpty() ? samples(q, state.required(), state.allowed(), process)
           : ProductStudioConstraints.sumSamples(q, state.required(), process, limits.sums());
       if (samples.size() > MAX_SCENARIOS) {
-        exhaustive = false;
-        return;
+        stop(index,"이 질문의 대표 입력 조합이 "+String.format("%,d",MAX_SCENARIOS)+"개를 초과했습니다. 선택지 조건·제외 조합 또는 함께 묶인 숫자 필드를 확인해 주세요.");return;
       }
       if (samples.isEmpty())
         issue(issues, "ERROR", "EMPTY_DOMAIN", label(q), "검증 조건을 만족하는 입력값이 없습니다.", q.key());

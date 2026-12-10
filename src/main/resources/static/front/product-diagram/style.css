@@ -116,3 +116,5 @@
 
 .pd-work-answer { margin:12px 0; padding:12px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; min-width:0; }
 .pd-work-answer p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }
+
+.pd-config .pd-offset-row{display:grid;gap:8px}.pd-config .pd-offset-row>[data-split]{border-top:1px solid #e2e8f0;padding-top:10px}.pd-config .pd-offset-split .pd-grid>span{display:grid;gap:5px;min-width:0}.pd-config .pd-offset-split>small{margin-top:6px}.pd-config .pd-offset-split[hidden]{display:none}

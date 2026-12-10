@@ -96,6 +96,8 @@ public final class ProductPricingCompatibility {
             // The pre-unit schema already meant 1mm. Keep existing pricing identities valid.
             if (value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Variant
                 && "sizeStep".equals(key) && Integer.valueOf(1).equals(item)) continue;
+            if (value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Ref
+                && "leading".equals(key) && item == null) continue;
             if (!diagramR1 && value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Ref
                 && "offset".equals(key) && (item == null || Integer.valueOf(0).equals(item))) continue;
             if (!diagramR1 && value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Mark

@@ -87,6 +87,8 @@ public final class ProductDiagramEngine {
   private static void reference(Process p, String owner, Ref r) {
     require(r!=null, "도면 가로·높이의 앞 질문 필드를 선택해 주세요.");
     require(r.offset()!=null && Math.abs((long)r.offset())<=MAX_SIZE,"도면 가감값은 −1,000,000~1,000,000mm 정수로 입력해 주세요.");
+    require(r.leading()==null || r.leading().signum()>=0 && r.leading().compareTo(BigDecimal.valueOf(Math.abs((long)r.offset())))<=0,
+        "도면 좌측·상단 배분값은 0~"+Math.abs((long)r.offset())+"mm여야 합니다. 반대쪽과의 합은 가감 총량과 같아야 합니다.");
     Question q=before(p,owner,r.questionKey());
     require(q.control()==Control.NUMBER && q.fields().stream().anyMatch(f -> f.key().equals(r.fieldKey())), "참조할 숫자입력 필드를 찾을 수 없습니다.");
   }
@@ -248,7 +250,7 @@ public final class ProductDiagramEngine {
   }
   public static Config mapConfig(Config c,String revision,java.util.function.Function<String,String> question,
       java.util.function.BiFunction<String,String,String> field,java.util.function.Function<Condition,Condition> condition,String owner) {
-    java.util.function.Function<Ref,Ref> ref = r -> r==null?null:new Ref(question.apply(r.questionKey()),field.apply(r.questionKey(),r.fieldKey()),r.offset());
+    java.util.function.Function<Ref,Ref> ref = r -> r==null?null:new Ref(question.apply(r.questionKey()),field.apply(r.questionKey(),r.fieldKey()),r.offset(),r.leading());
     java.util.function.Function<Dimension,Dimension> dimension = d -> new Dimension(d.mode(),d.value(),d.min(),d.max(),d.minInclusive(),d.maxInclusive(),ref.apply(d.source()));
     List<Variant> variants=new ArrayList<>();for(int i=0;i<c.variants().size();i++){var v=c.variants().get(i);variants.add(new Variant("V"+i,field.apply(owner,v.fieldKey()),v.name(),v.shape(),dimension.apply(v.width()),dimension.apply(v.height()),v.marks(),list(v.conditions()).stream().map(condition).toList(),v.sizeStep(),v.workName()));}
     Map<String,String> labels=new LinkedHashMap<>();if(c.fieldLabels()!=null)c.fieldLabels().forEach((k,v)->labels.put(field.apply(owner,k),v));

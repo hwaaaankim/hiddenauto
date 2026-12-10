@@ -9,9 +9,17 @@
     if (v == null || v === '' || !integer(Number(v)) || Number(v)<1 || Number(v)>1000000) throw Error('앞 질문의 가로·높이는 1~1,000,000mm 정수로 입력해 주세요.');
     const offset=ref?.offset??0;
     if(!integer(offset)||Math.abs(offset)>1000000)throw Error('가감값은 −1,000,000~1,000,000mm 정수여야 합니다.');
+    split(ref);
     const result=Number(v)+offset;
     if(!integer(result)||result<1||result>1000000)throw Error(`기준 ${v}mm에 ${offset}mm를 적용한 ${result}mm는 도면 치수로 사용할 수 없습니다. 1~1,000,000mm가 필요합니다.`);
     return result;
+  }
+  // Leading means left for width, top for height; omitted values retain the legacy half split.
+  function split(ref) {
+    const total=Math.abs(ref?.offset??0),leading=ref?.leading??total/2;
+    if(!integer(ref?.offset??0)||total>1000000||typeof leading!=='number'||!Number.isFinite(leading)||leading<0||leading>total)throw Error(`좌측·상단 배분값은 0~${total}mm여야 합니다. 반대쪽과의 합은 가감 총량과 같아야 합니다.`);
+    const trailing=Number((total-leading).toPrecision(15));
+    return {leading,trailing};
   }
   function sizeStep(v) {
     const n=v?.sizeStep??1;
@@ -155,17 +163,17 @@
     return next;
   }
   function frameSvg(layout,{scale=1,ox=0,oy=0,unit=1}={}){
-    const c=layout.snapshot;if(!c)return '';const frameX=Math.max(0,-(c.width?.offset||0))/2,frameY=Math.max(0,-(c.height?.offset||0))/2,outerTop=oy-frameY*scale,outerLeft=ox-frameX*scale;let out='';
-    for(const axis of ['width','height']){const offset=c[axis]?.offset||0;if(!offset)continue;const horizontal=axis==='width',effective=layout[axis],base=effective-offset,half=Math.abs(offset)/2,thickness=half*scale,w=layout.width*scale,h=layout.height*scale;
-      if(offset<0){if(horizontal)out+=`<rect x="${ox-thickness}" y="${oy}" width="${thickness}" height="${h}" fill="#334155"/><rect x="${ox+w}" y="${oy}" width="${thickness}" height="${h}" fill="#334155"/>`;else out+=`<rect x="${ox}" y="${oy-thickness}" width="${w}" height="${thickness}" fill="#334155"/><rect x="${ox}" y="${oy+h}" width="${w}" height="${thickness}" fill="#334155"/>`;}
-      if(offset>0){const attrs='fill="#e0f2fe" fill-opacity=".35" stroke="#334155" stroke-width="'+unit+'" stroke-dasharray="'+(4*unit)+' '+(2*unit)+'"';out+=horizontal?`<rect x="${ox}" y="${oy}" width="${thickness}" height="${h}" ${attrs}/><rect x="${ox+w-thickness}" y="${oy}" width="${thickness}" height="${h}" ${attrs}/>`:`<rect x="${ox}" y="${oy}" width="${w}" height="${thickness}" ${attrs}/><rect x="${ox}" y="${oy+h-thickness}" width="${w}" height="${thickness}" ${attrs}/>`;}
-      if(horizontal){const start=ox+offset*scale/2,end=start+base*scale,y=outerTop-76*unit;out+=`<path d="M${start} ${oy}V${y}H${end}V${oy}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${(start+end)/2}" y="${y-6*unit}" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;
-        for(const [x,label] of [[offset<0?ox-thickness/2:ox+thickness/2,'왼쪽'],[offset<0?ox+w+thickness/2:ox+w-thickness/2,'오른쪽']])out+=`<text x="${x}" y="${outerTop-12*unit}" text-anchor="middle" font-size="${11*unit}" fill="#334155" stroke="white" stroke-width="${3*unit}" paint-order="stroke">${label} ${half} mm</text>`;
+    const c=layout.snapshot;if(!c)return '';const sx=split(c.width),sy=split(c.height),outerTop=oy-((c.height?.offset||0)<0?sy.leading:0)*scale,outerLeft=ox-((c.width?.offset||0)<0?sx.leading:0)*scale;let out='';
+    for(const axis of ['width','height']){const offset=c[axis]?.offset||0;if(!offset)continue;const horizontal=axis==='width',effective=layout[axis],base=effective-offset,{leading,trailing}=split(c[axis]),first=leading*scale,last=trailing*scale,w=layout.width*scale,h=layout.height*scale;
+      if(offset<0){if(horizontal)out+=`<rect x="${ox-first}" y="${oy}" width="${first}" height="${h}" fill="#334155"/><rect x="${ox+w}" y="${oy}" width="${last}" height="${h}" fill="#334155"/>`;else out+=`<rect x="${ox}" y="${oy-first}" width="${w}" height="${first}" fill="#334155"/><rect x="${ox}" y="${oy+h}" width="${w}" height="${last}" fill="#334155"/>`;}
+      if(offset>0){const attrs='fill="#e0f2fe" fill-opacity=".35" stroke="#334155" stroke-width="'+unit+'" stroke-dasharray="'+(4*unit)+' '+(2*unit)+'"';out+=horizontal?`<rect x="${ox}" y="${oy}" width="${first}" height="${h}" ${attrs}/><rect x="${ox+w-last}" y="${oy}" width="${last}" height="${h}" ${attrs}/>`:`<rect x="${ox}" y="${oy}" width="${w}" height="${first}" ${attrs}/><rect x="${ox}" y="${oy+h-last}" width="${w}" height="${last}" ${attrs}/>`;}
+      if(horizontal){const start=ox+(offset<0?-first:first),end=start+base*scale,y=outerTop-76*unit;out+=`<path d="M${start} ${oy}V${y}H${end}V${oy}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${(start+end)/2}" y="${y-6*unit}" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;
+        for(const [x,label,value] of [[offset<0?ox-first/2:ox+first/2,'왼쪽',leading],[offset<0?ox+w+last/2:ox+w-last/2,'오른쪽',trailing]])if(value>0)out+=`<text x="${x}" y="${outerTop-12*unit}" text-anchor="middle" font-size="${11*unit}" fill="#334155" stroke="white" stroke-width="${3*unit}" paint-order="stroke">${label} ${value} mm</text>`;
       }
-      if(!horizontal){const start=oy+offset*scale/2,end=start+base*scale,x=outerLeft-108*unit;out+=`<path d="M${ox} ${start}H${x}V${end}H${ox}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${x-8*unit}" y="${(start+end)/2}" transform="rotate(-90 ${x-8*unit} ${(start+end)/2})" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;}
-      const text=`기준 ${base}mm ${offset<0?'−':'+'} ${Math.abs(offset)}mm = 배치 ${effective}mm · ${horizontal?'좌·우':'위·아래'} 각 ${half}mm ${offset<0?'제외':'확장'}`;
+      if(!horizontal){const start=oy+(offset<0?-first:first),end=start+base*scale,x=outerLeft-108*unit;out+=`<path d="M${ox} ${start}H${x}V${end}H${ox}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${x-8*unit}" y="${(start+end)/2}" transform="rotate(-90 ${x-8*unit} ${(start+end)/2})" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;}
+      const text=`기준 ${base}mm ${offset<0?'−':'+'} ${Math.abs(offset)}mm = 배치 ${effective}mm · ${[[horizontal?'좌':'위',leading],[horizontal?'우':'아래',trailing]].filter(([,n])=>n>0).map(([name,n])=>name+' '+n+'mm').join(' · ')} ${offset<0?'제외':'확장'}`;
       out+=`<text x="${ox+w/2}" y="${outerTop-(horizontal?110:132)*unit}" text-anchor="middle" font-size="${12*unit}" font-weight="700" fill="#334155" stroke="white" stroke-width="${3*unit}" paint-order="stroke">${esc(text)}</text>`;
-    }return out;
+    }return out.replace(/<rect\b[^>]*\/>/g,rect=>/\b(?:width|height)="0"/.test(rect)?'':rect);
   }
   function markFont(m,w,h){if(m.fontSize!=null)return m.fontSize*Math.min(w,h)/1000;const width=Math.abs(m.x2-m.x1)*w/1000,height=Math.abs(m.y2-m.y1)*h/1000,units=[...String(m.text||'')].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?1:.6),0);return Math.max(1,Math.min(Math.max(10,Math.min(w,h)*.07),width/Math.max(1,units),height*.8));}
   function marksSvg(marks,w,h){return (marks||[]).map(m=>{const x=m.x1*w/1000,y=m.y1*h/1000,x2=m.x2*w/1000,y2=m.y2*h/1000,ww=x2-x,hh=y2-y,base='fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"';
@@ -178,8 +186,8 @@
   let measurementSerial=0;
   function measure(layout,{scale=1,ox=0,oy=0,unit=1,showParts=true,showRuler=true,compact=false}={}) {
     const u=unit,s=scale,w=layout.width*s,h=layout.height*s,midX=layout.width/2,midY=layout.height/2;
-    const frameX=Math.max(0,-(layout.snapshot?.width?.offset||0))/2,frameY=Math.max(0,-(layout.snapshot?.height?.offset||0))/2;
-    const items=layout.items||[],bounds={minX:Math.min(-frameX,...items.map(i=>i.x)),minY:Math.min(-frameY,...items.map(i=>i.y)),maxX:Math.max(layout.width+frameX,...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height+frameY,...items.map(i=>i.y+i.height))};
+    const sx=split(layout.snapshot?.width),sy=split(layout.snapshot?.height),negativeX=(layout.snapshot?.width?.offset||0)<0,negativeY=(layout.snapshot?.height?.offset||0)<0;
+    const items=layout.items||[],bounds={minX:Math.min(negativeX?-sx.leading:0,...items.map(i=>i.x)),minY:Math.min(negativeY?-sy.leading:0,...items.map(i=>i.y)),maxX:Math.max(layout.width+(negativeX?sx.trailing:0),...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height+(negativeY?sy.trailing:0),...items.map(i=>i.y+i.height))};
     const left=ox+bounds.minX*s,top=oy+bounds.minY*s,right=ox+bounds.maxX*s,bottom=oy+bounds.maxY*s;
     const topOffset=compact&&!showRuler?31:57,leftOffset=compact&&!showRuler?54:78;
     const marker='pd-arrow-'+(++measurementSerial),font=15*u,rulerFont=11*u;
@@ -212,5 +220,5 @@
     if(!layout||!config)return '';const w=layout.width,h=layout.height,u=Math.max(w,h)/900,guide=measure(layout,{unit:u,showParts:labels,showRuler}),p=guide.extent,variants=new Map((config.variants||[]).map(v=>[v.key,v]));
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-p.left} ${-p.top} ${w+p.left+p.right} ${h+p.top+p.bottom}" role="img" aria-label="중앙 원점 정면 배치 도면 ${w} × ${h} mm"><rect x="0" y="0" width="${w}" height="${h}" fill="white" stroke="#334155" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${layout.items.map(x=>{const v=variants.get(x.variantKey);if(!v)return '';return `<g transform="translate(${x.x} ${x.y})" color="#334155">${v.shape==='ELLIPSE'?`<ellipse cx="${x.width/2}" cy="${x.height/2}" rx="${x.width/2}" ry="${x.height/2}"`:`<rect x="0" y="0" width="${x.width}" height="${x.height}"`} fill="#f1f5f9" stroke="#334155" vector-effect="non-scaling-stroke"/>${marksSvg(v.marks,x.width,x.height)}</g>`;}).join('')}${frameSvg(layout,{unit:u})}${guide.markup}</svg>`;
   }
-  return {workText,equalWidth,frameSvg,copy,integer,esc,id,source,sizeStep,bounds,resize,countText,variantName,dimensionMessage,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
+  return {split,workText,equalWidth,frameSvg,copy,integer,esc,id,source,sizeStep,bounds,resize,countText,variantName,dimensionMessage,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
 });

@@ -726,8 +726,8 @@
       }
       paintRule();
     }
-    async function validate(show = true) {
-      const result = await S.request(
+    async function validate(show = true, existingResult = null) {
+      const result = existingResult || await S.request(
         `/products/${product.id}/validate`,
         "POST",
         process,
@@ -751,7 +751,7 @@
       if (publish) {
         const result = await validate(false);
         if (!result.valid || !result.exhaustive) {
-          await validate(true);
+          await validate(true, result);
           return;
         }
       }

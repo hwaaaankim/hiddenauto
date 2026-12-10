@@ -187,12 +187,14 @@
     }
     const pricingCheck = /\/pricing\/diagnose(?:\?|$)/.test(path);
     const pricingSave = method === "PUT" && path.endsWith("/pricing");
+    const processCheck = /\/products\/\d+\/validate(?:\?|$)/.test(path);
     const finish = options.quiet ? () => {} : S.busyStart(pricingCheck ? (options.validationStep || "주문 경로·가격표 범위·최종 금액을 검증하고 있습니다.")
       : pricingSave ? "최종 가격식을 다시 검증하고 저장하고 있습니다."
+      : processCheck ? "질문 분기·입력제한·도면 연결의 전체 경로를 검증하고 있습니다. 조건이 많으면 시간이 걸릴 수 있습니다."
       : body instanceof FormData ? "파일을 업로드하고 있습니다."
       : /copy-plan$/.test(path) ? "복사할 구성의 의존성을 확인하고 있습니다."
       : /\/copy$/.test(path) ? "제품의 구성과 연결 설정을 복사하고 있습니다."
-      : method === "GET" ? "정보를 불러오고 있습니다." : "변경사항을 처리하고 있습니다.", pricingCheck || pricingSave);
+      : method === "GET" ? "정보를 불러오고 있습니다." : "변경사항을 처리하고 있습니다.", pricingCheck || pricingSave || processCheck);
     try {
     const response = await fetch(
       path.startsWith("/") ? path : S.base + path,
@@ -971,8 +973,8 @@
       return "수정 예시: 같은 대상에 ‘1·2·3 선택 → A·B 표시’와 ‘3·4 선택 → B·C 표시’를 함께 연결할 수 없습니다. 3을 한 조건에만 넣거나 하나의 연결로 합치세요. 체크박스는 다른 답변도 동시에 선택할 수 있으므로, 같은 대상의 동작은 한 연결에서 정의하세요.";
     if (/만족하는 값이 입력 범위에 없|입력값이 없/.test(m))
       return "수정 예시: 입력 최대값이 500이면 ‘500 초과’ 조건은 실행되지 않습니다. 입력 제한 또는 조건값을 변경하고, ‘500 초과 AND 300 이하’처럼 서로 모순되는 조건도 제거해 주세요.";
-    if (/검증.*한도|경우의 수.*한도/.test(m))
-      return "수정 예시: 겹치거나 반복된 조건을 정리하고 질문·범위를 단순화한 뒤 다시 검증하세요. 전체 검증이 끝나지 않은 상태에서는 등록완료할 수 없습니다.";
+    if (code === "LIMIT" || /검증.*한도|경우의 수.*한도|대표 입력 조합.*초과/.test(m))
+      return "안내된 질문 위치와 한도 종류(서로 다른 상태·탐색 횟수·질문별 입력 조합)를 확인해 주세요. 해당 질문을 참조하는 연관관계·입력제한·계산식의 중복 또는 분리 가능한 입력 묶음을 확인하세요. 미검증 상태의 등록완료는 차단되며, 작성 내용은 임시저장할 수 있습니다.";
     if (/원본.*앞|대상.*뒤|순서|후속/.test(m) && /규칙|조건|연결|질문/.test(m))
       return "수정 예시: ‘사이즈 → 문 수량’ 연결이 있으면 사이즈 질문을 먼저 두세요. 순서를 뒤집으려면 해당 연관관계를 먼저 수정·삭제해야 합니다.";
     if (/보기.*없|필드.*없/.test(m))

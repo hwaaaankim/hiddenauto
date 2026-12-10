@@ -16,8 +16,10 @@ public final class ProductDiagramDtos {
     }
   }
   public record Ref(String questionKey, String fieldKey,
-      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) Integer offset) {
-    public Ref(String questionKey,String fieldKey) { this(questionKey,fieldKey,0); }
+      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) Integer offset,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) java.math.BigDecimal leading) {
+    public Ref(String questionKey,String fieldKey) { this(questionKey,fieldKey,0,null); }
+    public Ref(String questionKey,String fieldKey,Integer offset) { this(questionKey,fieldKey,offset,null); }
     public Ref { if(offset==null)offset=0; }
   }
   public record Dimension(String mode, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer value, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer min, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer max,
