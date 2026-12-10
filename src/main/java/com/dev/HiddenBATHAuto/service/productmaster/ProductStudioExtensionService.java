@@ -374,6 +374,7 @@ public class ProductStudioExtensionService {
       if(choice(q.control()) && map(value.fields()).containsKey(ProductStudioArithmetic.VALUE))
         display += " · 계산값: " + value.fields().get(ProductStudioArithmetic.VALUE);
       specs.add(new SpecLine(q.labels().management(), display));
+      if(value.diagram()!=null)specs.add(new SpecLine(q.labels().management()+" · 실무형 제품답변",ProductDiagramEngine.workText(value.diagram())));
     }
     return new ActualView(
         a.getId(),

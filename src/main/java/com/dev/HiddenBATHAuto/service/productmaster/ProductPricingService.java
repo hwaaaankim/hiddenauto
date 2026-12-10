@@ -478,7 +478,8 @@ public class ProductPricingService {
     var fixed = studio.fixedAnswers(p);
     String current = fingerprint(process, fixed);
     if (!Objects.equals(current, stored.schemaFingerprint())
-        && ProductPricingCompatibility.matchesR5(stored.schemaFingerprint(), process, fixed)) {
+        && (ProductPricingCompatibility.matchesR5(stored.schemaFingerprint(), process, fixed)
+            || ProductPricingCompatibility.matchesDiagramR1(stored.schemaFingerprint(), process, fixed))) {
       stored = new Definition(stored.schemaVersion(), current, stored.terms(), stored.testAnswers());
     }
     return testFileCounts(process, stored);

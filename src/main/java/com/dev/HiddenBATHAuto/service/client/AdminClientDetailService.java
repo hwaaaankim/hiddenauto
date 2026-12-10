@@ -127,7 +127,10 @@ public class AdminClientDetailService {
         company.setDetailAddress(detailAddress);
 
         if (Boolean.TRUE.equals(request.getSalesManagerAssignmentIncluded())) {
-            company.setSalesManager(resolveAssignableSalesManager(request.getSalesManagerId()));
+            Long currentManagerId = company.getSalesManager() == null ? null : company.getSalesManager().getId();
+            if (!java.util.Objects.equals(currentManagerId, request.getSalesManagerId())) {
+                company.setSalesManager(resolveAssignableSalesManager(request.getSalesManagerId()));
+            }
         }
 
         company.setUpdatedAt(LocalDateTime.now());

@@ -15,13 +15,25 @@ public final class ProductDiagramDtos {
       return p.getIntValue();
     }
   }
-  public record Ref(String questionKey, String fieldKey) {}
+  public record Ref(String questionKey, String fieldKey,
+      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) Integer offset) {
+    public Ref(String questionKey,String fieldKey) { this(questionKey,fieldKey,0); }
+    public Ref { if(offset==null)offset=0; }
+  }
   public record Dimension(String mode, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer value, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer min, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer max,
       boolean minInclusive, boolean maxInclusive, Ref source) {}
-  public record Mark(String kind, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int x1, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int y1, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int x2, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int y2, String text) {}
+  public record Mark(String kind, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int x1, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int y1, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int x2, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int y2, String text,
+      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer fontSize,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean bold,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean italic,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT) boolean underline) {
+    public Mark(String kind,int x1,int y1,int x2,int y2,String text) {this(kind,x1,y1,x2,y2,text,null,false,false,false);}
+  }
   public record Variant(String key, String fieldKey, String name, String shape,
       Dimension width, Dimension height, List<Mark> marks, List<Condition> conditions,
-      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer sizeStep) {
+      @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) Integer sizeStep,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) String workName) {
+    public Variant(String key,String fieldKey,String name,String shape,Dimension width,Dimension height,List<Mark> marks,List<Condition> conditions,Integer sizeStep) {this(key,fieldKey,name,shape,width,height,marks,conditions,sizeStep,null);}
     // Old configurations and saved order snapshots have no sizeStep: preserve 1mm behaviour.
     public Variant { if (sizeStep == null) sizeStep = 1; }
     public Variant(String key, String fieldKey, String name, String shape,
@@ -30,9 +42,12 @@ public final class ProductDiagramDtos {
     }
   }
   public record Config(String revision, String mode, Ref width, Ref height, List<Variant> variants,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) Map<String,String> fieldLabels) {
-    public Config(String revision,String mode,Ref width,Ref height,List<Variant> variants) {this(revision,mode,width,height,variants,null);}
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) Map<String,String> fieldLabels,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) AnswerFormat answerFormat) {
+    public Config(String revision,String mode,Ref width,Ref height,List<Variant> variants,Map<String,String> fieldLabels) {this(revision,mode,width,height,variants,fieldLabels,null);}
+    public Config(String revision,String mode,Ref width,Ref height,List<Variant> variants) {this(revision,mode,width,height,variants,null,null);}
   }
+  public record AnswerFormat(String direction,String separator,String sizeTemplate) {}
   public record Placement(String id, String variantKey, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int x, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int y, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int width, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int height) {}
   /** snapshot is always replaced by the saved server definition, never trusted from the browser. */
   public record Layout(int schemaVersion, String revision, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int width, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class) int height,

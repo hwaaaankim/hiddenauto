@@ -29,7 +29,8 @@ public final class ProductDiagramEngine {
     Question q = p.questions().stream().filter(x -> owner.equals(x.key())).findFirst().orElse(null);
     require(q != null && q.control() == Control.NUMBER && !q.fixed(), "도면은 고객 숫자입력 질문에 연결해 주세요.");
     require(c != null, "도면 설정이 없습니다."); key(c.revision());
-    require(Set.of("POSITION", "FILL").contains(c.mode()), "도면 완료 방식을 선택해 주세요.");
+    require(("POSITION".equals(c.mode()) || "FILL".equals(c.mode())), "도면 완료 방식을 선택해 주세요.");
+    if(c.answerFormat()!=null){var f=c.answerFormat();require(("LTR".equals(f.direction()) || "RTL".equals(f.direction())),"제품답변 읽기 방향을 선택해 주세요.");require(f.separator()!=null && f.separator().length()<=80,"제품답변 구분자는 80자까지입니다.");require(f.sizeTemplate()!=null && f.sizeTemplate().length()<=120 && (f.sizeTemplate().isEmpty() || f.sizeTemplate().contains("사이즈")),"사이즈 표시 형식에 ‘사이즈’를 넣거나, 사이즈를 표시하지 않으려면 비워 주세요.");}
     reference(p, owner, c.width()); reference(p, owner, c.height());
     require(!list(c.variants()).isEmpty() && list(c.variants()).size() <= MAX_VARIANTS, "도형 종류는 1~100개 등록해 주세요.");
     Set<String> ids = new HashSet<>(), fields = q.fields().stream().map(Field::key).collect(Collectors.toSet());
@@ -40,9 +41,10 @@ public final class ProductDiagramEngine {
       require(ids.add(v.key()), "도형 식별값이 중복됩니다.");
       require(fields.contains(v.fieldKey()), "도형이 연결된 개수 항목이 없습니다."); connected.add(v.fieldKey());
       require(v.name() != null && !v.name().isBlank() && v.name().length() <= 120, "도형 이름은 1~120자로 입력해 주세요.");
-      require(Set.of("RECT", "ELLIPSE").contains(v.shape()), "사각형 또는 원형·타원형을 선택해 주세요.");
+      require(("RECT".equals(v.shape()) || "ELLIPSE".equals(v.shape())), "사각형 또는 원형·타원형을 선택해 주세요.");
       require(!"FILL".equals(c.mode()) || "RECT".equals(v.shape()), "꽉 채우기에서는 사각형만 사용할 수 있습니다.");
       require(v.sizeStep() >= 1 && v.sizeStep() <= MAX_SIZE, "도형 크기 조정 단위는 1~1,000,000mm의 정수로 입력해 주세요.");
+      require(v.workName()==null || v.workName().length()<=120,"실무 명칭은 120자까지입니다.");
       dimension(p, owner, v.width(), v.sizeStep()); dimension(p, owner, v.height(), v.sizeStep());
       require(list(v.conditions()).size() <= 20, "도형 표시 조건은 최대 20개입니다.");
       for (Condition condition : list(v.conditions())) {
@@ -50,22 +52,28 @@ public final class ProductDiagramEngine {
         Question source = before(p, owner, condition.groupKey());
         if (source.control() == Control.NUMBER) {
           require(source.fields().stream().anyMatch(f -> f.key().equals(condition.fieldKey())), "도형 조건의 숫자 필드가 없습니다.");
-          require(Set.of(Operator.EQ,Operator.NE,Operator.GT,Operator.GE,Operator.LT,Operator.LE,Operator.RANGE,Operator.PRESENT,Operator.ABSENT).contains(condition.operator()), "도형의 숫자 조건을 확인해 주세요.");
+          require(condition.operator()!=null && Set.of(Operator.EQ,Operator.NE,Operator.GT,Operator.GE,Operator.LT,Operator.LE,Operator.RANGE,Operator.PRESENT,Operator.ABSENT).contains(condition.operator()), "도형의 숫자 조건을 확인해 주세요.");
           if (!Set.of(Operator.PRESENT,Operator.ABSENT).contains(condition.operator())) {
             require(condition.lower() != null, "도형 조건의 기준값을 입력해 주세요.");
             if (condition.operator()==Operator.RANGE) require(condition.upper()!=null && (condition.upper().compareTo(condition.lower())>0 || condition.upper().compareTo(condition.lower())==0 && condition.lowerInclusive() && condition.upperInclusive()), "도형 조건 범위를 확인해 주세요.");
           }
         } else {
           require(source.control()==Control.RADIO || source.control()==Control.CHECKBOX, "도형 표시 조건은 앞의 선택형·숫자입력 질문을 사용합니다.");
-          require(Set.of(Operator.EQ,Operator.NE,Operator.PRESENT,Operator.ABSENT).contains(condition.operator()), "도형의 선택 조건을 확인해 주세요.");
+          require(condition.operator()!=null && Set.of(Operator.EQ,Operator.NE,Operator.PRESENT,Operator.ABSENT).contains(condition.operator()), "도형의 선택 조건을 확인해 주세요.");
           if (condition.operator()==Operator.EQ || condition.operator()==Operator.NE) require(!list(condition.choiceKeys()).isEmpty()
               && list(condition.choiceKeys()).stream().allMatch(k -> source.choices().stream().anyMatch(x -> x.key().equals(k))), "도형 조건의 선택지가 없습니다.");
         }
       }
       require(list(v.marks()).size() <= MAX_MARKS, "내부 기호는 도형당 최대 100개입니다.");
-      for (Mark m : list(v.marks())) require(m != null && Set.of("LINE","RECT","ELLIPSE","TRIANGLE_LEFT","TRIANGLE_RIGHT","TEXT").contains(m.kind())
-          && m.x1()>=0 && m.x1()<=1000 && m.x2()>=0 && m.x2()<=1000 && m.y1()>=0 && m.y1()<=1000 && m.y2()>=0 && m.y2()<=1000
-          && (m.text()==null || m.text().length()<=80), "내부 기호는 도형 안에 그려 주세요. 문자는 80자까지입니다.");
+      for (Mark m : list(v.marks())) {
+        require(m!=null, "["+v.name()+"] 내부 기호가 비어 있습니다.");
+        require(m.kind()!=null && Set.of("LINE","RECT","ELLIPSE","TRIANGLE_LEFT","TRIANGLE_RIGHT","TEXT").contains(m.kind())
+            && m.x1()>=0 && m.x1()<=1000 && m.x2()>=0 && m.x2()<=1000 && m.y1()>=0 && m.y1()<=1000 && m.y2()>=0 && m.y2()<=1000,
+            "["+v.name()+"] 내부 기호는 도형 안에 그려 주세요.");
+        require(m.text()==null || m.text().length()<=80,"["+v.name()+"] 내부 문자는 80자까지 입력할 수 있습니다.");
+        require(m.fontSize()==null || m.fontSize()>=1 && m.fontSize()<=300,
+            "["+v.name()+"] 문자 크기는 1~300으로 입력해 주세요. 현재 크기: "+m.fontSize());
+      }
     }
     require(connected.containsAll(fields), "모든 개수 항목에 도형을 한 개 이상 등록해 주세요.");
     for (Field f : q.fields()) require(!f.allowNegative() && !f.useDefault() && (f.step()==null || f.step().compareTo(BigDecimal.ONE)==0)
@@ -78,6 +86,7 @@ public final class ProductDiagramEngine {
   }
   private static void reference(Process p, String owner, Ref r) {
     require(r!=null, "도면 가로·높이의 앞 질문 필드를 선택해 주세요.");
+    require(r.offset()!=null && Math.abs((long)r.offset())<=MAX_SIZE,"도면 가감값은 −1,000,000~1,000,000mm 정수로 입력해 주세요.");
     Question q=before(p,owner,r.questionKey());
     require(q.control()==Control.NUMBER && q.fields().stream().anyMatch(f -> f.key().equals(r.fieldKey())), "참조할 숫자입력 필드를 찾을 수 없습니다.");
   }
@@ -100,7 +109,7 @@ public final class ProductDiagramEngine {
   private static int value(Ref r,Map<String,Answer> answers) {
     Answer a=answers.get(r.questionKey()); Object n=a==null || a.fields()==null?null:a.fields().get(r.fieldKey());
     require(n!=null,"도면 크기에 필요한 앞 질문의 숫자 답변이 없습니다. 분기와 입력값을 확인해 주세요.");
-    try { int i=new BigDecimal(n.toString()).intValueExact();size(i);return i; }
+    try { int i=new BigDecimal(n.toString()).intValueExact();size(i);long adjusted=(long)i+r.offset();require(adjusted>0 && adjusted<=MAX_SIZE,"도면 가감 후 치수는 1~1,000,000mm여야 합니다. 기준 "+i+"mm / 가감 "+r.offset()+"mm");return (int)adjusted; }
     catch (ArithmeticException | NumberFormatException ex) { throw new IllegalArgumentException("도면 치수로 사용하는 앞 답변은 소수 없이 양의 정수 mm로 입력해 주세요."); }
   }
   public static boolean available(Variant v,Map<String,Answer> answers) {
@@ -118,7 +127,7 @@ public final class ProductDiagramEngine {
           && list(v.conditions()).stream().noneMatch(k -> hiddenFields.contains(k.groupKey()+":"+k.fieldKey())))try{
         int a="RANGE".equals(v.width().mode())?min(v.width(),v.sizeStep()):"FIXED".equals(v.width().mode())?v.width().value():value(v.width().source(),preceding);
         int b="RANGE".equals(v.height().mode())?min(v.height(),v.sizeStep()):"FIXED".equals(v.height().mode())?v.height().value():value(v.height().source(),preceding);
-        if("POSITION".equals(c.mode()))upper=MAX_ITEMS;else if(a<=w&&b<=h){double area=(double)a*b*("ELLIPSE".equals(v.shape())?Math.PI/4:1);upper=Math.max(upper,(int)Math.min(MAX_ITEMS,Math.floor((double)w*h/area+1e-9)));}
+        if(a<=w&&b<=h){double area=(double)a*b*("ELLIPSE".equals(v.shape())?Math.PI/4:1);upper=Math.max(upper,(int)Math.min(MAX_ITEMS,Math.floor((double)w*h/area+1e-9)));}
       }catch(IllegalArgumentException ignored){/* path() reports the missing source. */}
       BigDecimal max=BigDecimal.valueOf(upper);if(f.max()!=null)max=max.min(f.max());
       result.add(ProductStudioConstraints.bound(f,f.min()==null?BigDecimal.ZERO:f.min(),max));
@@ -126,8 +135,8 @@ public final class ProductDiagramEngine {
     return result;
   }
   public static List<Ref> references(Config c) {
-    List<Ref> refs=new ArrayList<>(); if(c.width()!=null)refs.add(c.width());if(c.height()!=null)refs.add(c.height());
-    for(Variant v:list(c.variants()))for(Dimension d:List.of(v.width(),v.height()))if("REFERENCE".equals(d.mode())&&d.source()!=null)refs.add(d.source());
+    require(c!=null,"도면 설정이 없습니다.");List<Ref> refs=new ArrayList<>();if(c.width()!=null)refs.add(c.width());if(c.height()!=null)refs.add(c.height());
+    for(Variant v:list(c.variants())){require(v!=null,"빈 도형 종류는 사용할 수 없습니다.");for(Dimension d:new Dimension[]{v.width(),v.height()}){require(d!=null,"["+v.name()+"] 가로·높이 치수 설정이 없습니다.");if("REFERENCE".equals(d.mode())&&d.source()!=null)refs.add(d.source());}}
     return refs;
   }
   public static List<String> path(Config c,List<Field> shown,Map<String,Answer> preceding,Set<String> hiddenFields) {
@@ -137,13 +146,14 @@ public final class ProductDiagramEngine {
       List<Variant> active=c.variants().stream().filter(v -> allowed.contains(v.fieldKey()) && available(v,preceding)
           && list(v.conditions()).stream().noneMatch(k -> hiddenFields.contains(k.groupKey()+":"+k.fieldKey()))).toList();
       if(active.isEmpty())return List.of("현재 경로에서 생성할 도형이 없습니다. 도형 표시 조건과 입력묶음 분기를 확인해 주세요.");
-      boolean possible=false;
+      boolean possible=false;List<String> oversized=new ArrayList<>();
       for(Variant v:active) {
         int vw="RANGE".equals(v.width().mode())?min(v.width(),v.sizeStep()):"FIXED".equals(v.width().mode())?v.width().value():value(v.width().source(),preceding);
         int vh="RANGE".equals(v.height().mode())?min(v.height(),v.sizeStep()):"FIXED".equals(v.height().mode())?v.height().value():value(v.height().source(),preceding);
-        if("POSITION".equals(c.mode()) || vw<=w && vh<=h)possible=true;
+        if(vw<=w && vh<=h)possible=true;
+        else oversized.add("["+v.name()+"] 최소 허용 "+vw+" × "+vh+"mm");
       }
-      if(!possible)return List.of("허용된 도형의 최소 치수가 도면보다 큽니다. 도형 치수·앞 사이즈 범위를 확인해 주세요.");
+      if(!possible)return List.of("배치 영역 "+w+" × "+h+"mm에 들어가는 도형이 없습니다. "+String.join(" / ",oversized)+". 도형의 가로·높이 제한 또는 앞 질문의 치수와 가감값을 확인해 주세요.");
       return List.of();
     } catch(IllegalArgumentException ex){return List.of(ex.getMessage());}
   }
@@ -168,7 +178,7 @@ public final class ProductDiagramEngine {
       checkDimension((i+1)+"번 ["+shapeName+"] · 가로",v.width(),x.width(),preceding,v.sizeStep());
       checkDimension((i+1)+"번 ["+shapeName+"] · 높이",v.height(),x.height(),preceding,v.sizeStep());
       require(Math.abs((long)x.x())<=MAX_SIZE && Math.abs((long)x.y())<=MAX_SIZE,v.name()+": 위치 좌표는 ±1,000,000mm 안에 입력해 주세요.");
-      if("FILL".equals(c.mode())) require(x.x()>=0 && x.y()>=0 && (long)x.x()+x.width()<=w && (long)x.y()+x.height()<=h,
+      require(x.x()>=0 && x.y()>=0 && (long)x.x()+x.width()<=w && (long)x.y()+x.height()<=h,
           (i+1)+"번 "+v.name()+": 도면 밖으로 나갑니다. 초과 치수: 왼쪽 "+Math.max(0L,-(long)x.x())+" / 오른쪽 "+Math.max(0L,(long)x.x()+x.width()-w)+" / 위 "+Math.max(0L,-(long)x.y())+" / 아래 "+Math.max(0L,(long)x.y()+x.height()-h)+"mm. 위치·크기를 도면 안으로 조정해 주세요.");
       for(int j=0;j<i;j++) {var other=l.items().get(j);var ov=variants.get(other.variantKey());
         if(overlaps(x,v.shape(),other,ov.shape())) throw new IllegalArgumentException((i+1)+"번 "+v.name()+"과 "+(j+1)+"번 "+ov.name()+"이 겹칩니다. "+("RECT".equals(v.shape())&&"RECT".equals(ov.shape())?"겹친 영역":"겹침 확인 범위")+" "+(Math.min((long)x.x()+x.width(),(long)other.x()+other.width())-Math.max(x.x(),other.x()))+" × "+(Math.min((long)x.y()+x.height(),(long)other.y()+other.height())-Math.max(x.y(),other.y()))+"mm. 두 도형의 변이 맞닿도록 위치·크기를 조정해 주세요.");
@@ -195,9 +205,20 @@ public final class ProductDiagramEngine {
       if (Objects.equals(v.fieldKey(),fieldKey)) counts.merge(v.key(),1,Integer::sum);
     }
     List<String> parts = new ArrayList<>();
-    for (Variant v : layout.snapshot().variants()) if (counts.containsKey(v.key())) parts.add(v.name()+" "+counts.get(v.key())+"개");
+    for (Variant v : layout.snapshot().variants()) if (counts.containsKey(v.key())) {
+      String widths=layout.items().stream().filter(x -> v.key().equals(x.variantKey()))
+          .map(x -> x.width()+"mm").collect(Collectors.joining(" / "));
+      parts.add(v.name()+" "+counts.get(v.key())+"개 · 가로 "+widths);
+    }
     int total = counts.values().stream().mapToInt(Integer::intValue).sum();
     return parts.isEmpty() ? "0개" : String.join(", ",parts)+(parts.size()>1?" (합계 "+total+"개)":"");
+  }
+  public static String workText(Layout layout) {
+    if(layout==null || layout.snapshot()==null || layout.items()==null)return "";
+    Config c=layout.snapshot();AnswerFormat f=c.answerFormat();String direction=f==null?"LTR":f.direction(),separator=f==null?"":f.separator(),template=f==null?"(사이즈)":f.sizeTemplate();
+    Map<String,Variant> variants=list(c.variants()).stream().collect(Collectors.toMap(Variant::key,v->v));
+    Comparator<Placement> order=Comparator.comparingInt(Placement::x);if("RTL".equals(direction))order=order.reversed();order=order.thenComparingInt(Placement::y).thenComparing(Placement::id);
+    return list(layout.items()).stream().sorted(order).map(item->{Variant v=variants.get(item.variantKey());require(v!=null,"제품답변에 사용한 도형 종류가 없습니다.");String name=v.workName()==null || v.workName().isBlank()?v.name():v.workName().strip();return name+template.replace("사이즈",Integer.toString(item.width()));}).collect(Collectors.joining(separator));
   }
   private static void checkDimension(String name,Dimension d,int n,Map<String,Answer> answers,int step) {
     if(fits(d,n,answers,step)) return;
@@ -227,11 +248,11 @@ public final class ProductDiagramEngine {
   }
   public static Config mapConfig(Config c,String revision,java.util.function.Function<String,String> question,
       java.util.function.BiFunction<String,String,String> field,java.util.function.Function<Condition,Condition> condition,String owner) {
-    java.util.function.Function<Ref,Ref> ref = r -> r==null?null:new Ref(question.apply(r.questionKey()),field.apply(r.questionKey(),r.fieldKey()));
+    java.util.function.Function<Ref,Ref> ref = r -> r==null?null:new Ref(question.apply(r.questionKey()),field.apply(r.questionKey(),r.fieldKey()),r.offset());
     java.util.function.Function<Dimension,Dimension> dimension = d -> new Dimension(d.mode(),d.value(),d.min(),d.max(),d.minInclusive(),d.maxInclusive(),ref.apply(d.source()));
-    List<Variant> variants=new ArrayList<>();for(int i=0;i<c.variants().size();i++){var v=c.variants().get(i);variants.add(new Variant("V"+i,field.apply(owner,v.fieldKey()),v.name(),v.shape(),dimension.apply(v.width()),dimension.apply(v.height()),v.marks(),list(v.conditions()).stream().map(condition).toList(),v.sizeStep()));}
+    List<Variant> variants=new ArrayList<>();for(int i=0;i<c.variants().size();i++){var v=c.variants().get(i);variants.add(new Variant("V"+i,field.apply(owner,v.fieldKey()),v.name(),v.shape(),dimension.apply(v.width()),dimension.apply(v.height()),v.marks(),list(v.conditions()).stream().map(condition).toList(),v.sizeStep(),v.workName()));}
     Map<String,String> labels=new LinkedHashMap<>();if(c.fieldLabels()!=null)c.fieldLabels().forEach((k,v)->labels.put(field.apply(owner,k),v));
-    return new Config(revision,c.mode(),ref.apply(c.width()),ref.apply(c.height()),variants,labels);
+    return new Config(revision,c.mode(),ref.apply(c.width()),ref.apply(c.height()),variants,labels,c.answerFormat());
   }
   public static Layout remapLayout(Layout layout,Config before,Config after) {
     require(before!=null && after!=null && before.variants().size()==after.variants().size(),"복사할 도면 설정이 일치하지 않습니다. 도면을 다시 시험해 주세요.");

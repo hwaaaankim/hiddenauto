@@ -1011,8 +1011,10 @@
 			formData.append('roadAddress', trimValue(companyFields.roadAddress.value));
 			if (companyFields.jibunAddress) formData.append('jibunAddress', trimValue(companyFields.jibunAddress.value));
 			formData.append('detailAddress', trimValue(companyFields.detailAddress.value));
-			formData.append('salesManagerId', trimValue(salesManagerIdInput ? salesManagerIdInput.value : ''));
-			formData.append('salesManagerAssignmentIncluded', 'true');
+			const currentSalesManagerId = trimValue(salesManagerIdInput ? salesManagerIdInput.value : '');
+			const salesManagerChanged = currentSalesManagerId !== JSON.parse(companyOriginalState).salesManagerId;
+			if (salesManagerChanged) formData.append('salesManagerId', currentSalesManagerId);
+			formData.append('salesManagerAssignmentIncluded', String(salesManagerChanged));
 			formData.append('licenseAction', getLicenseAction());
 
 			if (companyLicenseState.newFile) {

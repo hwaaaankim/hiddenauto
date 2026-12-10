@@ -13,11 +13,18 @@ import java.util.*;
 public final class ProductPricingCompatibility {
   private ProductPricingCompatibility() {}
   public static String fingerprint(Process process, Map<String, Answer> fixed) {
-    Map<String,Object> identity = new LinkedHashMap<>();
-    identity.put("process", process); identity.put("fixedAnswers", fixed);
-    // POSITION now admits external placements, so previous geometric count limits must be revalidated.
-    if (externalPosition(process)) identity.put("diagramPositionPolicy", "EXTERNAL_NON_OVERLAP_V1");
-    return hash(identity);
+    return hash(fingerprintIdentity(process,fixed));
+  }
+  private static Map<String,Object> fingerprintIdentity(Process process,Map<String,Answer> fixed) {
+    Map<String,Object> identity=new LinkedHashMap<>();identity.put("process",process);identity.put("fixedAnswers",fixed);
+    // Retain the established POSITION identity; current geometric validation restricts submitted layouts.
+    if(externalPosition(process))identity.put("diagramPositionPolicy","EXTERNAL_NON_OVERLAP_V1");
+    return identity;
+  }
+  /** Recognize only the exact interim diagram schema; changed processes still fail identity checks. */
+  static boolean matchesDiagramR1(String stored, Process process, Map<String,Answer> fixed) {
+    return stored!=null && !process.diagrams().isEmpty()
+        && stored.equals(hash(fingerprintIdentity(process,fixed),false,true));
   }
 
   private static boolean externalPosition(Process process) {
@@ -55,10 +62,11 @@ public final class ProductPricingCompatibility {
   private static String hash(Object value) {
     return hash(value, false);
   }
-  private static String hash(Object value, boolean r5) {
+  private static String hash(Object value, boolean r5) {return hash(value,r5,false);}
+  private static String hash(Object value, boolean r5, boolean diagramR1) {
     try {
       return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-          .digest(encode(canonical(value, r5)).getBytes(StandardCharsets.UTF_8)));
+          .digest(encode(canonical(value, r5, diagramR1)).getBytes(StandardCharsets.UTF_8)));
     } catch (java.security.NoSuchAlgorithmException ex) {
       throw new IllegalStateException("가격 설정 해시를 생성할 수 없습니다.", ex);
     }
@@ -66,14 +74,15 @@ public final class ProductPricingCompatibility {
   public static Object canonical(Object value) {
     return canonical(value, false);
   }
-  private static Object canonical(Object value, boolean r5) {
+  private static Object canonical(Object value, boolean r5) {return canonical(value,r5,false);}
+  private static Object canonical(Object value, boolean r5, boolean diagramR1) {
     if (value == null) return null;
     if (value instanceof Map<?, ?> source) {
       Map<String, Object> result = new TreeMap<>();
-      source.forEach((key, item) -> result.put(key.toString(), canonical(item, r5)));
+      source.forEach((key, item) -> result.put(key.toString(), canonical(item, r5, diagramR1)));
       return result;
     }
-    if (value instanceof Collection<?> items) return items.stream().map(item -> canonical(item, r5)).toList();
+    if (value instanceof Collection<?> items) return items.stream().map(item -> canonical(item, r5, diagramR1)).toList();
     if (value instanceof Number number) return new BigDecimal(number.toString()).stripTrailingZeros().toPlainString();
     if (value instanceof Enum<?> item) return item.name();
     if (value.getClass().isRecord()) {
@@ -87,12 +96,19 @@ public final class ProductPricingCompatibility {
             // The pre-unit schema already meant 1mm. Keep existing pricing identities valid.
             if (value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Variant
                 && "sizeStep".equals(key) && Integer.valueOf(1).equals(item)) continue;
+            if (!diagramR1 && value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Ref
+                && "offset".equals(key) && (item == null || Integer.valueOf(0).equals(item))) continue;
+            if (!diagramR1 && value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Mark
+                && (("fontSize".equals(key) && item == null)
+                    || Set.of("bold", "italic", "underline").contains(key) && Boolean.FALSE.equals(item))) continue;
+            if (value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Variant && "workName".equals(key) && (item==null || item.toString().isEmpty())) continue;
+            if (value instanceof com.dev.HiddenBATHAuto.dto.productmaster.ProductDiagramDtos.Config && "answerFormat".equals(key) && item==null) continue;
             if ("diagrams".equals(key) && (item == null || ((Map<?,?>) item).isEmpty())) continue;
             if ("diagram".equals(key) && item == null) continue;
             if (item == null && Set.of("numericValue", "equalTo").contains(component.getName())) continue;
             if (!r5 && value instanceof Field && "useDefault".equals(key) && Boolean.FALSE.equals(item)) continue;
             if (!r5 && value instanceof Choice && "excludes".equals(key) && (item == null || ((List<?>) item).isEmpty())) continue;
-            result.put(key, canonical(item, r5));
+            result.put(key, canonical(item, r5, diagramR1));
           }
       } catch (ReflectiveOperationException ex) {
         throw new IllegalStateException("가격 설정의 구조를 읽을 수 없습니다.", ex);

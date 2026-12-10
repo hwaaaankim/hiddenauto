@@ -187,6 +187,7 @@ public class StorePreviewService {
                         values.add(field.labels().customer() + " " + (detail == null ? comparableValue(value) : detail));
                     }
                 });
+                if(q.answer().diagram()!=null)values.add("실무형 제품답변: "+com.dev.HiddenBATHAuto.service.productmaster.ProductDiagramEngine.workText(q.answer().diagram()));
                 if (!values.isEmpty()) {
                     String line = q.question().labels().customer() + " · " + String.join(" / ", values);
                     summary.add(line);
@@ -337,6 +338,8 @@ public class StorePreviewService {
     private static List<String> legacyAnswerLabels(List<String> summary) {
         if (summary == null) return List.of();
         return summary.stream().filter(Objects::nonNull).map(line -> {
+            int derived=line.indexOf(" / 실무형 제품답변: ");
+            if(derived>=0)line=line.substring(0,derived);
             int split = line.indexOf(" · ");
             // Old payloads contain the role's display labels, not question IDs. A label-only edit isn't evidence
             // that the answer is invalid. Compare the option contents and normalize numeric display formatting.

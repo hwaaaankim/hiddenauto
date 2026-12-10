@@ -91,3 +91,28 @@
 .pd-answer-empty strong { display:block; font-size:15px; }
 .pd-answer-empty p { margin:8px 0 14px; color:var(--muted,#64748b); line-height:1.7; }
 @container(max-width:480px) { .pd-answer .pd-answer-layout { grid-template-columns:minmax(0,1fr); } }
+
+.pd-offset-row { display:grid; gap:6px; margin-top:8px; }
+.pd-offset-row .pd-actions { display:grid; grid-template-columns:40px 40px minmax(80px,1fr); gap:6px; align-items:center; }
+.pd-offset-row input { min-width:0; width:100%; box-sizing:border-box; }
+.pd-editor button[aria-pressed="true"], .pd-offset-row button[aria-pressed="true"] { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; }
+.pd-editor #palette > .pd-variant { margin-top:14px; width:100%; min-height:38px; white-space:normal; }
+
+.pd-equal-help { display:block; margin-top:6px; color:#64748b; font-size:12px; line-height:1.6; }
+.pd-placement-feedback { margin-top:10px; padding:10px; border:1px solid #e5b78b; border-radius:5px; background:#fff7ed; color:#9a3412; font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
+.pd-placement-feedback[hidden] { display:none; }
+.pd-placement-feedback p { margin:6px 0 0; }
+
+/* Palette shape buttons and the distribution action share a stable size. */
+.pd-editor #palette .pd-variant { box-sizing:border-box; display:flex; align-items:center; width:100%; height:56px; min-height:56px; margin:4px 0; padding:8px 10px; line-height:1.4; text-align:left; }
+.pd-editor #palette .pd-variant > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.pd-editor #palette > .pd-variant { margin-top:14px; }
+@media(max-width:480px) { .pd-editor #palette .pd-variant { height:72px; min-height:72px; padding:6px 8px; font-size:12px; } .pd-editor #palette .pd-variant > span { -webkit-line-clamp:3; } }
+
+.pd-offset-row .pd-actions { min-width:0; grid-template-columns:34px 34px minmax(0,1fr); }
+.pd-offset-row .pd-actions button { box-sizing:border-box; min-width:0; width:100%; height:38px; margin:0; padding:6px 0; }
+.pd-offset-row .pd-actions input { box-sizing:border-box; min-width:0; height:38px; padding:6px 8px; }
+@media(max-width:480px) { .pd-config .pd-grid { grid-template-columns:minmax(0,1fr); } }
+
+.pd-work-answer { margin:12px 0; padding:12px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; min-width:0; }
+.pd-work-answer p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }

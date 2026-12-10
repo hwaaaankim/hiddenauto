@@ -7,7 +7,11 @@
   function source(ref, answers) {
     const v = answers?.[ref?.questionKey]?.fields?.[ref?.fieldKey];
     if (v == null || v === '' || !integer(Number(v)) || Number(v)<1 || Number(v)>1000000) throw Error('앞 질문의 가로·높이는 1~1,000,000mm 정수로 입력해 주세요.');
-    return Number(v);
+    const offset=ref?.offset??0;
+    if(!integer(offset)||Math.abs(offset)>1000000)throw Error('가감값은 −1,000,000~1,000,000mm 정수여야 합니다.');
+    const result=Number(v)+offset;
+    if(!integer(result)||result<1||result>1000000)throw Error(`기준 ${v}mm에 ${offset}mm를 적용한 ${result}mm는 도면 치수로 사용할 수 없습니다. 1~1,000,000mm가 필요합니다.`);
+    return result;
   }
   function sizeStep(v) {
     const n=v?.sizeStep??1;
@@ -52,9 +56,13 @@
     if(!Array.isArray(layout?.items)||!Array.isArray(config?.variants))return null;
     const variants=new Map(config.variants.map(v=>[v.key,v])),counts=new Map();
     for(const item of layout.items){const v=variants.get(item?.variantKey);if(!v)return null;if(v.fieldKey===fieldKey)counts.set(v.key,(counts.get(v.key)||0)+1);}
-    const parts=config.variants.filter(v=>v.fieldKey===fieldKey&&counts.has(v.key)).map(v=>`${v.name} ${counts.get(v.key)}개`);
+    const parts=config.variants.filter(v=>v.fieldKey===fieldKey&&counts.has(v.key)).map(v=>`${v.name} ${counts.get(v.key)}개 · 가로 ${layout.items.filter(i=>i.variantKey===v.key).map(i=>i.width+"mm").join(" / ")}`);
     const total=[...counts.values()].reduce((sum,n)=>sum+n,0);
     return parts.length?parts.join(', ')+(parts.length>1?` (합계 ${total}개)`:''):'0개';
+  }
+  function workText(layout,config=layout?.snapshot){
+    if(!layout?.items||!config?.variants)return '';const f=config.answerFormat||{direction:'LTR',separator:'',sizeTemplate:'(사이즈)'},variants=new Map(config.variants.map(v=>[v.key,v]));
+    return [...layout.items].sort((a,b)=>(f.direction==='RTL'?b.x-a.x:a.x-b.x)||a.y-b.y||(String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0)).map(item=>{const v=variants.get(item.variantKey);if(!v)return '사용 불가 도형';return (v.workName?.trim()||v.name)+(f.sizeTemplate||'').split('사이즈').join(String(item.width));}).join(f.separator??'');
   }
   function variantName(v,labels={}) {
     const field=labels[v.fieldKey],name=v.name||'도형';
@@ -112,7 +120,7 @@
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(x.id)||ids.has(x.id))add('ITEM_ID',`${name}: 배치 식별값이 중복되거나 올바르지 않습니다. 해당 도형을 삭제 후 다시 추가해 주세요.`,{itemIds});ids.add(x.id);
       const valid=[x.x,x.y,x.width,x.height].every(integer)&&x.width>=1&&x.height>=1&&x.width<=1000000&&x.height<=1000000&&Math.abs(x.x)<=1000000&&Math.abs(x.y)<=1000000;
       if(!valid){add('INTEGER_GEOMETRY',`${name}: 위치·치수는 정수 mm여야 합니다. 현재 왼쪽 ${x.x}, 위 ${x.y}, 가로 ${x.width}, 높이 ${x.height}mm입니다.`,{itemIds,actual:{x:x.x,y:x.y,width:x.width,height:x.height}});validGeometry=false;return;}
-      if(config.mode==='FILL'&&(x.x<0||x.y<0||x.x+x.width>w||x.y+x.height>h)){const outside={left:Math.max(0,-x.x),top:Math.max(0,-x.y),right:Math.max(0,x.x+x.width-w),bottom:Math.max(0,x.y+x.height-h)};add('OUTSIDE_BOARD',`${name}: 도면 밖으로 나갑니다. ${[['left','왼쪽'],['right','오른쪽'],['top','위'],['bottom','아래']].filter(([k])=>outside[k]>0).map(([k,label])=>label+' '+outside[k]+'mm 초과').join(' / ')}. 위치 또는 크기를 안쪽으로 조정해 주세요.`,{itemIds,outside});}
+      if((x.x<0||x.y<0||x.x+x.width>w||x.y+x.height>h)){const outside={left:Math.max(0,-x.x),top:Math.max(0,-x.y),right:Math.max(0,x.x+x.width-w),bottom:Math.max(0,x.y+x.height-h)};add('OUTSIDE_BOARD',`${name}: 도면 밖으로 나갑니다. ${[['left','왼쪽'],['right','오른쪽'],['top','위'],['bottom','아래']].filter(([k])=>outside[k]>0).map(([k,label])=>label+' '+outside[k]+'mm 초과').join(' / ')}. 위치 또는 크기를 안쪽으로 조정해 주세요.`,{itemIds,outside});}
       try{const step=sizeStep(v);for(const axis of ['width','height']){const d=v[axis],[lo,hi]=bounds(d,answers,step),label=axis==='width'?'가로':'높이';if(x[axis]<lo||x[axis]>hi||d.mode==='RANGE'&&x[axis]%step!==0)add('DIMENSION',`${name}: ${label} ${x[axis]}mm는 허용되지 않습니다. ${d.mode==='RANGE'?`허용 ${lo}~${hi}mm · ${step}mm 배수로 입력해 주세요.`:`${d.mode==='REFERENCE'?'앞 답변 연결값':'고정값'} ${lo}mm와 같아야 합니다.`}`,{itemIds,axis,actual:x[axis],expected:{min:lo,max:hi,step:d.mode==='RANGE'?step:null,mode:d.mode}});}}catch(ex){add('DIMENSION_CONFIG',`${name}: ${ex.message}`,{itemIds});}
       for(let j=0;j<i;j++){const other=layout.items[j],ov=variants.get(other?.variantKey);if(ov&&other&&other.width>0&&other.height>0&&[other.x,other.y,other.width,other.height].every(integer)&&overlap(x,v.shape,other,ov.shape)){const r={x:Math.max(x.x,other.x),y:Math.max(x.y,other.y),width:Math.min(x.x+x.width,other.x+other.width)-Math.max(x.x,other.x),height:Math.min(x.y+x.height,other.y+other.height)-Math.max(x.y,other.y)};add('OVERLAP',`${name}과 ${j+1}번 ${ov.name}이 겹칩니다. ${v.shape==='RECT'&&ov.shape==='RECT'?'겹친 영역':'겹침 확인 범위'} ${regionText(r)}. 두 도형의 변이 맞닿도록 위치·크기를 조정해 주세요.`,{itemIds:[x.id,other.id],region:r});}}
       if(config.mode==='FILL'&&v.shape!=='RECT')add('FILL_SHAPE',`${name}: 전체 영역 꽉 채우기는 사각형만 사용할 수 있습니다.`,{itemIds});
@@ -132,10 +140,37 @@
     for(const p of layout.items){const next=[];for(const r of regions){const x=Math.max(r.x,p.x),y=Math.max(r.y,p.y),x2=Math.min(r.x+r.width,p.x+p.width),y2=Math.min(r.y+r.height,p.y+p.height);if(x>=x2||y>=y2){next.push(r);continue;}
       if(y>r.y)next.push({...r,height:y-r.y});if(y2<r.y+r.height)next.push({...r,y:y2,height:r.y+r.height-y2});if(x>r.x)next.push({x:r.x,y,width:x-r.x,height:y2-y});if(x2<r.x+r.width)next.push({x:x2,y,width:r.x+r.width-x2,height:y2-y});}regions=next;}return regions;
   }
-  function markFont(m,w,h){const width=Math.abs(m.x2-m.x1)*w/1000,height=Math.abs(m.y2-m.y1)*h/1000,units=[...String(m.text||'')].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?1:.6),0);return Math.max(1,Math.min(Math.max(10,Math.min(w,h)*.07),width/Math.max(1,units),height*.8));}
+  function equalWidth(config,layout,answers,fields,countRules=[]){
+    const next=copy(layout),items=next.items;
+    const fail=(summary,details=[])=>{const error=Error(summary+(details.length?' '+details.join(' / '):'')+' 기존 배치는 변경하지 않았습니다.');error.details=details;throw error;};
+    if(!items?.length)fail('먼저 도형을 배치해 주세요. 현재 도면에 배치한 모든 도형을 같은 가로로 나눕니다.');
+    const w=source(config.width,answers),target=w/items.length;
+    const variants=new Map(config.variants.map(v=>[v.key,v])),errors=[];
+    if(!integer(target))errors.push(`각 ${numberText(target)}mm는 정수 mm가 아닙니다. 도형 개수 또는 도면 넓이를 변경해 주세요.`);
+    items.forEach((item,index)=>{const v=variants.get(item.variantKey);if(!v){errors.push(`${index+1}번 도형의 종류를 사용할 수 없습니다. 현재 설정의 도형으로 다시 추가해 주세요.`);return;}const message=dimensionMessage(v,'width',target,answers,config.fieldLabels);if(message)errors.push(`${index+1}번 도형: ${message}`);});
+    if(errors.length)fail(`배치 넓이 ${numberText(w)}mm ÷ ${items.length}개 = 각 ${numberText(target)}mm가 필요합니다.`,errors);
+    items.sort((a,b)=>a.x-b.x||a.y-b.y);items.forEach((item,i)=>{item.x=i*target;item.width=target;});
+    const report=validate(config,next,answers,fields,true,countRules);
+    if(report.errors.length)fail(`각 ${target}mm의 동일넓이 배치를 적용할 수 없습니다.`,report.errors);
+    return next;
+  }
+  function frameSvg(layout,{scale=1,ox=0,oy=0,unit=1}={}){
+    const c=layout.snapshot;if(!c)return '';const frameX=Math.max(0,-(c.width?.offset||0))/2,frameY=Math.max(0,-(c.height?.offset||0))/2,outerTop=oy-frameY*scale,outerLeft=ox-frameX*scale;let out='';
+    for(const axis of ['width','height']){const offset=c[axis]?.offset||0;if(!offset)continue;const horizontal=axis==='width',effective=layout[axis],base=effective-offset,half=Math.abs(offset)/2,thickness=half*scale,w=layout.width*scale,h=layout.height*scale;
+      if(offset<0){if(horizontal)out+=`<rect x="${ox-thickness}" y="${oy}" width="${thickness}" height="${h}" fill="#334155"/><rect x="${ox+w}" y="${oy}" width="${thickness}" height="${h}" fill="#334155"/>`;else out+=`<rect x="${ox}" y="${oy-thickness}" width="${w}" height="${thickness}" fill="#334155"/><rect x="${ox}" y="${oy+h}" width="${w}" height="${thickness}" fill="#334155"/>`;}
+      if(offset>0){const attrs='fill="#e0f2fe" fill-opacity=".35" stroke="#334155" stroke-width="'+unit+'" stroke-dasharray="'+(4*unit)+' '+(2*unit)+'"';out+=horizontal?`<rect x="${ox}" y="${oy}" width="${thickness}" height="${h}" ${attrs}/><rect x="${ox+w-thickness}" y="${oy}" width="${thickness}" height="${h}" ${attrs}/>`:`<rect x="${ox}" y="${oy}" width="${w}" height="${thickness}" ${attrs}/><rect x="${ox}" y="${oy+h-thickness}" width="${w}" height="${thickness}" ${attrs}/>`;}
+      if(horizontal){const start=ox+offset*scale/2,end=start+base*scale,y=outerTop-76*unit;out+=`<path d="M${start} ${oy}V${y}H${end}V${oy}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${(start+end)/2}" y="${y-6*unit}" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;
+        for(const [x,label] of [[offset<0?ox-thickness/2:ox+thickness/2,'왼쪽'],[offset<0?ox+w+thickness/2:ox+w-thickness/2,'오른쪽']])out+=`<text x="${x}" y="${outerTop-12*unit}" text-anchor="middle" font-size="${11*unit}" fill="#334155" stroke="white" stroke-width="${3*unit}" paint-order="stroke">${label} ${half} mm</text>`;
+      }
+      if(!horizontal){const start=oy+offset*scale/2,end=start+base*scale,x=outerLeft-108*unit;out+=`<path d="M${ox} ${start}H${x}V${end}H${ox}" fill="none" stroke="#7890a9" stroke-width="${unit}"/><text x="${x-8*unit}" y="${(start+end)/2}" transform="rotate(-90 ${x-8*unit} ${(start+end)/2})" text-anchor="middle" font-size="${15*unit}" font-weight="700" fill="#334155">기준 ${base} mm</text>`;}
+      const text=`기준 ${base}mm ${offset<0?'−':'+'} ${Math.abs(offset)}mm = 배치 ${effective}mm · ${horizontal?'좌·우':'위·아래'} 각 ${half}mm ${offset<0?'제외':'확장'}`;
+      out+=`<text x="${ox+w/2}" y="${outerTop-(horizontal?110:132)*unit}" text-anchor="middle" font-size="${12*unit}" font-weight="700" fill="#334155" stroke="white" stroke-width="${3*unit}" paint-order="stroke">${esc(text)}</text>`;
+    }return out;
+  }
+  function markFont(m,w,h){if(m.fontSize!=null)return m.fontSize*Math.min(w,h)/1000;const width=Math.abs(m.x2-m.x1)*w/1000,height=Math.abs(m.y2-m.y1)*h/1000,units=[...String(m.text||'')].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?1:.6),0);return Math.max(1,Math.min(Math.max(10,Math.min(w,h)*.07),width/Math.max(1,units),height*.8));}
   function marksSvg(marks,w,h){return (marks||[]).map(m=>{const x=m.x1*w/1000,y=m.y1*h/1000,x2=m.x2*w/1000,y2=m.y2*h/1000,ww=x2-x,hh=y2-y,base='fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"';
     if(m.kind==='LINE')return `<path d="M${x} ${y}L${x2} ${y2}" ${base}/>`;
-    if(m.kind==='TEXT')return `<text x="${(x+x2)/2}" y="${(y+y2)/2}" text-anchor="middle" dominant-baseline="central" font-size="${markFont(m,w,h)}" fill="currentColor">${esc(m.text)}</text>`;
+    if(m.kind==='TEXT')return `<text font-weight="${m.bold?700:400}" font-style="${m.italic?'italic':'normal'}" text-decoration="${m.underline?'underline':'none'}" x="${(x+x2)/2}" y="${(y+y2)/2}" text-anchor="middle" dominant-baseline="central" font-size="${markFont(m,w,h)}" fill="currentColor">${esc(m.text)}</text>`;
     if(m.kind==='RECT')return `<rect x="${Math.min(x,x2)}" y="${Math.min(y,y2)}" width="${Math.abs(ww)}" height="${Math.abs(hh)}" ${base}/>`;
     if(m.kind==='ELLIPSE')return `<ellipse cx="${(x+x2)/2}" cy="${(y+y2)/2}" rx="${Math.abs(ww)/2}" ry="${Math.abs(hh)/2}" ${base}/>`;
     const left=Math.min(x,x2),right=Math.max(x,x2),top=Math.min(y,y2),bottom=Math.max(y,y2),points=m.kind==='TRIANGLE_LEFT'?`${right},${top} ${left},${(top+bottom)/2} ${right},${bottom}`:`${left},${top} ${right},${(top+bottom)/2} ${left},${bottom}`;return `<polygon points="${points}" ${base}/>`;
@@ -143,7 +178,8 @@
   let measurementSerial=0;
   function measure(layout,{scale=1,ox=0,oy=0,unit=1,showParts=true,showRuler=true,compact=false}={}) {
     const u=unit,s=scale,w=layout.width*s,h=layout.height*s,midX=layout.width/2,midY=layout.height/2;
-    const items=layout.items||[],bounds={minX:Math.min(0,...items.map(i=>i.x)),minY:Math.min(0,...items.map(i=>i.y)),maxX:Math.max(layout.width,...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height,...items.map(i=>i.y+i.height))};
+    const frameX=Math.max(0,-(layout.snapshot?.width?.offset||0))/2,frameY=Math.max(0,-(layout.snapshot?.height?.offset||0))/2;
+    const items=layout.items||[],bounds={minX:Math.min(-frameX,...items.map(i=>i.x)),minY:Math.min(-frameY,...items.map(i=>i.y)),maxX:Math.max(layout.width+frameX,...items.map(i=>i.x+i.width)),maxY:Math.max(layout.height+frameY,...items.map(i=>i.y+i.height))};
     const left=ox+bounds.minX*s,top=oy+bounds.minY*s,right=ox+bounds.maxX*s,bottom=oy+bounds.maxY*s;
     const topOffset=compact&&!showRuler?31:57,leftOffset=compact&&!showRuler?54:78;
     const marker='pd-arrow-'+(++measurementSerial),font=15*u,rulerFont=11*u;
@@ -170,11 +206,11 @@
       // Origin labels live on the outer rulers. No coordinate text or axes cover the furniture.
       markup+=label(right+10*u,top-21*u,'+X',false,'#62758c',false)+label(left-32*u,top-39*u,'+Y',false,'#62758c',false);
     }
-    return {markup,extent:{left:(leftOffset+32)*u-bounds.minX*s,top:(topOffset+28)*u-bounds.minY*s,right:Math.max(70,58+yLanes*28)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*28)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
+    return {markup,extent:{left:Math.max(leftOffset+32,layout.snapshot?.height?.offset?142:0)*u-bounds.minX*s,top:Math.max(topOffset+28,layout.snapshot?.width?.offset||layout.snapshot?.height?.offset?154:0)*u-bounds.minY*s,right:Math.max(70,58+yLanes*28)*u+(bounds.maxX-layout.width)*s,bottom:Math.max(54,40+xLanes*28)*u+(bounds.maxY-layout.height)*s},major,minor,markerId:marker,bounds};
   }
   function svg(layout,config=layout?.snapshot,labels=true,showRuler=true){
     if(!layout||!config)return '';const w=layout.width,h=layout.height,u=Math.max(w,h)/900,guide=measure(layout,{unit:u,showParts:labels,showRuler}),p=guide.extent,variants=new Map((config.variants||[]).map(v=>[v.key,v]));
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-p.left} ${-p.top} ${w+p.left+p.right} ${h+p.top+p.bottom}" role="img" aria-label="중앙 원점 정면 배치 도면 ${w} × ${h} mm"><rect x="0" y="0" width="${w}" height="${h}" fill="white" stroke="#334155" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${layout.items.map(x=>{const v=variants.get(x.variantKey);if(!v)return '';return `<g transform="translate(${x.x} ${x.y})" color="#334155">${v.shape==='ELLIPSE'?`<ellipse cx="${x.width/2}" cy="${x.height/2}" rx="${x.width/2}" ry="${x.height/2}"`:`<rect x="0" y="0" width="${x.width}" height="${x.height}"`} fill="#f1f5f9" stroke="#334155" vector-effect="non-scaling-stroke"/>${marksSvg(v.marks,x.width,x.height)}</g>`;}).join('')}${guide.markup}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-p.left} ${-p.top} ${w+p.left+p.right} ${h+p.top+p.bottom}" role="img" aria-label="중앙 원점 정면 배치 도면 ${w} × ${h} mm"><rect x="0" y="0" width="${w}" height="${h}" fill="white" stroke="#334155" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${layout.items.map(x=>{const v=variants.get(x.variantKey);if(!v)return '';return `<g transform="translate(${x.x} ${x.y})" color="#334155">${v.shape==='ELLIPSE'?`<ellipse cx="${x.width/2}" cy="${x.height/2}" rx="${x.width/2}" ry="${x.height/2}"`:`<rect x="0" y="0" width="${x.width}" height="${x.height}"`} fill="#f1f5f9" stroke="#334155" vector-effect="non-scaling-stroke"/>${marksSvg(v.marks,x.width,x.height)}</g>`;}).join('')}${frameSvg(layout,{unit:u})}${guide.markup}</svg>`;
   }
-  return {copy,integer,esc,id,source,sizeStep,bounds,resize,countText,variantName,dimensionMessage,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
+  return {workText,equalWidth,frameSvg,copy,integer,esc,id,source,sizeStep,bounds,resize,countText,variantName,dimensionMessage,numberText,regionText,diagnosticsHtml,matches,available,overlap,validate,gaps,markFont,marksSvg,measure,svg};
 });
