@@ -53,6 +53,12 @@ public class AnnualComparisonController {
     @PostMapping("/api/query") @ResponseBody
     public AnnualComparisonResponse query(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
             @RequestBody AnnualComparisonRequest body) { return service.query(domain(request), owner(principal), body); }
+    @PostMapping("/api/explore") @ResponseBody
+    public AnnualComparisonResponse explore(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
+            @RequestBody AnnualComparisonRequest body) {
+        owner(principal);
+        return service.explore(domain(request),body);
+    }
     @GetMapping("/api/snapshot/{token}") @ResponseBody
     public AnnualComparisonResponse rows(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
             @PathVariable String token, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="50") int size) {

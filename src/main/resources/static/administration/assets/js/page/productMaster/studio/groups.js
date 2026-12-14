@@ -125,7 +125,7 @@
         guide: v.guide,
         helpDisplay: v.helpDisplay || "ALWAYS",
         active: v.active,
-        key: v.key, excludes: v.excludes || [],
+        key: v.key, excludes: v.excludes || [], badge: v.badge,
       }));
       valueFiles = new Map(
         (g?.values || []).map((v) => [v.id, S.copy(v.assets)]),
@@ -161,6 +161,7 @@
         errors[""] = "등록할 보기를 + 보기 버튼으로 추가해 주세요.";
       draftValues.forEach((v, i) => {
         S.checkLabels(v.labels, "values." + i + ".", 120, errors);
+        if (S.checkBadge(v.badge)) errors["values."+i+".badge.text"] = S.checkBadge(v.badge);
         if ((v.namePart || "").length > 160)
           errors["values." + i + ".namePart"] =
             "제품명 구성 문자는 160자 이하입니다.";
@@ -475,14 +476,14 @@
         S.$("#pms-values", editor),
         `/groups/${selected}/values`,
         "POST",
-        draftValues.map(({ id, version, labels, namePart, active, guide, helpDisplay, excludes }) => ({
+        draftValues.map(({ id, version, labels, namePart, active, guide, helpDisplay, excludes, badge }) => ({
           id,
           version,
           labels,
           namePart,
           active,
           guide,
-          helpDisplay, excludes,
+          helpDisplay, excludes, badge,
         })),
         "values.",
       );
@@ -522,13 +523,14 @@
         draftValues
           .map(
             (v, i) =>
-              `<details class="pms-list-row pms-editor" ${S.editorAttrs("value-" + (v.id || v.temp), !v.id || i === 0)} data-value-index="${i}"><summary class="pms-row-head"><span class="pms-handle">⠿</span><strong data-editor-title>보기 ${i + 1} · ${S.e(v.labels.management || "새 보기")}</strong>${S.check("사용", "values." + i + ".active", v.active)}<button data-remove-value="${i}" class="pms-remove">×</button></summary><div class="pms-editor-body">${S.labels(v, "values." + i, true, v.namePart)}${v.key ? S.internalValue(v.key) : ""}${S.textarea("선택 시 안내메시지", "values." + i + ".guide", v.guide || "", 2000)}${S.helpDisplaySelect("values." + i + ".helpDisplay", v.helpDisplay)}<details class="pms-section"><summary>이 옵션의 이미지·파일 <span class="pms-badge" data-value-file-count="${i}">${(valueFiles.get(v.id || v.temp) || []).length}</span></summary><div data-value-files="${i}"></div></details></div></details>`,
+              `<details class="pms-list-row pms-editor" ${S.editorAttrs("value-" + (v.id || v.temp), !v.id || i === 0)} data-value-index="${i}"><summary class="pms-row-head"><span class="pms-handle">⠿</span><strong data-editor-title>보기 ${i + 1} · ${S.e(v.labels.management || "새 보기")}</strong>${S.check("사용", "values." + i + ".active", v.active)}<button data-remove-value="${i}" class="pms-remove">×</button></summary><div class="pms-editor-body">${S.labels(v, "values." + i, true, v.namePart)}${v.key ? S.internalValue(v.key) : ""}${S.badgeFields(v,"values."+i)}${S.textarea("선택 시 안내메시지", "values." + i + ".guide", v.guide || "", 2000)}${S.helpDisplaySelect("values." + i + ".helpDisplay", v.helpDisplay)}<details class="pms-section"><summary>이 옵션의 이미지·파일 <span class="pms-badge" data-value-file-count="${i}">${(valueFiles.get(v.id || v.temp) || []).length}</span></summary><div data-value-files="${i}"></div></details></div></details>`,
           )
           .join("") ||
         '<div class="pms-empty">+ 보기로 옵션을 추가해 주세요.</div>';
       S.trackEditors(container);
       const holder = { values: draftValues };
       S.bind(container, holder, refreshFileScopes);
+      S.bindBadgePreviews(container, path => holder.values[Number(path.split(".")[1])]);
       S.$$("[data-value-files]", container).forEach((el) => {
         const v = draftValues[Number(el.dataset.valueFiles)],
           key = v.id || v.temp;

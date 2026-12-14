@@ -260,6 +260,7 @@
   function routeUrl(id, type = 'products') {
     const url = new URL(id ? `${ROOT}/${type}/${id}` : ROOT, location.origin);
     if (kind) url.searchParams.set('kind', 'custom');
+    for(const key of ['category','series']){const value=new URLSearchParams(location.search).get(key);if(value)url.searchParams.set(key,value);}
     return url.pathname + url.search;
   }
   function saveRoute(id, replace = false, type = 'products') {
@@ -268,7 +269,7 @@
   async function catalog(_fetchData = true, replace = false) {
     const result = await request('/customer-collections?nonStandard=' + kind);
     if (pendingRoute) return;
-    collections = list(result); removeFaq();
+    collections = S.catalogFilter(list(result)); removeFaq();
     product = null; seriesContext = null; standardState = null; standardProduct = null;
     answers = {}; completed = []; evaluation = null; currentQuestion = null;
     document.body.classList.remove('hb-detail-page');
@@ -276,7 +277,7 @@
   }
   function seriesCardHtml(card, i) {
     const url = routeUrl(card.productId, 'series');
-    return `<article class="hb-card"><a href="${e(url)}" data-series-product="${e(card.productId)}"><div class="hb-card-copy"><small>${kind ? 'MADE TO ORDER' : 'STANDARD COLLECTION'}</small><h3>${e(card.series)}</h3><div class="hb-card-price">${card.total}개 제품 · ${kind ? '제품 선택 후 맞춤 구성' : '옵션을 선택하여 제품 완성'}</div></div><div class="hb-card-image is-loading"><img src="${e(cardImage({assets:card.assets,id:card.productId},i))}" alt="${e(card.series)}${photo(card) ? '' : ' · 예시 이미지'}" loading="lazy" data-fallback="${e(sample(card.productId))}"></div><div class="hb-card-foot"><span>${photo(card) ? '등록 이미지' : '<span class="hb-sample-badge">예시 이미지</span>'}</span><span>시리즈 살펴보기 ↗</span></div></a></article>`;
+    return `<article class="hb-card"><a href="${e(url)}" data-series-product="${e(card.productId)}"><div class="hb-card-copy"><small>${kind ? 'MADE TO ORDER' : 'STANDARD COLLECTION'}</small><h3>${e(card.series)}</h3><div class="hb-card-price">${card.total}개 제품 · ${kind ? '제품 선택 후 맞춤 구성' : '옵션을 선택하여 제품 완성'}</div>${S.representativePrice(card)}</div><div class="hb-card-image is-loading"><img src="${e(cardImage({assets:card.assets,id:card.productId},i))}" alt="${e(card.series)}${photo(card) ? '' : ' · 예시 이미지'}" loading="lazy" data-fallback="${e(sample(card.productId))}"></div><div class="hb-card-foot"><span>${photo(card) ? '등록 이미지' : '<span class="hb-sample-badge">예시 이미지</span>'}</span><span>시리즈 살펴보기 ↗</span></div></a></article>`;
   }
   function sectionHtml(collection) {
     return `<section class="hb-section" data-section="${e(collection.key)}"><div class="hb-section-head"><div><span class="hb-eyebrow">${kind ? 'MADE TO ORDER' : 'STANDARD COLLECTION'}</span><h2>${e(collection.category)}</h2><p>${collection.series.length}개 시리즈 · 공간에 어울리는 시리즈를 선택해 주세요.</p></div><div class="hb-arrows"><button data-scroll="-1" aria-label="${e(collection.category)} 이전 시리즈">‹</button><button data-scroll="1" aria-label="${e(collection.category)} 다음 시리즈">›</button></div></div><div class="hb-rail" tabindex="0" aria-label="${e(collection.category)} 시리즈 슬라이드">${collection.series.map(seriesCardHtml).join('')}</div></section>`;
@@ -329,7 +330,7 @@
     requestAnimationFrame(refresh);
   }
   function paintCatalog() {
-    const markup = `<section class="hb-intro"><div><span class="hb-eyebrow">HIDDENBATH COLLECTION</span><h1>당신의 공간을 위한 선택.</h1><p>시리즈를 만나고, 나에게 맞는 구성으로 완성해 보세요.</p></div><div class="hb-kind" role="group" aria-label="제품 구분"><button data-kind="standard" aria-pressed="${!kind}">규격제품</button><button data-kind="custom" aria-pressed="${kind}">비규격제품</button></div></section>
+    const markup = `<section class="hb-intro"><div><span class="hb-eyebrow">HIDDENBATH COLLECTION</span><h1>당신의 공간을 위한 선택.</h1><p>시리즈를 만나고, 나에게 맞는 구성으로 완성해 보세요.</p></div></section>
       <div id="hb-collections">${collections.length ? collections.map(sectionHtml).join('') : `<div class="hb-empty"><span class="hb-eyebrow">COLLECTION</span><h2>표시할 ${kind ? '비규격' : '규격'} 시리즈가 없습니다.</h2><p>제품 관리에서 분류와 활성 옵션을 확인해 주세요.</p><a href="/admin/product-master/${kind ? 'non-standard' : 'products'}">제품 관리로 이동 ↗</a></div>`}</div>`;
     const previousIntro = main.querySelector(':scope > .hb-intro');
     if (previousIntro) {
@@ -490,6 +491,26 @@
       await paintStandard(); setDetailFocus('options'); focusQuestion();
     }, '이 질문부터 다시 선택할 수 있도록 준비하고 있습니다.', 'question');
   }
+  function editStandardQuestion(q) {
+    if(running||uploadCount)return;
+    const context=seriesContext,previous={...standardSelections},index=standardState.steps.findIndex(step=>step.groupId===q.groupId);
+    S.editStandardSelection({q,selectedKey:previous[q.groupId],assets,match:standardMatch,isCurrent:()=>seriesContext===context&&!pendingRoute,onBusy:on=>{running=on;if(!on&&pendingRoute){pendingRoute=false;run(route);}},
+      onReset:()=>resetStandard(q.groupId),
+      onSave:async option=>{
+        let selections={...previous,[q.groupId]:option.key},next,reset=false;
+        try{next=await request(`/customer-series/${context.series.productId}/configure`,'POST',selections);}
+        catch(error){
+          if(error.status!==400||!/앞서 선택한 옵션과 조합|앞 질문부터 순서대로|선택하신 조합/.test(error.message))throw error;
+          selections=Object.fromEntries(standardState.steps.slice(0,index).map(step=>[step.groupId,previous[step.groupId]]));
+          selections[q.groupId]=option.key;
+          next=await request(`/customer-series/${context.series.productId}/configure`,'POST',selections);reset=true;
+        }
+        if(seriesContext!==context||pendingRoute)throw Error('제품 화면이 변경되었습니다. 현재 제품에서 다시 수정해 주세요.');
+        standardSelections=selections;standardState=next;standardProduct=null;removeFaq();
+        document.getElementById('hb-price').replaceChildren();await paintStandard();focusQuestion();
+        if(reset)S.toast('변경한 옵션과 조합할 수 있도록 뒤 질문을 다시 선택해 주세요.');
+      }});
+  }
   function decimalKey(value) {
     const match = String(value ?? '').trim().match(/^([+-]?)(\d*\.?\d+)(?:[eE]([+-]?\d+))?$/);
     if (!match) return null;
@@ -602,8 +623,8 @@
       if(added){node=document.createElement('article');node.dataset.groupId=q.groupId;thread.append(node);}
       const signature=JSON.stringify([complete,q,selected?.key]);if(node._hbSignature===signature)continue;
       const oldHeight=node.getBoundingClientRect().height;node._hbSignature=signature;node.inert=!complete&&!!stepLoading;node.className='hb-question '+(complete?'is-complete':'is-current');
-      node.innerHTML=`<header class="hb-question-heading"><span class="hb-eyebrow">STEP ${String(index+1).padStart(2,'0')} · ${e(q.label)}</span><span class="hb-question-state">${complete?'<span>선택 완료</span><button type="button" data-edit>이 질문부터 초기화</button>':'선택 중'}</span></header><h2 tabindex="-1">${e(q.question||q.label)}</h2><div class="hb-question-body"></div>`;
-      if(complete){const help=selected&&!selected.absent?S.answerMedia(q,{choices:selected.choices,fields:selected.inputs},assets):'';node.querySelector('.hb-question-body').innerHTML=`<div class="hb-response"><span class="hb-response-label">확정하신 내용</span><p>${e(selected?.label)}</p>${S.help(q,list(q.assetIds).map(id=>assets.get(id)).filter(Boolean),'질문 안내')}${help}</div>`;node.querySelector('[data-edit]').onclick=()=>resetStandard(q.groupId);}
+      node.innerHTML=`<header class="hb-question-heading"><span class="hb-eyebrow">STEP ${String(index+1).padStart(2,'0')} · ${e(q.label)}</span><span class="hb-question-state">${complete?'<span>선택 완료</span><button type="button" data-edit>답변 수정</button>':'선택 중'}</span></header><h2 tabindex="-1">${e(q.question||q.label)}</h2><div class="hb-question-body"></div>`;
+      if(complete){const help=selected&&!selected.absent?S.answerMedia(q,{choices:selected.choices,fields:selected.inputs},assets):'';node.querySelector('.hb-question-body').innerHTML=`<div class="hb-response"><span class="hb-response-label">확정하신 내용</span><p>${e(selected?.label)}</p>${S.help(q,list(q.assetIds).map(id=>assets.get(id)).filter(Boolean),'질문 안내')}${help}</div>`;node.querySelector('[data-edit]').onclick=()=>editStandardQuestion(q);}
       else mountStandardQuestion(node,q);
       motions.push(reveal(node,added?0:oldHeight));
     }
@@ -722,7 +743,7 @@
   function compactQuestionMedia(root) {
     if (!root) return;
     root.querySelectorAll('[data-pm-gallery]').forEach(gallery => {
-      const previews = [...gallery.querySelectorAll('[data-pm-image]')];
+      const previews = [...gallery.querySelectorAll('[data-pm-image]:not([data-pm-zoom])')];
       if (!previews.length) return;
       const question = gallery.closest('.hb-question');
       if (gallery.classList.contains('pm-media')) {
@@ -751,7 +772,7 @@
     if (!visibleImage) { hint?.remove(); return; }
     if (!hint) {
       hint = document.createElement('p'); hint.className = 'hb-image-hint';
-      hint.textContent = '이미지를 누르면 크게 볼 수 있습니다.';
+      hint.textContent = question.querySelector('.pm-answer-choice') ? '이미지를 누르면 선택됩니다. 돋보기 버튼으로 크게 볼 수 있습니다.' : '이미지를 누르면 크게 볼 수 있습니다.';
       question.querySelector(':scope > h2').after(hint);
     }
   }
@@ -790,6 +811,19 @@
       await paintProcess(); focusQuestion();
     }, '이 질문부터 이후 선택을 초기화하고 있습니다.', 'question');
   }
+  function editSingleQuestion(state) {
+    if(running||uploadCount)return;
+    const sourceProduct=product,done=[...completed];
+    return S.editSingleAnswer({state,answers:S.copy(answers),evaluation,completed:done,assets,process:sourceProduct.process,testOnly:true,
+      isCurrent:()=>product===sourceProduct&&!pendingRoute,onBusy:on=>{running=on;if(!on&&pendingRoute){pendingRoute=false;run(route);}},
+      evaluate:next=>request(`/products/${sourceProduct.id}/customer-evaluate`,'POST',next),
+      onCommit:async(next,result)=>{
+        if(product!==sourceProduct||pendingRoute)throw Error('제품 선택이 변경되었습니다. 다시 수정해 주세요.');
+        answers=next;completed=done;evaluation=result;
+        document.getElementById('hb-price').replaceChildren();
+        await paintProcess();focusQuestion();
+      }});
+  }
   function questionShell(state, index) {
     const node = document.createElement('article');
     node.className = 'hb-question'; node.dataset.questionKey = state.question.key;
@@ -806,8 +840,9 @@
       if(product!==sourceProduct)throw Error('제품 선택이 변경되었습니다. 현재 제품에서 배치를 다시 열어주세요.');
       const result=ProductDiagram.validate(c,msg.answer.diagram,evaluation.answers,fields.map(f=>f.key),false,fields);
       if(result.errors.length)throw Error(result.errors.join(' / '));
-      const next=prunedFrom(q.key);next[q.key]={...S.copy(msg.answer),fields:result.counts};
-      const done=beforeQuestion(q.key);
+      const dependent=S.questionAffectsFollowing(product.process,q.key);
+      const next=dependent?prunedFrom(q.key):S.copy(answers);next[q.key]={...S.copy(msg.answer),fields:result.counts};
+      const done=dependent?beforeQuestion(q.key):completed.filter(key=>key!==q.key);
       void run(async()=>{
         const evaluated=await request(`/products/${sourceProduct.id}/customer-evaluate`,'POST',next);
         if(pendingRoute||product!==sourceProduct)return;
@@ -825,8 +860,8 @@
     const height = node.getBoundingClientRect().height;
     node._hbComplete = signature; node.classList.remove('is-current', 'hb-current', 'is-loading'); node.classList.add('is-complete');
     node.removeAttribute('id'); node.inert = false;
-    const key = state.question.key;
-    node.querySelector('.hb-question-state').innerHTML = `<span>선택 완료</span><button type="button" data-edit="${e(key)}" aria-label="${e(state.question.labels.customer)} 이 질문부터 초기화">이 질문부터 초기화</button>`;
+    const key = state.question.key, affects=S.questionAffectsFollowing(product.process,key), editLabel=affects?'이 질문부터 다시 선택':'이 답변만 수정';
+    node.querySelector('.hb-question-state').innerHTML = `<span>선택 완료</span><button type="button" data-edit="${e(key)}" aria-label="${e(state.question.labels.customer)} ${editLabel}">${editLabel}</button>`;
     node.querySelector('h2').textContent = state.question.question || state.question.labels.customer;
     const diagram=!!state.answer?.diagram&&!!product.process?.diagrams?.[key];
     node.querySelector('.hb-question-body').innerHTML = diagram
@@ -834,7 +869,7 @@
       : `<div class="hb-response"><span class="hb-response-label">선택하신 내용</span><p>${e(S.answerText(state.question, state.answer, assets)) || '선택하지 않음'}</p>${S.help(state.question,list(state.question.assetIds).map(id=>assets.get(id)).filter(Boolean),'질문 참고자료')}${S.answerNotices(state.question, state.answer, state, product.process).map(t => S.guideHtml(state.question,t,product.process)).join('')}${S.answerMedia(state.question, state.answer, assets)}</div>`;
     const editPlacement=node.querySelector('[data-pd-answer]');
     if(editPlacement){editPlacement.disabled=running;editPlacement.onclick=()=>editCompletedDiagram(state);}
-    node.querySelector('[data-edit]').onclick = () => resetQuestion(key);
+    node.querySelector('[data-edit]').onclick = () => affects ? resetQuestion(key) : diagram ? editCompletedDiagram(state) : editSingleQuestion(state);
     return reveal(node, height);
   }
   function mountCurrent(node, state, index, attemptedKey) {
@@ -1010,5 +1045,6 @@
   };
   document.getElementById('hb-motion-toggle').textContent = document.body.dataset.motion === 'reduced' ? '부드러운 모션 켜기' : '모션 줄이기';
   document.getElementById('hb-motion-toggle').setAttribute('aria-pressed', String(document.body.dataset.motion === 'reduced'));
+  S.catalogMenu({root:ROOT,load:custom=>request('/customer-collections?nonStandard='+custom)});
   run(route, '히든바스 컬렉션을 불러오고 있습니다.');
 })(window.PMS);

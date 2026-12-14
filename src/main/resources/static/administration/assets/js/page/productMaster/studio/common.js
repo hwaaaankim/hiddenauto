@@ -830,6 +830,33 @@
       });
     };
   };
+  S.optionBadge = (badge) => {
+    const text = String(badge?.text || '').normalize('NFC').trim();
+    if (!text || Array.from(text).length > 6) return '';
+    const color = (v, fallback) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : fallback;
+    const shape = ['PILL','ROUND','RECT'].includes(badge.shape) ? badge.shape.toLowerCase() : 'pill';
+    return `<span class="pm-option-badge is-${shape}" style="color:${color(badge.textColor,'#000000')};background-color:${color(badge.backgroundColor,'#ffffff')}">${S.e(text)}</span>`;
+  };
+  S.badgeFields = (owner, path) => {
+    owner.badge ||= {text:'',shape:'PILL',textColor:'#000000',backgroundColor:'#ffffff'};
+    return `<section class="pm-badge-editor"><strong>선택지 뱃지 <small>선택사항 · 1~6글자</small></strong><div class="pms-form-grid two">${S.field('뱃지 문구',path+'.badge.text',owner.badge.text,'text','maxlength="12" placeholder="예: 추천, BEST"')}${S.select('뱃지 형태',path+'.badge.shape',owner.badge.shape || 'PILL',{PILL:'타원형 (기본)',ROUND:'둥근 사각형',RECT:'사각형'})}${S.field('글자 색상',path+'.badge.textColor',owner.badge.textColor || '#000000','color')}${S.field('배경 색상',path+'.badge.backgroundColor',owner.badge.backgroundColor || '#ffffff','color')}</div><p class="pm-badge-preview" data-badge-preview="${S.e(path)}">${S.optionBadge(owner.badge)}</p><small>문구를 비우면 뱃지를 표시하지 않습니다.</small></section>`;
+  };
+  S.checkBadge = (badge) => {
+    const text = String(badge?.text || '').normalize('NFC').trim();
+    return text && (Array.from(text).length > 6 || /[\u0000-\u001f\u007f-\u009f]/.test(text)) ? '뱃지 문구는 줄바꿈 없이 1~6글자로 입력해 주세요.' : null;
+  };
+  S.bindBadgePreviews = (root, read) => {
+    root._pmBadgeBinding?.abort();root._pmBadgeBinding=new AbortController();
+    const update=event=>{
+      const path=event.target.dataset.path;
+      if(!path?.includes('.badge.'))return;
+      queueMicrotask(()=>{
+        const base=path.split('.badge.')[0],target=[...root.querySelectorAll('[data-badge-preview]')].find(n=>n.dataset.badgePreview===base);
+        if(target)target.innerHTML=S.optionBadge(read(base)?.badge);
+      });
+    };
+    for(const type of ['input','change'])root.addEventListener(type,update,{signal:root._pmBadgeBinding.signal});
+  };
   S.inputAnswer = (q, answer = {}, disabled = false, assets = new Map(), testOnly = false) => {
     const choices = answer.choices || [], fields = answer.fields || {};
     const resolve = (id) => assets instanceof Map ? assets.get(id) : assets?.[id];
@@ -842,7 +869,7 @@
         const name = c.labels?.customer || c.key;
         const conflicts = (q.choices || []).filter(other => (c.excludes || []).includes(other.key) || (other.excludes || []).includes(c.key)).map(other => other.key);
         const initiallyLocked = !disabled && !choices.includes(c.key) && conflicts.some(key => choices.includes(key));
-        return `<article class="pm-answer-choice" data-choice-key="${S.e(c.key)}"><label class="pms-check"><input type="${q.control === "RADIO" ? "radio" : "checkbox"}" name="q-${S.e(q.key)}" data-answer-choice="${S.e(c.key)}" data-exclusive="${S.e(JSON.stringify(conflicts))}" ${initiallyLocked ? 'data-choice-lock="true" disabled' : ""} ${choices.includes(c.key) ? "checked" : ""} ${disabled ? "disabled" : ""}><span>${S.e(name)}</span></label>${S.help ? S.help(c, (c.assetIds || []).map(resolve).filter(Boolean), name + " 안내") : ""}</article>`;
+        return `<article class="pm-answer-choice" data-choice-key="${S.e(c.key)}">${S.optionBadge(c.badge)}<label class="pms-check"><input type="${q.control === "RADIO" ? "radio" : "checkbox"}" name="q-${S.e(q.key)}" data-answer-choice="${S.e(c.key)}" data-exclusive="${S.e(JSON.stringify(conflicts))}" ${initiallyLocked ? 'data-choice-lock="true" disabled' : ""} ${choices.includes(c.key) ? "checked" : ""} ${disabled ? "disabled" : ""}><span>${S.e(name)}</span></label>${S.help ? S.help(c, (c.assetIds || []).map(resolve).filter(Boolean), name + " 안내") : ""}</article>`;
       }).join("")}</div>`;
     }
     function fieldHtml(f) {

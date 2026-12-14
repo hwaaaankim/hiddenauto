@@ -41,6 +41,7 @@ public class ProductStudioService {
   private final SubcategoryMembers categoryMembers;
   private final ProductOrderCompanyService orderCompanies;
   private final ProductStudioJson json;
+  private final ProductSeriesPresentationService seriesPresentations;
   // Deferred to avoid the pricing -> studio -> pricing constructor dependency cycle.
   private final ObjectProvider<ProductPricingService> pricing;
   private final EntityManager entityManager;
@@ -405,6 +406,21 @@ public class ProductStudioService {
                   .limit(10)
                   .collect(Collectors.joining(", "))
               + ". 미리보기를 다시 열어 중복 행을 삭제해 주세요.");
+    // Validate and lock presentation edits before moving any staged product files.
+    if (!list(request.seriesPresentations()).isEmpty()) {
+      if (plan.custom()) throw new IllegalArgumentException("비규격 제품에는 대표가격을 설정할 수 없습니다.");
+      Long categoryGroup = plan.groups().stream().filter(g -> g.getSystemRole() == ProductAttributeRole.CATEGORY).findFirst().orElseThrow().getId();
+      Long seriesGroup = plan.groups().stream().filter(g -> g.getSystemRole() == ProductAttributeRole.SERIES).findFirst().orElseThrow().getId();
+      Set<String> registeredPairs = new HashSet<>();
+      for (var selection : selections) {
+        var category = selection.stream().filter(v -> v.groupId().equals(categoryGroup)).findFirst().orElseThrow();
+        var series = selection.stream().filter(v -> v.groupId().equals(seriesGroup)).findFirst().orElseThrow();
+        category.valueIds().forEach(c -> series.valueIds().forEach(s -> registeredPairs.add(c+":"+s)));
+      }
+      for (var edit : request.seriesPresentations()) if (edit == null || !registeredPairs.contains(edit.categoryValueId()+":"+edit.seriesValueId()))
+        throw new IllegalArgumentException("이번에 등록할 대분류·시리즈에만 대표가격을 적용할 수 있습니다.");
+      seriesPresentations.save(request.seriesPresentations(),actor);
+    }
     List<Long> ids = new ArrayList<>();
     for (int i = 0; i < request.rows().size(); i++) {
       RegistrationRow row = request.rows().get(i);
@@ -1269,7 +1285,7 @@ public class ProductStudioService {
                               attributes.labelsOf(x),
                               attributes.namePart(x),
                               List.of(),
-                              x.getAnswerGuide(), x.getHelpDisplay()))
+                              x.getAnswerGuide(), x.getHelpDisplay(), null, null, ProductOptionBadge.read(x.getOptionBadgeJson(), json)))
                   .toList()
               : List.of();
       questions.add(
@@ -1383,6 +1399,23 @@ public class ProductStudioService {
       return new Validation(
           false, false, 0, List.of(new Issue("ERROR", "PRODUCT", "프로세스", e.getMessage())));
     }
+  }
+
+  /** Safe presentation edit even when actual SKUs lock the process definition. */
+  @Transactional
+  public ProductView saveOptionBadges(Long id, OptionBadgesSave save, String actor) {
+    if (save == null) throw new IllegalArgumentException("뱃지 저장 정보가 필요합니다.");
+    ProductMaster p = products.findForUpdate(id).orElseThrow(() -> new NoSuchElementException("제품을 찾을 수 없습니다."));
+    ProductStudioAttributeService.version(save.version(),p.getRowVersion());
+    if (!p.isNonStandard()) throw new IllegalArgumentException("규격 옵션 뱃지는 공통 그룹·옵션 관리에서 수정해 주세요.");
+    Process current = normalizeProcess(p,readProcess(p));
+    Process changed = ProductOptionBadge.apply(current,save.badges());
+    // Preserves the exact existing pricing identity and every stored actual-product answer.
+    if (!ProductPricingCompatibility.fingerprint(current,fixedAnswers(p)).equals(ProductPricingCompatibility.fingerprint(changed,fixedAnswers(p))))
+      throw new IllegalStateException("뱃지 외의 프로세스 변경은 저장할 수 없습니다.");
+    p.setStudioProcessJson(json.write(changed));p.setUpdatedBy(actor);p.setUpdatedAt(LocalDateTime.now());
+    products.flush();
+    return view(p,true);
   }
 
   @Transactional
@@ -1584,7 +1617,7 @@ public class ProductStudioService {
             .ifPresent(v -> ids.addAll(v.assets().stream().map(AssetView::id).toList()));
         choices.add(
             new Choice(
-                c.key(), customer(c.labels()), null, ids.stream().distinct().toList(), c.guide(), c.helpDisplay(), c.numericValue(), c.excludes()));
+                c.key(), customer(c.labels()), null, ids.stream().distinct().toList(), c.guide(), c.helpDisplay(), c.numericValue(), c.excludes(), ProductOptionBadge.normalize(c.badge())));
       }
       safe.add(
           new Question(

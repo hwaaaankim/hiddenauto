@@ -91,6 +91,8 @@ public final class ProductPricingCompatibility {
         for (java.lang.reflect.RecordComponent component : value.getClass().getRecordComponents())
           if (!Set.of("helpDisplay", "confirmationMessage").contains(component.getName())) {
             String key = component.getName();
+            // Badges never alter an answer, a branch, or a price. Preserve pre-badge identities.
+            if (value instanceof Choice && "badge".equals(key)) continue;
             if ("placeholder".equals(key) && (r5 || !(value instanceof Field field && field.useDefault()))) continue;
             Object item = component.getAccessor().invoke(value);
             // The pre-unit schema already meant 1mm. Keep existing pricing identities valid.

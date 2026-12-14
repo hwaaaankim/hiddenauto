@@ -22,10 +22,11 @@ public class ProductStorefrontService {
   private final ProductStudioJson json;
   private final ProductPricingService pricing;
   private final ProductOrderCompanyService orderCompanies;
+  private final ProductSeriesPresentationService seriesPresentations;
 
   public ProductStorefrontService(ProductStudioCustomerService customer, ProductStudioService studio,
       ProductStudioAssetService assets, ProductMasterCodeService codes, ProductStudioJson json,
-      ProductPricingService pricing, ProductOrderCompanyService orderCompanies) {
+      ProductPricingService pricing, ProductOrderCompanyService orderCompanies, ProductSeriesPresentationService seriesPresentations) {
     this.customer = customer;
     this.studio = studio;
     this.assets = assets;
@@ -33,10 +34,11 @@ public class ProductStorefrontService {
     this.json = json;
     this.pricing = pricing;
     this.orderCompanies = orderCompanies;
+    this.seriesPresentations = seriesPresentations;
   }
 
   public record SeriesCard(String key, String categoryKey, String category, String series,
-      boolean nonStandard, Long productId, long total, List<AssetView> assets) {}
+      boolean nonStandard, Long productId, long total, List<AssetView> assets, BigDecimal representativePrice, String priceText) {}
   public record Collection(String key, String category, List<SeriesCard> series) {}
   public record SeriesDetail(SeriesCard series,ProductView representative,List<ProductCard> products,
       Configuration initialConfiguration) {
@@ -86,8 +88,9 @@ public class ProductStorefrontService {
     }
     var covers=assets.ownedBatch("PRODUCT",matched.stream().map(entry -> entry.getValue().get(0).getId()).toList());
     Map<String,List<SeriesCard>> categories=new LinkedHashMap<>();
+    var displayPrices = nonStandard ? Map.<String,ProductSeriesPresentationService.View>of() : seriesPresentations.index();
     for (var entry:matched) {
-      SeriesCard card=seriesCard(data,entry,nonStandard,covers.getOrDefault(entry.getValue().get(0).getId(),List.of()));
+      SeriesCard card=seriesCard(data,entry,nonStandard,covers.getOrDefault(entry.getValue().get(0).getId(),List.of()), displayPrices);
       categories.computeIfAbsent(card.categoryKey(),k -> new ArrayList<>()).add(card);
     }
     return categories.entrySet().stream().map(entry ->
@@ -95,16 +98,18 @@ public class ProductStorefrontService {
   }
 
   private SeriesCard seriesCard(ProductStudioCustomerService.ShowroomData data,
-      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard,List<AssetView> cover) {
+      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard,List<AssetView> cover, Map<String,ProductSeriesPresentationService.View> displayPrices) {
     Map<Long, String> path = data.paths().get(entry.getKey());
     var category = path.entrySet().stream()
         .filter(p -> "CATEGORY".equals(data.groups().get(p.getKey()).role())).findFirst().orElseThrow();
+    var series = path.entrySet().stream().filter(p -> "SERIES".equals(data.groups().get(p.getKey()).role())).findFirst().orElseThrow();
+    var display = nonStandard ? null : displayPrices.get(category.getValue()+"|"+series.getValue());
     var names = data.names().get(entry.getKey());
     ProductMaster first = entry.getValue().get(0);
     return new SeriesCard(entry.getKey(), category.getKey() + ":" + category.getValue(),
         names.get("CATEGORY"), names.get("SERIES"), nonStandard, first.getId(),
         entry.getValue().size(), cover.stream()
-            .filter(AssetView::image).limit(1).toList());
+            .filter(AssetView::image).limit(1).toList(), display == null ? null : display.price(), display == null ? "" : display.suffix());
   }
 
   private Map.Entry<String, List<ProductMaster>> bucket(
@@ -195,7 +200,7 @@ public class ProductStorefrontService {
     }
     // Standard prices are deliberately withheld until all configuration questions are answered.
     var cover=assets.owned("PRODUCT",entry.getValue().get(0).getId());
-    return new SeriesDetail(seriesCard(data,entry,anchor.isNonStandard(),cover),
+    return new SeriesDetail(seriesCard(data,entry,anchor.isNonStandard(),cover,anchor.isNonStandard()?Map.of():seriesPresentations.index()),
         activeOnly?studio.customerDetail(productId):studio.detail(productId),
         anchor.isNonStandard()?cards(data,entry.getValue()):List.of(),
         activeOnly && !anchor.isNonStandard()?configuration(data,entry.getValue(),Map.of()):null);
@@ -363,7 +368,7 @@ public class ProductStorefrontService {
     Set<String> usedChoices = options.stream().flatMap(option -> option.choices().stream()).collect(Collectors.toSet());
     List<Choice> choices = g.values().stream().filter(value -> value.active() && usedChoices.contains(value.key()))
         .map(value -> new Choice(value.key(), value.labels(), value.namePart(),
-            value.assets().stream().map(AssetView::id).toList(), value.guide(), value.helpDisplay(), null, value.excludes())).toList();
+            value.assets().stream().map(AssetView::id).toList(), value.guide(), value.helpDisplay(), null, value.excludes(), value.badge())).toList();
     List<StandardOption> present = options.stream().filter(o -> !o.absent()).toList();
     Set<String> usedFields = present.stream().flatMap(o -> o.inputs().keySet().stream()).collect(Collectors.toSet());
     List<Field> fields = g.fields().stream().filter(f -> usedFields.contains(f.key()))

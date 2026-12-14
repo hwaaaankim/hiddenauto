@@ -253,6 +253,7 @@ public final class ProductStudioEngine {
                     && keys.add(c.key()),
                 "보기 value가 중복되거나 올바르지 않습니다.");
             labels(c.labels(), q.fixed() ? 200 : 120);
+            ProductOptionBadge.normalize(c.badge());
             require(text(c.guide()).length() <= 2000, "안내메시지는 2,000자 이하입니다.");
             require(text(c.namePart()).length() <= 160, "제품명 구성 문자는 160자 이하입니다.");
           }
@@ -627,7 +628,7 @@ public final class ProductStudioEngine {
 
   public static List<Issue> questionStructure(Question q) {
     if(q==null)return List.of(new Issue("ERROR","QUESTION","질문","질문 정보를 입력해 주세요."));
-    List<Choice> choices=list(q.choices()).stream().map(c -> c==null?null:new Choice(c.key(),c.labels(),c.namePart(),c.assetIds(),c.guide(),c.helpDisplay(),null,c.excludes())).toList();
+    List<Choice> choices=list(q.choices()).stream().map(c -> c==null?null:new Choice(c.key(),c.labels(),c.namePart(),c.assetIds(),c.guide(),c.helpDisplay(),null,c.excludes(),c.badge())).toList();
     Question shape=new Question(q.key(),q.groupId(),q.labels(),q.control(),q.fixed(),q.visible(),q.required(),q.requireRule(),q.question(),q.guide(),choices,q.fields(),q.assetIds(),q.numberCases(),q.preset(),q.helpDisplay());
     List<Issue> issues=new ArrayList<>(structure(new Process(2,List.of(shape),List.of())));
     if(issues.isEmpty())issues.addAll(ProductStudioArithmetic.localStructure(q));

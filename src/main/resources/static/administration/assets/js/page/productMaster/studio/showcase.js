@@ -61,6 +61,23 @@
       const message = img.parentElement.querySelector("[data-pm-media-unavailable]");
       if (message) message.hidden = false;
     }, true);
+    const prepareZoom = () => root.querySelectorAll('.pm-answer-choice [data-pm-image]:not([data-pm-zoom]):not([data-choice-image])').forEach(button => {
+      button.dataset.choiceImage = 'true';
+      const wrap = document.createElement('div'); wrap.className = 'pm-choice-image-wrap';
+      button.before(wrap); wrap.append(button);
+      const zoom = document.createElement('button'); zoom.type = 'button'; zoom.className = 'pm-choice-zoom';
+      zoom.dataset.pmImage = button.dataset.pmImage; zoom.dataset.pmZoom = 'true';
+      zoom.setAttribute('aria-label',button.getAttribute('aria-label') || '이미지 확대'); zoom.title = '이미지 확대';
+      zoom.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M10 7v6M7 10h6"/></svg>';
+      wrap.append(zoom);
+      button.setAttribute('aria-label','이 이미지의 옵션 선택');
+      button.closest('.pm-media')?.querySelector('.pm-media-caption small')?.replaceChildren(document.createTextNode('이미지 클릭: 선택 · 돋보기: 확대'));
+    });
+    prepareZoom();
+    const observer = new MutationObserver(prepareZoom);
+    observer.observe(root,{childList:true,subtree:true});
+    // Dialogs are removed on close; disconnect their observers as well.
+    if (root.tagName === 'DIALOG') root.addEventListener('close',()=>observer.disconnect(),{once:true});
     root.addEventListener("click", (event) => {
       if (event._pmMediaHandled) return;
       const help = event.target.closest('[data-pm-help]');
@@ -70,8 +87,22 @@
         const dialog = S.dialog(data.title, S.help({guide:data.guide}, data.files, data.title));
         S.bindMedia(dialog); return;
       }
+      const card=event.target.closest('.pm-answer-choice');
+      if(card&&!event.target.closest('button,a,label,input,select,textarea,[data-pm-image]')){
+        const input=card.querySelector('input[data-answer-choice]');
+        if(input&&!input.disabled&&!card.closest('[inert]')){event.preventDefault();event.stopPropagation();event._pmMediaHandled=true;input.click();}
+        return;
+      }
       const button = event.target.closest("[data-pm-image]");
       if (!button || !root.contains(button)) return;
+      const option = button.closest('.pm-answer-choice');
+      const input = option?.querySelector('input[data-answer-choice]');
+      if (input && !event.target.closest('[data-pm-zoom]')) {
+        event.preventDefault(); event.stopPropagation(); event._pmMediaHandled = true;
+        if (!input.disabled && !option.closest('[inert]')) input.click();
+        return;
+      }
+      event.preventDefault(); event.stopPropagation();
       event._pmMediaHandled = true;
       const album = button.closest("[data-pm-gallery]");
       if (!album) return;

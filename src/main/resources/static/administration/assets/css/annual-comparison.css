@@ -24,3 +24,28 @@
 @media(prefers-reduced-motion:reduce){.annual-loading-track span{animation:none;transform:translateX(85%)}}
 .annual-comparison-page #annualLoading{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));z-index:1050;margin:0;box-shadow:0 8px 26px #1f456526}
 .annual-comparison-page .annual-downloads .btn{min-width:165px}.annual-comparison-page .annual-filter-footer .btn{min-width:90px}.annual-comparison-page #annualDetailsModal .modal-footer .btn{min-width:85px}
+
+.annual-explore { color:#243246;border:1px solid #dce3ee;border-radius:8px;padding:0;width:min(1280px,calc(100vw - 40px));max-width:calc(100vw - 40px);max-height:calc(100svh - 40px);margin:auto;box-shadow:0 24px 80px #11223330; }
+.annual-explore::backdrop { background:#16243c70; }
+.annual-explore-head,.annual-explore-foot { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 22px;background:#f8fafc; }
+.annual-explore-head { border-bottom:1px solid #dce3ee; }
+.annual-explore-head h2 { margin:0;font-size:19px;line-height:1.5; }
+.annual-explore button,.annual-explore select { font:inherit;border:1px solid #d2dbe8;background:#fff;border-radius:5px;padding:7px 12px;min-height:36px;cursor:pointer; }
+.annual-explore button:hover:not(:disabled) { border-color:#2563eb;background:#eff6ff; }
+.annual-explore button:disabled { opacity:.5;cursor:default; }
+.annual-explore-body { padding:20px 22px;max-height:calc(100svh - 190px);overflow:auto; }
+.annual-explore-controls,.annual-explore-crumbs,.annual-explore-choices { display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:14px 0; }
+.annual-explore-controls { justify-content:space-between; }
+.annual-explore-choices label { display:flex;align-items:center;gap:6px;font-size:12px;padding:5px 8px;border-left:3px solid var(--annual-item-color);background:#f8fafc;border-radius:3px; }
+.annual-explore-choices input { accent-color:var(--annual-item-color); }
+.annual-explore-chart { position:relative;height:370px;margin:12px 0 20px; }
+.annual-explore .annual-table { min-width:650px; }
+.annual-explore .annual-table th,.annual-explore .annual-table td { vertical-align:middle; }
+.annual-explore .annual-table small { display:block;font-size:11px;color:#64748b; }
+.annual-explore-foot { justify-content:flex-end;border-top:1px solid #dce3ee; }
+.annual-explore [hidden] { display:none!important; }
+.annual-explore :focus-visible { outline:2px solid #2563eb;outline-offset:3px; }
+@media(max-width:600px){.annual-explore{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100svh - 16px);}.annual-explore-head,.annual-explore-foot,.annual-explore-body{padding:12px;}.annual-explore-head h2{font-size:16px;}}
+/* Confine wide charts/tables to their own scroll areas, including dialogs outside the page wrapper. */
+.annual-explore-body { overflow-x:hidden; }
+.annual-explore .annual-chart-scroll,.annual-explore .annual-table-scroll { display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain; }

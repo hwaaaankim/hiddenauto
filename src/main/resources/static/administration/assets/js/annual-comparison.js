@@ -49,6 +49,7 @@
         el("annualLoading").hidden = !busy && !exporting && loadingKind !== "prepare";
         el("annualLoadingText").textContent = ({prepare:"조회 조건을 준비하고 있습니다…",query:"선택한 연도와 조건으로 집계하고 있습니다…",page:"조회 결과의 다음 페이지를 불러오고 있습니다…",excel:"전체 조회 결과로 엑셀을 생성하고 있습니다…",a4:"선택 연도를 나누어 A4 보고서를 생성하고 있습니다…"})[loadingKind] || "처리 중입니다…";
         el("annualTotals").setAttribute("aria-busy", String(busy));
+        el("annualExplore").disabled = busy || exporting || !result;
         for (const id of ["annualExcel","annualA4"]) el(id).disabled = busy || exporting || changed || !result;
         el("annualPrev").disabled = busy || !result || result.page === 0;
         el("annualNext").disabled = busy || !result || (result.page + 1) * result.size >= result.totalRows;
@@ -142,6 +143,7 @@
         el("annualPage").textContent=data.totalRows?number(data.page+1)+" / "+number(Math.ceil(data.totalRows/data.size))+"페이지 · 전체 "+number(data.totalRows)+"개":"0개";
         selectView(view,false);dirty();remember();
     }
+    el('annualExplore').onclick=()=>window.AnnualExplore.open({api,domain,request:copy(applied)});
     function draw() {
         chart?.destroy();chart=null;if(!result)return;
         const monthly=view==="MONTHLY", horizontal=chartType==="HORIZONTAL";

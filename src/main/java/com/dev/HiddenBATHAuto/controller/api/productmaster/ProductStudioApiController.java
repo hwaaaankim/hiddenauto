@@ -26,6 +26,13 @@ public class ProductStudioApiController {
   private final ProductStudioCustomerService customer;
   private final ProductOrderCompanyService orderCompanies;
   private final ProductStorefrontService storefront;
+  private final ProductSeriesPresentationService seriesPresentations;
+  @GetMapping("/series-presentations")
+  public ApiResponse<?> seriesPresentations() { return ApiResponse.ok(seriesPresentations.all()); }
+  @PutMapping("/series-presentations")
+  public ApiResponse<?> saveSeriesPresentations(@RequestBody List<ProductSeriesPresentationService.Edit> edits, Principal actor) {
+    return ApiResponse.ok(seriesPresentations.save(edits,actor.getName()));
+  }
   private final com.dev.HiddenBATHAuto.repository.productmaster.ProductMasterRepository products;
 
   private final SubcategoryMembers categoryMembers;
@@ -248,6 +255,11 @@ public class ProductStudioApiController {
   public ApiResponse<Evaluation> customerEvaluate(
       @PathVariable Long id, @RequestBody java.util.Map<String, Answer> answers, Principal p) {
     return ApiResponse.ok(service.evaluateCustomerPreview(id, answers, p.getName()));
+  }
+
+  @PutMapping("/products/{id}/option-badges")
+  public ApiResponse<ProductView> optionBadges(@PathVariable Long id, @RequestBody OptionBadgesSave save, Principal actor) {
+    return ApiResponse.ok(service.saveOptionBadges(id,save,actor.getName()));
   }
 
   @PutMapping("/products/{id}/process")

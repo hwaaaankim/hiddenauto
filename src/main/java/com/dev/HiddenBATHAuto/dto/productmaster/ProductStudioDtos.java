@@ -181,9 +181,17 @@ public final class ProductStudioDtos {
   public record ArithmeticToken(String kind, String groupKey, String fieldKey, BigDecimal value) {}
   public record NumericValue(List<ArithmeticToken> expression) {}
 
+  public record OptionBadge(String text, String shape, String textColor, String backgroundColor) {}
+  public record OptionBadgeEdit(String questionKey, String choiceKey, OptionBadge badge) {}
+  public record OptionBadgesSave(Long version, List<OptionBadgeEdit> badges) {}
+
   public record Choice(
       String key, Labels labels, String namePart, List<String> assetIds, String guide, String helpDisplay, NumericValue numericValue,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) List<String> excludes) {
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) List<String> excludes,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) OptionBadge badge) {
+    public Choice(String key, Labels labels, String namePart, List<String> assetIds, String guide, String helpDisplay, NumericValue numericValue, List<String> excludes) {
+      this(key, labels, namePart, assetIds, guide, helpDisplay, numericValue, excludes, null);
+    }
     public Choice(String key, Labels labels, String namePart, List<String> assetIds, String guide, String helpDisplay, NumericValue numericValue) {
       this(key, labels, namePart, assetIds, guide, helpDisplay, numericValue, null);
     }
@@ -266,7 +274,10 @@ public final class ProductStudioDtos {
   }
 
   public record ValueEdit(
-      Long id, Long version, Labels labels, String namePart, boolean active, String guide, String helpDisplay, List<String> excludes) {
+      Long id, Long version, Labels labels, String namePart, boolean active, String guide, String helpDisplay, List<String> excludes, OptionBadge badge) {
+    public ValueEdit(Long id, Long version, Labels labels, String namePart, boolean active, String guide, String helpDisplay, List<String> excludes) {
+      this(id,version,labels,namePart,active,guide,helpDisplay,excludes,null);
+    }
     public ValueEdit(
       Long id, Long version, Labels labels, String namePart, boolean active, String guide) {
       this(id, version, labels, namePart, active, guide, "ALWAYS", null);
@@ -285,7 +296,10 @@ public final class ProductStudioDtos {
       String namePart,
       boolean active,
       List<AssetView> assets,
-      String guide, String helpDisplay, List<String> excludes) {
+      String guide, String helpDisplay, List<String> excludes, OptionBadge badge) {
+    public ValueView(Long id,long version,String key,Labels labels,String namePart,boolean active,List<AssetView> assets,String guide,String helpDisplay,List<String> excludes) {
+      this(id,version,key,labels,namePart,active,assets,guide,helpDisplay,excludes,null);
+    }
     public ValueView(
       Long id,
       long version,
@@ -457,7 +471,12 @@ public final class ProductStudioDtos {
   }
 
   public record RegisterRequest(
-      GenerateRequest generation, String definitionStamp, List<RegistrationRow> rows) {}
+      GenerateRequest generation, String definitionStamp, List<RegistrationRow> rows,
+      List<com.dev.HiddenBATHAuto.service.productmaster.ProductSeriesPresentationService.Edit> seriesPresentations) {
+    public RegisterRequest(GenerateRequest generation, String definitionStamp, List<RegistrationRow> rows) {
+      this(generation,definitionStamp,rows,null);
+    }
+  }
 
   public record ProductEdit(
       Long version,

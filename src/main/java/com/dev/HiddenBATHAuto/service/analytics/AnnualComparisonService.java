@@ -169,6 +169,16 @@ public class AnnualComparisonService {
     }
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AnnualComparisonResponse query(String domain, long owner, AnnualComparisonRequest input) {
+        return queryInternal(domain,owner,input,true);
+    }
+    /** Independent drill-down: never evicts the main page's export/paging snapshot. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AnnualComparisonResponse explore(String domain, AnnualComparisonRequest input) {
+        if (input == null || !("CATEGORY".equals(input.getDimension()) || ("SALES".equals(domain) ? "SERIES" : "REASON").equals(input.getDimension())))
+            throw bad("상세 비교의 대분류·시리즈·사례를 확인해 주세요.");
+        return queryInternal(domain,0,input,false);
+    }
+    private AnnualComparisonResponse queryInternal(String domain,long owner,AnnualComparisonRequest input,boolean retain) {
         AnnualComparisonRequest r = normalize(input, domain);
         Metric metric = metrics(domain).stream().filter(m -> m.code().equals(r.getMetric())).findFirst().orElseThrow();
         int minYear = r.getYears().stream().min(Integer::compare).orElseThrow(), maxYear = r.getYears().stream().max(Integer::compare).orElseThrow();
@@ -224,6 +234,7 @@ public class AnnualComparisonService {
         String generated = LocalDateTime.now(clock).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) + " KST";
         AnnualComparisonResponse full = new AnnualComparisonResponse(token, domain, "SALES".equals(domain) ? "연간 매출 비교" : "연간 AS 비교", generated,
                 r.copy(), metric, data.firstRecordedDate(), totals, change(totals), List.copyOf(months), List.copyOf(allRows), List.copyOf(allRows.subList(0, Math.min(10, allRows.size()))), allRows.size(), 0, r.getSize(), List.copyOf(scopes), List.copyOf(warnings));
+        if (!retain) return full;
         synchronized (snapshots) {
             prune();
             List<String> owned = snapshots.entrySet().stream().filter(e -> e.getValue().owner == owner).map(Map.Entry::getKey).toList();

@@ -205,7 +205,7 @@ public class ProductStudioAttributeService {
         namePart(v),
         v.isActive(),
         files,
-        v.getAnswerGuide(), v.getHelpDisplay(), json.list(v.getExcludedChoicesJson(), String.class));
+        v.getAnswerGuide(), v.getHelpDisplay(), json.list(v.getExcludedChoicesJson(), String.class), ProductOptionBadge.read(v.getOptionBadgeJson(), json));
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -365,6 +365,8 @@ public class ProductStudioAttributeService {
         continue;
       }
       checkLabels(item.labels(), i + ".", 120, inputErrors);
+      try { ProductOptionBadge.normalize(item.badge()); }
+      catch (IllegalArgumentException bad) { inputErrors.put(i + ".badge.text", bad.getMessage()); }
       if (text(item.namePart()).length() > 160)
         inputErrors.put(i + ".namePart", "제품명 구성 문자는 160자 이하입니다.");
       if (item.labels() != null) {
@@ -469,6 +471,7 @@ public class ProductStudioAttributeService {
         }
         v.setExcludedChoicesJson(json.write(request.excludes().stream().distinct().toList()));
       }
+      v.setOptionBadgeJson(json.write(ProductOptionBadge.normalize(request.badge())));
       v.setAnswerGuide(text(request.guide()));
       v.setHelpDisplay(helpDisplay(request.helpDisplay()));
       v.setActive(request.active());
