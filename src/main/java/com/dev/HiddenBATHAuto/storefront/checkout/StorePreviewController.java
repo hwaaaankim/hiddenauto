@@ -83,9 +83,7 @@ public class StorePreviewController {
             @RequestBody EvaluateRequest request) {
         long company = access.company(principal);
         preview.requireOrderable(id, access.company(principal));
-        var verified = studio.evaluate(id,
-                new com.dev.HiddenBATHAuto.dto.productmaster.ProductStudioDtos.EvaluateRequest(null, request.answers()),
-                preview.actor(company));
+        var verified = studio.evaluateCustomerVerified(id, request.answers(), preview.actor(company));
         if (!verified.complete()) {
             throw new IllegalArgumentException("현재 분기의 필수 질문을 먼저 완료해 주세요.");
         }

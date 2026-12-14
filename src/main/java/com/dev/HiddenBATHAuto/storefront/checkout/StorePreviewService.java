@@ -158,7 +158,7 @@ public class StorePreviewService {
             }
         }
         if (p.nonStandard()) {
-            var evaluation = studio.evaluate(p.id(), new com.dev.HiddenBATHAuto.dto.productmaster.ProductStudioDtos.EvaluateRequest(null, answers), actor(company));
+            var evaluation = studio.evaluateCustomerVerified(p.id(), answers, actor(company));
             evaluation.questions().stream().filter(q -> q.answer() != null && q.errors().isEmpty()
                     && (q.question().fixed() || (q.visible() && answers.containsKey(q.question().key())))).forEach(q -> {
                 boolean userAnswer = !q.question().fixed();

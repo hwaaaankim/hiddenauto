@@ -1637,18 +1637,46 @@ public class ProductStudioService {
 
   /** Customer test keeps draft access while using the same customer projection as the public flow. */
   public Evaluation evaluateCustomerPreview(Long id, Map<String, Answer> submitted, String actor) {
-    return customerEvaluation(evaluateTest(id, submitted));
+    return customerEvaluation(evaluateCustomerInputs(require(id), submitted, actor, true));
   }
 
   public Evaluation evaluatePublic(String token, Map<String, Answer> submitted, String actor) {
     ProductMaster p = publicProduct(token);
-    return customerEvaluation(evaluate(p.getId(), new EvaluateRequest(null, submitted), actor));
+    return customerEvaluation(evaluateCustomerInputs(p, submitted, actor, false));
+  }
+
+  /** Server verification for customer pricing and checkout; retains internal evaluation fields. */
+  public Evaluation evaluateCustomerVerified(Long id, Map<String, Answer> submitted, String actor) {
+    return evaluateCustomerInputs(require(id), submitted, actor, false);
+  }
+
+  private Evaluation evaluateCustomerInputs(ProductMaster product, Map<String, Answer> submitted,
+      String actor, boolean preview) {
+    Process process = null;
+    String stage = "READ_PROCESS";
+    Evaluation evaluated;
+    Process normalized;
+    try {
+      process = readProcess(product);
+      stage = "NORMALIZE_PROCESS";
+      normalized = normalizeProcess(product, process);
+      stage = "FIXED_ANSWERS";
+      Map<String, Answer> answers = new LinkedHashMap<>(map(submitted));
+      answers.putAll(fixedAnswers(product));
+      stage = "EVALUATE_PROCESS";
+      evaluated = ProductStudioEngine.evaluateWithDiagrams(normalized, answers);
+    } catch (RuntimeException failure) {
+      throw ProductStudioCustomerDiagnostics.failure(product, process, stage, preview, failure);
+    }
+    // Keep ordinary attachment validation messages and access checks unchanged.
+    if (!preview) assets.validateAnswers(normalized, evaluated.answers(), actor);
+    return evaluated;
   }
 
   /** Same accepted answers and saved engine as management, with a customer-only response. */
   public PriceQuote quotePublic(String token, Map<String, Answer> submitted, String actor) {
     ProductMaster p = publicProduct(token);
-    Evaluation evaluated = evaluate(p.getId(), new EvaluateRequest(null, submitted), actor);
+    Evaluation evaluated = evaluateCustomerInputs(p, submitted, actor, false);
     if (!evaluated.complete()) {
       List<String> errors = evaluated.questions().stream().filter(QuestionState::visible)
           .flatMap(state -> list(state.errors()).stream()).distinct().toList();
