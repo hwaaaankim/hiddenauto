@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-preloader="disable">
 <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
 <body class="twocolumn-panel analytics-page annual-comparison-page" data-domain="SALES" data-api="/analytics/annual" th:attr="data-domain=${annualDomain},data-api=${annualBase}">
-<link rel="stylesheet" href="/administration/assets/css/annual-comparison.css?v=20261214-enhancements-r3">
+<link rel="stylesheet" href="/administration/assets/css/annual-comparison.css?v=20261214-r5">
 <div id="layout-wrapper"><header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header><div th:replace="~{fragments/administration/common :: autoAdminModal}"></div><div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div><div class="vertical-overlay"></div>
 <main class="main-content"><div class="page-content"><div class="container-fluid annual-container">
 <header class="annual-heading"><div><p class="annual-eyebrow">연도별 변화 살펴보기</p><h1 th:text="${annualTitle}">연간 매출 비교</h1><p id="annualBasis">기존 분석의 집계 기준으로 같은 기간을 비교합니다.</p></div><nav><a th:href="${annualDomain == 'AS' ? '/as-analytics' : '/analytics'}" class="btn btn-light border">기존 분석</a><a th:href="${annualDomain == 'AS' ? '/analytics/annual' : '/as-analytics/annual'}" th:text="${annualDomain == 'AS' ? '연간 매출 비교' : '연간 AS 비교'}" class="btn btn-light border">다른 분석</a></nav></header>
@@ -24,6 +24,7 @@
 <th:block th:replace="~{administration/analytics/analyticsScripts :: base}"></th:block>
 <script src="/administration/assets/libs/chart.js/chart.4.4.1.umd.min.js?v=20261202-annual-r2"></script>
 <script src="/administration/assets/js/analytics-http.js?v=20261202-annual-r2"></script><script src="/administration/assets/js/analytics-table-scroll.js?v=20261202-annual-r2"></script>
-<script src="/administration/assets/js/annual-explore.js?v=20261214-enhancements-r3"></script>
+<script src="/administration/assets/js/explore-downloads.js?v=20261214-r5"></script>
+<script src="/administration/assets/js/annual-explore.js?v=20261214-r5"></script>
 <script src="/administration/assets/js/annual-comparison.js?v=20261214-enhancements-r3"></script>
 </body></html>

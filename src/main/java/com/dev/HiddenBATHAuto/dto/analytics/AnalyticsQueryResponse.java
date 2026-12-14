@@ -144,6 +144,8 @@ public class AnalyticsQueryResponse {
         private boolean stacked;
         private String valueKey;
 
+        private Double axisMinimum;
+        private Double axisMaximum;
         private double maxValue; // ✅ 추가 (0이면 막대 0%)
     }
 }

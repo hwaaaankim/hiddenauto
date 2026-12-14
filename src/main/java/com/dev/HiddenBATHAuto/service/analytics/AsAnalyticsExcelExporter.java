@@ -28,7 +28,7 @@ public class AsAnalyticsExcelExporter {
    if(rowIndex>1)sheet.setAutoFilter(new CellRangeAddress(0,rowIndex-1,0,columns.size()-1));
    var total=sheet.createRow(rowIndex);for(int c=0;c<columns.size();c++){var cell=total.createCell(c);var col=columns.get(c);if(col.getUnit()!=null){cell.setCellValue(bundle.getTotals().getMetrics().get(col.getKey()));cell.setCellStyle(number);}else cell.setCellValue(c==0?"전체 합계":"");}
    for(int c=0;c<columns.size();c++)sheet.setColumnWidth(c,columns.get(c).getUnit()==null?32*256:23*256);
-   sheet.createFreezePane(1,1);sheet.setRepeatingRows(new CellRangeAddress(0,0,-1,-1));sheet.getPrintSetup().setLandscape(true);sheet.getPrintSetup().setFitWidth((short)1);sheet.setFitToPage(true);
+   sheet.createFreezePane(1,1);sheet.setRepeatingRows(new CellRangeAddress(0,0,-1,-1));sheet.getPrintSetup().setLandscape(true);sheet.getPrintSetup().setFitWidth((short)1);sheet.getPrintSetup().setFitHeight((short)0);sheet.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);sheet.getFooter().setRight("&P / &N");sheet.setFitToPage(true);
    var definitions=wb.createSheet("지표설명");i=0;for(var metric:AsAnalyticsMetric.values()){var row=definitions.createRow(i++);row.createCell(0).setCellValue(metric.label());row.createCell(1).setCellValue(metric.unit());row.createCell(2).setCellValue(metric.help());}definitions.setColumnWidth(0,28*256);definitions.setColumnWidth(1,10*256);definitions.setColumnWidth(2,120*256);
    charts.writeSelectedChart(wb,bundle.getChart(),meta,header,number);
    wb.write(out);return out.toByteArray();

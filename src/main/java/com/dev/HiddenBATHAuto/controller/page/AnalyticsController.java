@@ -1,5 +1,7 @@
 package com.dev.HiddenBATHAuto.controller.page;
 
+import com.dev.HiddenBATHAuto.dto.analytics.PeriodExploreDtos;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/analytics")
 public class AnalyticsController {
 
+    private final com.dev.HiddenBATHAuto.service.analytics.ExploreExportService exploreExports;
     private final AnalyticsService analyticsService;
     private final AnalyticsExcelExporter excelExporter;
 
@@ -51,6 +54,9 @@ public class AnalyticsController {
     public AnalyticsQueryResponse query(@RequestBody AnalyticsQueryRequest req) {
         return analyticsService.query(req);
     }
+
+    @PostMapping("/api/explore") @ResponseBody
+    public Map<String,Object> explore(@org.springframework.security.core.annotation.AuthenticationPrincipal com.dev.HiddenBATHAuto.model.auth.PrincipalDetails principal, @RequestBody PeriodExploreDtos.Sales input) { long owner=ExploreExportController.owner(principal); return exploreExports.period(owner,"SALES",analyticsService.explore(input),input); }
 
     @PostMapping("/api/details")
     @ResponseBody

@@ -2,7 +2,8 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none" data-preloader="disable">
   <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
   <body data-chart-limit="8" th:attr="data-chart-limit=${chartMetricLimit}" class="twocolumn-panel analytics-page">
-    <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-perf-r7">
+    <link rel="stylesheet" href="/administration/assets/css/period-explore.css?v=20261214-r5">
+<link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-perf-r7">
     <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-perf-r7">
 <div id="layout-wrapper">
       <header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
@@ -83,12 +84,14 @@
     <script src="/administration/assets/libs/sortablejs/Sortable.min.js"></script>
     <script src="/administration/assets/libs/chart.js/chart.4.4.1.umd.min.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics-feedback.js?v=20261130-perf-r7"></script>
-    <script src="/administration/assets/js/analytics-http.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/explore-downloads.js?v=20261214-r5"></script>
+<script src="/administration/assets/js/period-explore.js?v=20261214-r5"></script>
+<script src="/administration/assets/js/analytics-http.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics-table-scroll.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics-guide.js?v=20261130-perf-r7"></script>
-    <script src="/administration/assets/js/analytics-chart.js?v=20261202-annual-r1"></script>
-    <script src="/administration/assets/js/analytics-views.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-chart.js?v=20261214-r5"></script>
+    <script src="/administration/assets/js/analytics-views.js?v=20261214-r5"></script>
     <script src="/administration/assets/js/analytics-workspace.js?v=20261130-perf-r7"></script>
     <!--✅ 주소 선택 모달-->
     <div class="modal fade" id="addressSelectModal" tabindex="-1" aria-hidden="true">

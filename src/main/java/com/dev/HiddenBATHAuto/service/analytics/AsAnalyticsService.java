@@ -155,7 +155,7 @@ public class AsAnalyticsService {
   int n=r.getChartLimit()==0?sorted.size():Math.min(r.getChartLimit(),sorted.size());var selected=trend?sorted.subList(sorted.size()-n,sorted.size()):sorted.subList(0,n);
   List<AnalyticsQueryResponse.ChartSeries> series=new ArrayList<>();for(int i=0;i<r.getChartMetrics().size();i++){var m=AsAnalyticsMetric.valueOf(r.getChartMetrics().get(i));series.add(AnalyticsQueryResponse.ChartSeries.builder().key(m.key()).label(m.label()).unit(m.unit()).color(AnalyticsChartPolicy.color(i)).values(selected.stream().map(a->(Number)a.get(m.key())).toList()).build());}
   var chart=AnalyticsQueryResponse.ChartData.builder().title("AS · "+(series.size()>4?series.get(0).getLabel()+" 외 "+(series.size()-1)+"개 지표":series.stream().map(AnalyticsQueryResponse.ChartSeries::getLabel).collect(Collectors.joining(" / ")))).type(r.getChartType().toLowerCase(Locale.ROOT)).labels(selected.stream().map(a->String.valueOf(a.get("label"))).toList()).series(series).values(series.get(0).getValues()).unit(series.stream().map(AnalyticsQueryResponse.ChartSeries::getUnit).distinct().collect(Collectors.joining(" / "))).valueKey(key).totalPoints(rows.size()).note(String.format(Locale.US,"전체 %,d행 중 %,d개 표시 · %s",rows.size(),selected.size(),trend?"기간순·최근 구간":"첫 그래프 지표 상위 항목")).build();
-  if(print){chart.setSvg(AnalyticsChartRenderer.svg(chart));chart.setSvgPages(AnalyticsChartRenderer.pages(chart));}return chart;
+  if(print){var pages=AnalyticsChartRenderer.pages(chart);chart.setSvgPages(pages);chart.setSvg(pages.isEmpty()?null:pages.get(0));}return chart;
  }
  private List<String> insights(List<Atom> atoms,Map<String,Long> totals,AsAnalyticsRequest r){List<String> list=new ArrayList<>();long count=totals.get("asCount");
   if(count==0){
@@ -168,17 +168,31 @@ public class AsAnalyticsService {
   if(r.getFromDate()!=null&&r.getToDate()!=null){long days=java.time.temporal.ChronoUnit.DAYS.between(r.getFromDate(),r.getToDate())+1;if(days<=3660&&r.getFromDate().minusDays(days).getYear()>=1000){var previous=new AsAnalyticsRequest();org.springframework.beans.BeanUtils.copyProperties(r,previous);previous.setFromDate(r.getFromDate().minusDays(days));previous.setToDate(r.getFromDate().minusDays(1));long old=load(previous).size();list.add(String.format(Locale.US,"직전 같은 길이 기간 (%s ~ %s): %,d건 → 현재 %,d건 · %s. 두 기간 모두 현재 상태 필터를 적용합니다.",previous.getFromDate(),previous.getToDate(),old,count,old==0?"이전 0건으로 증감률 산출 불가":String.format(Locale.US,"%+.1f%%",(count-old)*100.0/old)));}}
   list.add("사유·대분류 비중은 접수 집중도입니다. 제품 판매량과 연결된 고장률이 아니므로 판매량 차이를 함께 고려해 주세요.");return list;
  }
- public AsAnalyticsResponse.Details details(AsAnalyticsResponse.DetailsRequest d){
+ private List<Atom> detailAtoms(AsAnalyticsResponse.DetailsRequest d){
   if(d==null||d.getQuery()==null||d.getPage()<0||d.getSize()<1||d.getSize()>200)throw bad("상세 조회 조건을 확인해 주세요.");var r=d.getQuery();validate(r,false);
   if(d.getGroupValues()==null||!d.getGroupValues().isEmpty()&&d.getGroupValues().size()!=dimensions(r).size())throw bad("상세 행 범위를 확인해 주세요.");
   if(d.getPeriod()!=null&&(r.getTimeGrouping().equals("NONE")||!d.getPeriod().matches("[0-9]{4}-[0-9]{2}(-[0-9]{2})?")))throw bad("상세 기간을 확인해 주세요.");
   if(d.getKind()==null||!List.of("ALL","COMPLETED","PENDING").contains(d.getKind()))throw bad("AS 상세 처리 구분을 확인해 주세요.");
   var matching=load(r).stream().filter(a->d.getKind().equals("ALL")||d.getKind().equals("COMPLETED")&&status(a).equals("COMPLETED")||d.getKind().equals("PENDING")&&!status(a).equals("COMPLETED")&&!status(a).equals("CANCELED")).filter(a->d.getGroupValues().isEmpty()||dimensions(r).stream().map(k->dimension(k,a)).toList().equals(d.getGroupValues())).filter(a->d.getPeriod()==null||periodLabel(a.entry.getRequestedAt().toLocalDate(),r.getTimeGrouping()).equals(d.getPeriod())).sorted(Comparator.<Atom,java.time.LocalDateTime>comparing(a->a.entry.getRequestedAt()).reversed().thenComparing(a->a.entry.getId())).toList();
+  return matching;
+ }
+ public AsAnalyticsResponse.Details details(AsAnalyticsResponse.DetailsRequest d){
+  var matching=detailAtoms(d);
   int start=(int)Math.min((long)d.getPage()*d.getSize(),matching.size()),end=Math.min(start+d.getSize(),matching.size());
   var rows=matching.subList(start,end).stream().map(a->AsAnalyticsResponse.DetailRow.builder().id(a.entry.getId()).date(a.entry.getRequestedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))).company(dimension("COMPANY",a)).handler(handlerName(a)).category(a.category).reason(a.reason).subject(text(a.entry.getSubject())).product(text(a.entry.getProductName())).status(statusLabel(status(a))).price(a.entry.getPrice()).charge(chargeLabel(charge(a))).payment(paymentLabel(payment(a))).build()).toList();
   return AsAnalyticsResponse.Details.builder().rows(rows).totalRows(matching.size()).page(d.getPage()).size(d.getSize()).totals(totals(matching)).build();
  }
 
+ public PeriodExploreDtos.Result explore(PeriodExploreDtos.As input){
+  if(input==null||input.source()==null||input.source().getQuery()==null)throw bad("상세 분석할 조회 조건이 필요합니다.");
+  if(input.category()!=null&&input.category().length()>255)throw bad("대분류를 확인해 주세요.");
+  var matching=detailAtoms(input.source()).stream().filter(a->input.category()==null||input.category().equals(a.category)).toList();
+  var grouped=matching.stream().collect(Collectors.groupingBy(a->input.category()==null?a.category:a.reason,TreeMap::new,Collectors.toList()));
+  var rows=grouped.entrySet().stream().map(e->new PeriodExploreDtos.Row(e.getKey(),e.getValue().get(0).category,null,totals(e.getValue()))).toList();
+  if(rows.size()>10000)throw bad("비교 대상이 너무 많습니다. 조회 기간을 줄여 주세요.");
+  var metrics=input.source().getQuery().getMetrics().stream().map(code->{var m=AsAnalyticsMetric.valueOf(code);return new PeriodExploreDtos.Metric(m.key(),m.label(),m.unit());}).toList();
+  return new PeriodExploreDtos.Result(input.category()==null?"대분류별 비교":input.category()+" · 사례별 비교",metrics,rows,totals(matching));
+ }
  /** Annual comparison reuses the exact AS normalization, status rules and totals. */
  public AnnualComparisonData annualSource(AnnualComparisonRequest input,LocalDate from,LocalDate to,boolean includeDetails){
   AsAnalyticsRequest r=new AsAnalyticsRequest();r.setFromDate(from);r.setToDate(to);

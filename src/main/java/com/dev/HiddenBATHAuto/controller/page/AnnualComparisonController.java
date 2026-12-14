@@ -28,10 +28,11 @@ import com.dev.HiddenBATHAuto.service.analytics.AnnualComparisonExportService;
 @Controller
 @RequestMapping({"/analytics/annual", "/as-analytics/annual"})
 public class AnnualComparisonController {
+    private final com.dev.HiddenBATHAuto.service.analytics.ExploreExportService exploreExports;
     private final AnnualComparisonService service;
     private final AnnualComparisonExportService export;
-    public AnnualComparisonController(AnnualComparisonService service, AnnualComparisonExportService export) {
-        this.service = service; this.export = export;
+    public AnnualComparisonController(AnnualComparisonService service, AnnualComparisonExportService export, com.dev.HiddenBATHAuto.service.analytics.ExploreExportService exploreExports) {
+        this.service = service; this.export = export; this.exploreExports=exploreExports;
     }
     private String domain(HttpServletRequest request) {
         return request.getServletPath().startsWith("/as-analytics/") ? "AS" : "SALES";
@@ -54,10 +55,10 @@ public class AnnualComparisonController {
     public AnnualComparisonResponse query(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
             @RequestBody AnnualComparisonRequest body) { return service.query(domain(request), owner(principal), body); }
     @PostMapping("/api/explore") @ResponseBody
-    public AnnualComparisonResponse explore(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
+    public Map<String,Object> explore(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,
             @RequestBody AnnualComparisonRequest body) {
-        owner(principal);
-        return service.explore(domain(request),body);
+        long id=owner(principal);
+        return exploreExports.annual(id,domain(request),service.explore(domain(request),body));
     }
     @GetMapping("/api/snapshot/{token}") @ResponseBody
     public AnnualComparisonResponse rows(HttpServletRequest request, @AuthenticationPrincipal PrincipalDetails principal,

@@ -107,17 +107,20 @@ public class AnnualComparisonExportService {
                     int last = sheet == monthly ? 16 : 4 + data.rows().size();
                     if (last >= 5) sheet.setAutoFilter(new CellRangeAddress(4, last, 0, columns - 1));
                     sheet.getPrintSetup().setLandscape(data.request().getYears().size() > 3);
+                    if(data.request().getYears().size()>3){sheet.setFitToPage(false);sheet.getPrintSetup().setScale((short)85);for(int year=3;year<data.request().getYears().size();year+=3)sheet.setColumnBreak(year*2);}
                 }
             }
             conditions.setColumnWidth(1, 100 * 256);
-            addMonthlyChart(monthly, book.getXSSFWorkbook().getSheet(monthly.getSheetName()), data);
+            Sheet graph=book.createSheet("월별그래프");graph.createRow(0).createCell(0).setCellValue(data.title()+" · 월별 비교");graph.createRow(1).createCell(0).setCellValue(data.generatedAt());
+            for(int c=0;c<12;c++)graph.setColumnWidth(c,12*256);graph.getPrintSetup().setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);graph.getPrintSetup().setLandscape(true);graph.getPrintSetup().setFitWidth((short)1);graph.getPrintSetup().setFitHeight((short)1);graph.setFitToPage(true);
+            addMonthlyChart(monthly, book.getXSSFWorkbook().getSheet(graph.getSheetName()), data);
             book.write(bytes); return bytes.toByteArray();
         } catch (IOException e) { throw new IllegalStateException("연간 비교 엑셀을 생성하지 못했습니다.", e); }
         finally { book.dispose(); }
     }
     private void addMonthlyChart(Sheet sheet, org.apache.poi.xssf.usermodel.XSSFSheet graphSheet, AnnualComparisonResponse data) {
         var drawing = graphSheet.createDrawingPatriarch();
-        var chart = drawing.createChart(drawing.createAnchor(0, 0, 0, 0, 0, 20, Math.min(15, 3 + data.request().getYears().size() * 2), 46));
+        var chart = drawing.createChart(drawing.createAnchor(0, 0, 0, 0, 0, 3, 12, 31));
         chart.setTitleText(data.metric().label() + " · 월별 비교 (" + data.metric().unit() + ")");
         chart.setTitleOverlay(false);
         chart.getOrAddLegend().setPosition(org.apache.poi.xddf.usermodel.chart.LegendPosition.BOTTOM);
@@ -141,7 +144,7 @@ public class AnnualComparisonExportService {
             shape.setLineProperties(line); series.setShapeProperties(shape);
         }
         chart.plot(lines);
-        sheet.setRowBreak(18);
+
     }
     public record Condition(String label, String value) {}
     public List<Condition> conditions(AnnualComparisonResponse data) {

@@ -169,7 +169,18 @@ public class AnalyticsExcelExporter {
     public void writeSelectedChart(Workbook workbook, AnalyticsQueryResponse.ChartData data,
                                     AnalyticsQueryResponse.Meta meta, CellStyle headerStyle, CellStyle bodyStyle) {
         if(data==null||data.getLabels()==null||data.getLabels().isEmpty())return;
-        XSSFSheet sheet=(XSSFSheet)workbook.createSheet("선택그래프");
+        for(int start=0;start<data.getLabels().size();start+=20){
+            int end=Math.min(start+20,data.getLabels().size());
+            var part=AnalyticsQueryResponse.ChartData.builder().title(data.getTitle()+" · "+(start+1)+"~"+end+" / "+data.getLabels().size()).type(data.getType()).labels(data.getLabels().subList(start,end))
+                .values(data.getValues()==null?null:data.getValues().subList(start,end)).unit(data.getUnit()).note(data.getNote()).stacked(data.isStacked()).valueKey(data.getValueKey()).totalPoints(data.getTotalPoints()).build();
+            if(data.getSeries()!=null){var list=new java.util.ArrayList<AnalyticsQueryResponse.ChartSeries>();for(var v:data.getSeries())list.add(AnalyticsQueryResponse.ChartSeries.builder().key(v.getKey()).label(v.getLabel()).unit(v.getUnit()).color(v.getColor()).values(v.getValues().subList(start,end)).build());part.setSeries(list);}
+            writeSelectedChartBlock(workbook,part,data,meta,headerStyle,bodyStyle,start/20);
+        }
+    }
+    private void writeSelectedChartBlock(Workbook workbook,AnalyticsQueryResponse.ChartData data,AnalyticsQueryResponse.ChartData full,
+                                        AnalyticsQueryResponse.Meta meta,CellStyle headerStyle,CellStyle bodyStyle,int block){
+        XSSFSheet sheet=(XSSFSheet)workbook.createSheet(block==0?"선택그래프":"선택그래프_"+(block+1));
+
         sheet.createRow(0).createCell(0).setCellValue(data.getTitle());
         sheet.createRow(1).createCell(0).setCellValue(meta==null?"":meta.getViewText());
         sheet.createRow(2).createCell(0).setCellValue(meta==null?"":meta.getFilterText());
@@ -188,6 +199,10 @@ public class AnalyticsExcelExporter {
         boolean horizontal="horizontal".equals(data.getType()),line="line".equals(data.getType());
         var categories=chart.createCategoryAxis(horizontal?AxisPosition.LEFT:AxisPosition.BOTTOM);
         var values=chart.createValueAxis(horizontal?AxisPosition.BOTTOM:AxisPosition.LEFT);values.setNumberFormat("#,##0");
+        double min=0,max=0;
+        var fullSeries=full.getSeries()==null||full.getSeries().isEmpty()?List.of(AnalyticsQueryResponse.ChartSeries.builder().unit(full.getUnit()).values(full.getValues()).build()):full.getSeries();
+        for(var fs:fullSeries)if(java.util.Objects.equals(fs.getUnit()==null?full.getUnit():fs.getUnit(),panel.getUnit()))for(var value:fs.getValues()){min=Math.min(min,value.doubleValue());max=Math.max(max,value.doubleValue());}
+        values.setMinimum(min);values.setMaximum(min==max?min+1:max);
         if(horizontal){categories.setOrientation(AxisOrientation.MAX_MIN);values.setCrosses(AxisCrosses.MAX);}
         var plot=chart.createData(line?ChartTypes.LINE:ChartTypes.BAR,categories,values);
         if(plot instanceof XDDFBarChartData bars){bars.setBarDirection(horizontal?BarDirection.BAR:BarDirection.COL);bars.setBarGrouping(BarGrouping.CLUSTERED);bars.setVaryColors(false);}
@@ -198,7 +213,9 @@ public class AnalyticsExcelExporter {
             var fill=new XDDFSolidFillProperties(XDDFColor.from(Integer.parseInt(color.substring(0,2),16),Integer.parseInt(color.substring(2,4),16),Integer.parseInt(color.substring(4,6),16)));
             var shape=new XDDFShapeProperties();shape.setFillProperties(fill);var outline=new XDDFLineProperties();outline.setFillProperties(fill);outline.setWidth(2.0);shape.setLineProperties(outline);item.setShapeProperties(shape);
         }
-        chart.plot(plot);}
+        chart.plot(plot);sheet.setRowBreak(32+panelIndex*28);}
+        sheet.getPrintSetup().setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);sheet.getPrintSetup().setLandscape(true);sheet.getPrintSetup().setFitWidth((short)1);sheet.getPrintSetup().setFitHeight((short)0);sheet.setFitToPage(true);sheet.getFooter().setRight("&P / &N");sheet.setRepeatingRows(new CellRangeAddress(header,header,-1,-1));
+        if(series.size()>8){sheet.setFitToPage(false);sheet.getPrintSetup().setScale((short)85);sheet.setRepeatingColumns(new CellRangeAddress(-1,-1,0,0));}
         for(int i=0;i<12;i++)sheet.setColumnWidth(i,i==0?30*256:15*256);sheet.createFreezePane(1,header+1);
     }
 

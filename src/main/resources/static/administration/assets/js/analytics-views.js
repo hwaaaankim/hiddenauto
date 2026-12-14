@@ -101,7 +101,14 @@ renderTable=function(rows,reset){
             cell.replaceChildren(button);
         });
         const td=document.createElement("td"),button=document.createElement("button");td.className="analytics-action-cell";button.type="button";button.className="btn btn-sm btn-light border analytics-detail-button";button.textContent="상세보기";button.disabled=!scope;
-        button.onclick=()=>analyticsOpenDetails(scope,"ALL",String(row.handlerName||row.companyName||row.label||row.deliveryName||row.period||"선택 행"));td.append(button);tr.append(td);
+        button.onclick=()=>analyticsOpenDetails(scope,"ALL",String(row.handlerName||row.companyName||row.label||row.deliveryName||row.period||"선택 행"));td.append(button);
+        if(scope && ["PRODUCT","PERIOD"].includes(scope.mode)){
+            const drill=document.createElement("button");drill.type="button";drill.className="btn btn-sm btn-light border period-explore-open";
+            const level=scope.standard?appliedRequest?.productBreakdown?.standardLevel:appliedRequest?.productBreakdown?.nonStandardLevel;
+            const direct=scope.mode==="PRODUCT"&&scope.path?.length===1&&["CATEGORY","SORT"].includes(level);drill.textContent=direct?"시리즈별 비교":"대분류·시리즈 비교";
+            const source={query:JSON.parse(JSON.stringify(appliedRequest)),scope:JSON.parse(JSON.stringify(scope))};
+            drill.onclick=()=>PeriodExplore.open({domain:"SALES",source,label:row.label||row.period||"선택 행",category:direct?scope.path[0]:null,standard:direct?scope.standard:null});td.append(drill);
+        }tr.append(td);
     });
     for(const th of head.querySelectorAll("th"))th.removeAttribute("aria-sort");
     const sortIndex=currentColumns.findIndex(column=>column.key===sortKey);if(sortIndex>=0&&head.firstElementChild)head.firstElementChild.children[sortIndex].setAttribute("aria-sort",sortDir==="asc"?"ascending":"descending");
@@ -110,7 +117,8 @@ renderTable=function(rows,reset){
 function analyticsSizeColumns(rows=[],reset=false){
     const table=analyticsViewElement("analyticsTable");if(!table)return;
     let group=table.querySelector("colgroup");if(reset||!group){group?.remove();group=document.createElement("colgroup");for(let i=0;i<currentColumns.length+1;i++)group.append(document.createElement("col"));table.prepend(group);}
-    let minimum=108;
+    const actionWidth=table.querySelector(".period-explore-open")?176:108;
+    let minimum=actionWidth;
     currentColumns.forEach((column,index)=>{
         const col=group.children[index];if(!col)return;
         let width=column.key==="rank"?90:column.key==="type"?88:column.key==="period"?140:column.key==="ownerName"?130:analyticsIsNumericColumn(column)?200:column.key==="address"?260:220;
@@ -127,7 +135,7 @@ function analyticsSizeColumns(rows=[],reset=false){
         col.style.width=width+"px";
         col.dataset.columnKey=column.key;minimum+=width;
     });
-    if(group.lastElementChild)group.lastElementChild.style.width="108px";
+    if(group.lastElementChild)group.lastElementChild.style.width=actionWidth+"px";
     table.style.setProperty("--analytics-table-min-width",minimum+"px");
 }
 function analyticsRenderFooter(data){
@@ -146,6 +154,12 @@ document.fonts?.addEventListener("loadingdone",analyticsRefreshColumnFonts);
 const analyticsBaseContext=renderResultContext;
 renderResultContext=function(data){
     analyticsLastData=data;analyticsBaseContext(data);analyticsRenderFooter(data);
+    let explore=analyticsViewElement("analyticsPeriodExplore");
+    if(!explore){explore=document.createElement("button");explore.id="analyticsPeriodExplore";explore.type="button";explore.className="btn btn-light border mb-2";explore.textContent="대분류·시리즈 상세 비교";analyticsViewElement("analyticsResultContext")?.append(explore);}
+    explore.disabled=!appliedRequest;
+    const appliedSnapshot=appliedRequest?JSON.parse(JSON.stringify(appliedRequest)):null;
+    explore.onclick=()=>{if(appliedSnapshot)PeriodExplore.open({domain:"SALES",source:{query:appliedSnapshot,scope:{mode:"ALL"}},label:"현재 조회 전체"});};
+
     document.body.classList.toggle("analytics-compact",!!appliedRequest?.compactTable);
     const box=analyticsViewElement("analyticsResultContext");if(box){
         const kinds=["PAID","RETURN","PRODUCTION_REQUEST","COLLECTION"];

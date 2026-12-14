@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-preloader="disable">
 <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
 <body data-chart-limit="8" th:attr="data-chart-limit=${chartMetricLimit}" class="twocolumn-panel analytics-page as-analytics-page">
+<link rel="stylesheet" href="/administration/assets/css/period-explore.css?v=20261214-r5">
 <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261202-as-query-r1"><link rel="stylesheet" href="/administration/assets/css/as-analytics.css?v=20261202-as-query-r1">
 <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261202-as-query-r1">
 <div id="layout-wrapper"><header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header><div th:replace="~{fragments/administration/common :: autoAdminModal}"></div><div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div><div class="vertical-overlay"></div>
@@ -84,8 +85,10 @@
 <th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
 <th:block th:replace="~{administration/analytics/analyticsScripts :: base}"></th:block>
 <script src="/administration/assets/libs/chart.js/chart.4.4.1.umd.min.js?v=20261202-as-query-r1"></script>
+<script src="/administration/assets/js/explore-downloads.js?v=20261214-r5"></script>
+<script src="/administration/assets/js/period-explore.js?v=20261214-r5"></script>
 <script src="/administration/assets/js/analytics-http.js?v=20261202-as-query-r1"></script>
     <script src="/administration/assets/js/analytics-table-scroll.js?v=20261202-as-query-r1"></script>
 <script src="/administration/assets/js/analytics-guide.js?v=20261202-as-query-r1"></script>
-    <script src="/administration/assets/js/analytics-chart.js?v=20261202-as-query-r1"></script><script src="/administration/assets/js/as-analytics.js?v=20261202-as-query-r1"></script>
+    <script src="/administration/assets/js/analytics-chart.js?v=20261214-r5"></script><script src="/administration/assets/js/as-analytics.js?v=20261214-r5"></script>
 </body></html>

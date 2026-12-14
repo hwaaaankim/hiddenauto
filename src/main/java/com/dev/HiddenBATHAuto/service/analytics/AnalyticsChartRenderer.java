@@ -20,26 +20,30 @@ public final class AnalyticsChartRenderer {
     public static List<AnalyticsQueryResponse.ChartData> unitCharts(AnalyticsQueryResponse.ChartData chart) {
         if(chart.getSeries()==null||chart.getSeries().isEmpty())return List.of(chart);
         var units=chart.getSeries().stream().map(s->s.getUnit()==null?chart.getUnit():s.getUnit()).distinct().toList();
-        if(units.size()==1)return List.of(chart);
+        if(units.size()==1&&chart.getSeries().size()<=8)return List.of(chart);
         List<AnalyticsQueryResponse.ChartData> result=new ArrayList<>();
         for(String unit:units) {
-            var series=chart.getSeries().stream().filter(s->java.util.Objects.equals(unit,s.getUnit()==null?chart.getUnit():s.getUnit())).toList();
-            result.add(AnalyticsQueryResponse.ChartData.builder().title(chart.getTitle()+" · "+unit+" 축").type(chart.getType()).labels(chart.getLabels()).series(series)
-                .values(series.get(0).getValues()).unit(unit).valueKey(series.get(0).getKey()).totalPoints(chart.getTotalPoints()).stacked(chart.isStacked())
-                .note("다른 단위는 별도 축으로 비교합니다. 항목과 순서는 화면과 같습니다. "+(chart.getNote()==null?"":chart.getNote())).build());
+            var all=chart.getSeries().stream().filter(s->java.util.Objects.equals(unit,s.getUnit()==null?chart.getUnit():s.getUnit())).toList();
+            double min=0,max=0;for(var item:all)for(var value:item.getValues()){min=Math.min(min,value.doubleValue());max=Math.max(max,value.doubleValue());}
+            for(int start=0;start<all.size();start+=8){var series=all.subList(start,Math.min(start+8,all.size()));
+                result.add(AnalyticsQueryResponse.ChartData.builder().title(chart.getTitle()+" · "+unit+" 축 · 지표 "+(start+1)+"~"+(start+series.size())+" / "+all.size()).type(chart.getType()).labels(chart.getLabels()).series(series)
+                    .values(series.get(0).getValues()).unit(unit).valueKey(series.get(0).getKey()).totalPoints(chart.getTotalPoints()).stacked(chart.isStacked()).axisMinimum(min).axisMaximum(max==min?min+1:max)
+                    .note("단위별로 분할하며 같은 단위는 전체 페이지에 동일 축을 적용합니다. "+(chart.getNote()==null?"":chart.getNote())).build());
+            }
         }return result;
     }
     public static String svg(AnalyticsQueryResponse.ChartData chart) {
         var charts=unitCharts(chart);if(charts.size()==1)return render(chart,0,chart.getLabels().size());
         StringBuilder svg=new StringBuilder();double offset=0;
-        for(var panel:charts){String part=render(panel,0,panel.getLabels().size());double height="horizontal".equals(panel.getType())?Math.max(340,125+panel.getLabels().size()*36):440;
+        for(var panel:charts){String part=render(panel,0,panel.getLabels().size());double height="horizontal".equals(panel.getType())?Math.max(340,125+panel.getLabels().size()*Math.max(36,(panel.getSeries()==null?1:panel.getSeries().size())*10)):440;
             svg.append(part.replace("style=\"width:100%;height:auto;background:white\"", "").replace("<svg xmlns=", "<svg x=\"0\" y=\""+num(offset)+"\" width=\"1200\" height=\""+num(height)+"\" xmlns="));offset+=height;}
         return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 "+num(offset)+"\" style=\"width:100%;height:auto\">"+svg+"</svg>";
     }
     public static List<String> pages(AnalyticsQueryResponse.ChartData chart) {
         List<String> pages=new ArrayList<>();
         for(var panel:unitCharts(chart)) {
-            int chunk="horizontal".equals(panel.getType())?16:panel.getLabels().size();
+            int count=panel.getSeries()==null?1:Math.max(1,panel.getSeries().size());
+            int chunk="horizontal".equals(panel.getType())?Math.max(4,400/Math.max(36,count*10)):Math.max(8,Math.min(20,80/count));
             for(int start=0;start<panel.getLabels().size();start+=Math.max(1,chunk)) pages.add(render(panel,start,Math.min(start+chunk,panel.getLabels().size())));
         }
         return pages;
@@ -48,10 +52,11 @@ public final class AnalyticsChartRenderer {
         List<AnalyticsQueryResponse.ChartSeries> series=chart.getSeries();
         if(series==null||series.isEmpty())series=List.of(AnalyticsQueryResponse.ChartSeries.builder().label(chart.getTitle()).color("#2563eb").values(chart.getValues()).build());
         boolean horizontal="horizontal".equals(chart.getType()), line="line".equals(chart.getType());
-        int n=end-start;double width=1200,height=horizontal?Math.max(340,125+n*36):440;
+        int n=end-start;double width=1200,height=horizontal?Math.max(340,125+n*Math.max(36,series.size()*10)):440;
         double left=horizontal?290:102,right=36,top=90+Math.max(0,(series.size()-1)/4)*18,bottom=horizontal?55:88,plotW=width-left-right,plotH=height-top-bottom;
         double min=0,max=0;
         for(var s:series)for(Number value:s.getValues()){min=Math.min(min,value.doubleValue());max=Math.max(max,value.doubleValue());}
+        if(chart.getAxisMinimum()!=null)min=chart.getAxisMinimum();if(chart.getAxisMaximum()!=null)max=chart.getAxisMaximum();
         if(max==min)max=min+1;
         double rough=(max-min)/5, power=Math.pow(10,Math.floor(Math.log10(rough))), fraction=rough/power;
         double step=Math.max(1,(fraction<=1?1:fraction<=2?2:fraction<=5?5:10)*power);

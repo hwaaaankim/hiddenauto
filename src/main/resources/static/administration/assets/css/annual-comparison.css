@@ -49,3 +49,9 @@
 /* Confine wide charts/tables to their own scroll areas, including dialogs outside the page wrapper. */
 .annual-explore-body { overflow-x:hidden; }
 .annual-explore .annual-chart-scroll,.annual-explore .annual-table-scroll { display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain; }
+
+.annual-explore .annual-table-scroll{max-height:65vh;overflow:auto}.annual-explore .annual-table thead{position:sticky;top:0;z-index:2;background:#f3f6fa}.annual-explore .annual-table tbody th:first-child{position:sticky;left:0;z-index:1;background:white}.annual-explore input[type=search]{max-width:100%;min-width:0;border:1px solid #d2dbe8;border-radius:5px;padding:8px}.annual-explore-controls label{min-width:0;max-width:100%}.annual-explore-choices{max-height:180px;overflow:auto}
+
+.annual-explore-legend{border:1px solid #dce3ee;border-radius:5px;padding:8px 12px;margin:10px 0}.annual-explore-legend summary{cursor:pointer;font-size:13px}.annual-explore-legend .annual-explore-choices{margin-bottom:0}
+
+.annual-explore .annual-table th:first-child{white-space:normal;overflow-wrap:anywhere}

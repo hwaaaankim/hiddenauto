@@ -163,8 +163,10 @@
 		}
 	.revenue-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.revenue-summary>div{padding:10px;border:1px solid #d8e2ef;border-radius:5px}.revenue-summary strong,.revenue-summary small{display:block;margin-top:7px}.revenue-summary strong{text-align:right;font-size:16px}.revenue-summary small{font-size:10px;line-height:1.6}
 .revenue-box{break-inside:avoid}.box-title,.section-title{break-after:avoid}.rank-table{break-inside:avoid}.chart-wrap{break-inside:avoid}
+@media print{.chart-wrap{break-before:page;break-after:page}.rank-table{break-inside:auto}}
 </style>
-    <style th:text="${'@page { size: A4 ' + (bundle != null and (bundle.columns.size() >= 8 or bundle.summary.metricColumns.size() > 3) ? 'landscape' : 'portrait') + '; margin:12mm; }'}"></style>
+    <style th:text="${'@page { size: A4 ' + (bundle != null and (bundle.columns.size() >= 8 or bundle.summary.metricColumns.size() > 3) ? 'landscape' : 'portrait') + '; margin:12mm; }'}">@media print{.chart-wrap{break-before:page;break-after:page}.rank-table{break-inside:auto}}
+</style>
 </head>
 
 <body th:class="${bundle != null && bundle.meta.compactTable ? 'compact-report' : ''}">
