@@ -429,7 +429,7 @@
       if (problem.status !== 409 || problem.invalid !== true || pendingRoute) throw problem;
       const removed = await store.purgeInvalidRow(saved.row, saved.source);
       const name = saved.row.item.name || '저장한 제품';
-      const lists = {bookmark: '즐겨찾기', interest: '관심상품', cart: '장바구니'};
+      const lists = {bookmark: '임시저장', interest: '관심상품', cart: '장바구니'};
       if (removed) throw Error(name + '의 저장 구성을 더 이상 사용할 수 없어 ' + lists[saved.source] + '에서 삭제했습니다. ' + problem.message);
       throw Error(name + '의 저장 상태가 달라졌습니다. ' + lists[saved.source] + '에서 현재 구성을 다시 열어 주세요.');
     }
@@ -437,10 +437,10 @@
   async function restoreAtEntry(id, bookmarkId = null) {
     let saved;
     if (bookmarkId !== null) {
-      if (!/^[1-9]\d*$/.test(bookmarkId)) throw Error('즐겨찾기 주소를 확인해 주세요.');
+      if (!/^[1-9]\d*$/.test(bookmarkId)) throw Error('임시저장 링크를 확인해 주세요.');
       const row = await request('/saved/' + encodeURIComponent(bookmarkId));
       if (row?.kind !== 'bookmark' || String(row.id) !== bookmarkId || String(row.item?.selection?.productId) !== String(id))
-        throw Error('이 제품의 즐겨찾기를 불러올 수 없습니다. 즐겨찾기 목록을 확인해 주세요.');
+        throw Error('이 제품의 임시저장 내역을 불러올 수 없습니다. 임시저장 목록을 확인해 주세요.');
       saved = {source:'bookmark', row};
     } else if (new URLSearchParams(location.search).get('configure') !== 'new') saved = await store.takeRestore(id);
     return saved && !pendingRoute ? verifyRestore(saved) : null;
@@ -533,7 +533,7 @@
     if (params.get('configure') === 'new') return null;
     const mode = params.has('bookmark') ? 'bookmark' : params.has('resume') ? params.get('from') : history.state?.storeRestore?.source;
     if (!['bookmark', 'interest', 'cart'].includes(mode)) return null;
-    const labels = {bookmark: '즐겨찾기', interest: '관심상품', cart: '장바구니'};
+    const labels = {bookmark: '임시저장', interest: '관심상품', cart: '장바구니'};
     return {href: ROOT + '?view=' + mode, label: labels[mode]};
   }
   function paintDetail() {
@@ -1247,7 +1247,7 @@
   }, true);
   function startRoute() {
     const options = new URLSearchParams(location.search);
-    const label = {cart: '장바구니를', interest: '관심상품을', bookmark: '즐겨찾기를', checkout: '발주 품목을'}[options.get('view')];
+    const label = {cart: '장바구니를', interest: '관심상품을', bookmark: '임시저장 목록을', checkout: '발주 품목을'}[options.get('view')];
     if (/\/(products|series)\/\d+\/?$/.test(location.pathname) &&
         (options.has('bookmark') || options.has('resume') || history.state?.storeRestore)) main.replaceChildren();
     const target = label || (options.has('bookmark') || options.has('resume') ? '저장한 구성을' :

@@ -7,18 +7,21 @@ import java.util.stream.Collectors;
 
 public final class StoreShipping {
     public record Method(long id, String name, String description) {}
+    // Store preview codes are independent of tb_delivery_method and tb_store_delivery_method.
     static final List<Method> METHODS = List.of(
-        new Method(1, "직배송", "업체 주소로 무료 배송"),
+        new Method(1, "매장 배송", "업체 주소로 무료 배송"),
         new Method(2, "현장배송", "같은 날짜와 같은 현장당 40,000원"),
         new Method(3, "선불택배", "대분류·가로 규격·묶음 수량으로 계산"),
         new Method(4, "착불택배", "포장비만 청구하며 운임은 수령 시 결제"),
-        new Method(5, "화물", "운임과 포장비는 관리자가 추후 안내"));
+        new Method(5, "대불 화물", "운임과 포장비는 관리자가 추후 안내합니다."),
+        new Method(6, "착불 화물", "발주 시 배송비 0원 · 운임은 수령 시 별도 결제 · 포장비는 관리자가 추후 안내합니다."));
     record Product(String category, BigDecimal width, int quantity) {}
     record Quote(Integer delivery, Integer packing, String reason) {}
     static Quote quote(long method, boolean jeju, List<Product> products) {
-        if (method == 1) return new Quote(0, 0, "직배송 무료");
+        if (method == 1) return new Quote(0, 0, "매장 배송 · 업체 주소로 무료 배송");
         if (method == 2) return new Quote(40000, 0, "동일 날짜·현장 1회");
-        if (method == 5) return new Quote(null, null, "화물 · 관리자 견적 대기");
+        if (method == 5) return new Quote(null, null, "대불 화물 · 관리자 견적 대기");
+        if (method == 6) return new Quote(0, null, "착불 화물 · 운임은 수령 시 별도 결제 · 포장비는 관리자 안내 예정");
         if (method != 3 && method != 4) throw new IllegalArgumentException("배송수단을 확인해 주세요.");
         Set<String> kinds = products.stream().map(p -> switch (p.category()) {
             case "플랩장", "상부장" -> "상부장";

@@ -55,7 +55,7 @@
             </a>
             <a class="header-icon header-icon-3 store-count-link" th:if="${@storePreviewAccess.allowed(#authentication?.principal)}"
                 data-store-count="bookmark" th:attr="data-store-user=${@storePreviewAccess.company(#authentication.principal) + ':' + #authentication.principal.id}"
-                th:href="@{/customer/store-preview(view='bookmark')}" aria-label="즐겨찾기" title="즐겨찾기">
+                th:href="@{/customer/store-preview(view='bookmark')}" aria-label="임시저장" title="임시저장">
                 <i class="font-18 fa-solid fa-bookmark" aria-hidden="true"></i>
             </a>
 			<a class="header-icon header-icon-4" aria-label="메뉴 열기" data-menu="menu-sidebar-left-4" href="#">
@@ -125,7 +125,7 @@
                     <i class="fa fa-angle-right" aria-hidden="true"></i>
                 </a>
                 <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="bookmark" th:href="@{/customer/store-preview(view='bookmark')}">
-                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>즐겨찾기</span>
+                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>임시저장</span>
                     <i class="fa fa-angle-right" aria-hidden="true"></i>
                 </a>
                 				<!--<a href="/standardOrderProduct">
@@ -139,8 +139,8 @@
 					<i class="fa fa-angle-right"></i>
 				</a>-->
 				<!--<a href="/customer/productMarkList">
-					<span>즐겨찾기</span>
-					<strong>즐겨찾기 해둔 제품을 빠르게 발주할 수 있습니다.</strong>
+					<span>임시저장</span>
+					<strong>임시저장한 제품을 빠르게 발주할 수 있습니다.</strong>
 					<i class="fa fa-angle-right"></i>
 				</a>-->
 			</div>
@@ -268,7 +268,7 @@
                     <i class="fa fa-angle-right" aria-hidden="true"></i>
                 </a>
                 <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="bookmark" th:href="@{/customer/store-preview(view='bookmark')}">
-                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>즐겨찾기</span>
+                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>임시저장</span>
                     <i class="fa fa-angle-right" aria-hidden="true"></i>
                 </a>
                 <!--
@@ -290,7 +290,7 @@
 
 				<a href="/customer/productMarkList">
 					<i class="fa fa-star font-14 color-yellow-dark"></i>
-					<span>즐겨찾기</span>
+					<span>임시저장</span>
 					<i class="fa fa-angle-right"></i>
 				</a>
 				-->

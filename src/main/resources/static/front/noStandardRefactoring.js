@@ -2472,12 +2472,12 @@ async function sendFavoriteMark(selectedAnswerValue) {
 
 		if (!response.ok) {
 			const errorText = await response.text();
-			alert('즐겨찾기 저장에 실패했습니다: ' + errorText);
+			alert('임시저장에 실패했습니다: ' + errorText);
 		} else {
-			alert('즐겨찾기에 추가되었습니다.');
+			alert('임시저장했습니다.');
 		}
 	} catch (error) {
-		console.error('즐겨찾기 저장 중 오류 발생:', error);
+		console.error('임시저장 중 오류 발생:', error);
 		alert('서버 오류가 발생했습니다.');
 	}
 }
@@ -2492,7 +2492,7 @@ document.getElementById('three-d-btn').addEventListener('click', () => {
 
 // star 버튼 클릭 시
 document.getElementById('star-btn').addEventListener('click', () => {
-	const confirmSave = confirm('즐겨찾기를 추가하시겠습니까?');
+	const confirmSave = confirm('현재 구성을 임시저장하시겠습니까?');
 	if (confirmSave) {
 		sendFavoriteMark(selectedAnswerValue);
 	}

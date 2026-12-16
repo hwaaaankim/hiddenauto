@@ -355,7 +355,7 @@
     const wrapper = document.createElement('div');
     wrapper.className = 'store-actions store-bookmark';
     const noteId = 'store-bookmark-note-' + crypto.randomUUID();
-    wrapper.innerHTML = button('bookmark', '즐겨찾기') +
+    wrapper.innerHTML = button('bookmark', '임시저장') +
       '<form hidden><label for="' + noteId + '">남김말</label><div class="store-bookmark-controls"><input id="' + noteId + '" name="note" maxlength="300" placeholder="다음에 이어서 볼 내용">' +
       '<button class="store-btn is-primary" type="submit">저장</button></div></form>';
     host.append(wrapper);
@@ -409,7 +409,7 @@
       try {
         await save(await quote(selection, true), 'bookmark', panel.elements.note.value);
         saved = true;
-        feedback('회사 즐겨찾기에 저장했습니다.');
+        feedback('회사 공유 목록에 임시저장했습니다.');
       } catch (error) { feedback(error.message, true); }
       finally {
         submit.disabled = false;
@@ -587,7 +587,7 @@
       if (Number.isSafeInteger(previous?.displayed) && previous.displayed > 0) limit = previous.displayed;
       expandedKey = previous?.expanded;
     }
-    const names = {cart: '장바구니', interest: '관심상품', bookmark: '즐겨찾기'};
+    const names = {cart: '장바구니', interest: '관심상품', bookmark: '임시저장'};
     const rows = mode === 'cart' ? cart() : (await call('/saved?kind=' + mode)).filter(row => row.kind === mode);
     if (version !== listVersion || location.href !== route) return;
     let displayed = Math.min(limit, rows.length);
@@ -603,7 +603,7 @@
     const hints = {
       cart: '제품 옵션을 구성한 뒤 장바구니에 담아 주세요.',
       interest: '관심 있는 구성을 제품 상세에서 저장해 주세요.',
-      bookmark: '비규격 제품을 구성하다가 즐겨찾기에 저장해 주세요.'
+      bookmark: '비규격 제품 구성 중 임시저장 버튼을 눌러 주세요.'
     };
     const hasPrice = item => item.price != null && String(item.price).trim() !== '' &&
       Number.isFinite(Number(item.price)) && Number(item.price) >= 0;
@@ -619,7 +619,7 @@
         '<button type="button" class="store-link" data-open="' + i + '">' + esc(item.name) + '</button>';
       const fields = [['구분', item.custom ? '비규격' : '규격'], ['시리즈', '조회 중…', 'series'],
         ['대분류', '조회 중…', 'category'], ['생산기간', '조회 중…', 'productionDays'],
-        ['가장 빠른 발주 가능일', '조회 중…', 'earliest']];
+        ['가장 빠른 배송 가능일', '조회 중…', 'earliest']];
       const extra = [];
       if (mode === 'cart') {
         extra.push(['수량', (row.quantity || 1) + '개']);
@@ -1166,14 +1166,14 @@
       '개 품목</strong><p>같은 배송 정보를 한 번에 입력하거나, 품목별로 다르게 지정할 수 있습니다.</p></div>' +
       '<button type="button" class="store-btn" id="store-bulk-open">배송 · 연락처 일괄 적용</button></div><details class="store-validation"><summary>배송일과 비용 산정 기준</summary>' +
       '<p>오늘을 제외한 영업일로 계산합니다. 예를 들어 1.5일은 2영업일로 올립니다. 주말과 등록된 공휴일은 선택할 수 없습니다. 일괄 배송 희망일은 품목별 가능일 중 가장 늦은 날짜부터 선택할 수 있습니다.</p>' +
-      '<p>배송 희망일, 배송수단, 배송 주소가 같으면 배송비와 포장비를 각각 한 번 부과합니다. 포인트는 상품금액에만 적용됩니다. 발주 결과는 저장되지 않습니다.</p></details>' +
+      '<p>배송 희망일, 배송수단, 배송 주소가 같으면 배송비와 포장비를 각각 한 번 부과합니다. 대불 화물은 운임과 포장비를, 착불 화물은 포장비를 관리자가 추후 안내합니다. 착불 화물 운임은 수령 시 별도로 결제합니다. 포인트는 상품금액에만 적용됩니다. 발주 결과는 저장되지 않습니다.</p></details>' +
       '<dialog class="store-bulk store-bulk-dialog" aria-labelledby="store-bulk-title"><header class="store-dialog-head"><h2 id="store-bulk-title">배송 · 연락처 일괄 적용</h2></header>' +
-      '<p>이번에 입력한 항목만 모든 품목에 적용합니다. 직배송 품목은 업체 주소를 사용합니다.</p><div class="store-fields"><label>품목당 수량<input name="quantity" type="number" min="1" max="99999" step="1" placeholder="기존 수량 유지"></label>' + shipping + date + address + contacts +
+      '<p>이번에 입력한 항목만 모든 품목에 적용합니다. 매장 배송 품목은 업체 주소를 사용합니다.</p><div class="store-fields"><label>품목당 수량<input name="quantity" type="number" min="1" max="99999" step="1" placeholder="기존 수량 유지"></label>' + shipping + date + address + contacts +
       '</div><p class="store-bulk-warning" role="status"></p><div class="store-actions"><button type="button" class="store-btn" id="store-bulk-close">닫기</button>' +
       '<button type="button" class="store-btn is-primary" id="store-apply">적용</button></div></dialog>' +
       '<form id="store-checkout"><div class="store-list">' + rows.map((row, index) => '<article class="store-check-line"><div class="store-row">' +
       img(row.item) + '<div><strong>' + esc(row.item.name) + '</strong><div class="checkout-price" data-item-total></div><small>' +
-      '가장 빠른 배송 희망일 ' + esc(dates[index] ? listDate(dates[index]) : '공휴일 일정 확인 필요') + (checkoutDays(row.item.productionDays) == null ? ' · 기본 생산기간 2영업일 적용' : '') + '</small></div><span class="store-line-status"></span></div>' +
+      '가장 빠른 배송 가능일 ' + esc(dates[index] ? listDate(dates[index]) : '공휴일 일정 확인 필요') + (checkoutDays(row.item.productionDays) == null ? ' · 기본 생산기간 2영업일 적용' : '') + '</small></div><span class="store-line-status"></span></div>' +
       checkoutOptions(row.item) + '<section class="store-check-details"><h3>품목별 배송 설정</h3><div class="store-fields">' +
       '<label>수량<input type="number" name="quantity" min="1" max="99999" required value="' + esc(row.quantity || 1) + '"></label>' +
       shipping + date + address + contacts + '</div><small class="store-method-note" aria-live="polite"></small></section><p class="store-line-overview" hidden></p></article>').join('') +
@@ -1321,7 +1321,7 @@
         }
       };
     }
-    function applyMethod(node) {
+    function applyMethod(node, notify = true) {
       const direct = node.querySelector('[name=method]').value === '1';
       if (direct) {
         if (node.dataset.direct !== 'true') {
@@ -1330,8 +1330,8 @@
         }
         setAddress(node, options.companyAddress);
       } else if (node.dataset.direct === 'true') setAddress(node, alternateAddress.get(node));
-      if (direct && !validAddress(options.companyAddress)) {
-        feedback('직배송에 사용할 업체 주소의 우편번호와 기본주소를 확인해 주세요.', true);
+      if (notify && direct && !validAddress(options.companyAddress)) {
+        feedback('매장 배송에 사용할 업체 주소의 우편번호와 기본주소를 확인해 주세요.', true);
       }
       node.dataset.direct = String(direct);
       node.querySelector('[name=addressDetail]').readOnly = direct;
@@ -1411,7 +1411,7 @@
     }
     pick(bulk, latest);
     const shippingState = new Map();
-    let applying = false;
+    let applying = true;
     function updateShared() {
       const counts = new Map();
       for (const state of shippingState.values()) {
@@ -1459,13 +1459,16 @@
     lines.forEach((line, i) => {
       pick(line, dates[i]);
       const method = line.querySelector('[name=method]');
-      method.onchange = () => {
+      const syncMethod = (initial = false) => {
         const chosen = options.methods.find(value => String(value.id) === method.value);
-        line.querySelector('.store-method-note').textContent = chosen ?
-          chosen.description : '';
-        applyMethod(line);
-        if (!applying) updateLineStatus(line);
+        const missingAddress = method.value === '1' && !validAddress(options.companyAddress);
+        line.querySelector('.store-method-note').textContent = missingAddress
+          ? '매장 배송을 이용하려면 업체 주소와 우편번호를 확인해 주세요.'
+          : chosen?.description || '';
+        applyMethod(line, !initial && !applying);
+        if (!initial && !applying) updateLineStatus(line);
       };
+      method.onchange = () => syncMethod();
       const draft = rows[i].draft;
       if (draft) {
         setAddress(line, draft.address);
@@ -1473,10 +1476,14 @@
         line.querySelector('[name=addressDetail]').value = draft.addressDetail || '';
         line.querySelector('[name=quantity]').value = draft.quantity;
         assignDate(line.querySelector('[name=date]'), draft.date);
-        method.value = String(draft.methodId);
-        method.onchange();
+        // Preserve intentional empty selections after a customer changes the address.
+        method.value = String(draft.methodId ?? '');
+      } else {
+        method.value = '1';
       }
+      syncMethod(true);
     });
+    applying = false;
     lines.forEach(line => updateLineStatus(line, false));
     updateShared();
     main.querySelector('#store-apply').onclick = () => {
@@ -1503,7 +1510,7 @@
           for (const [name, value] of updates) {
             const target = line.querySelector('[name=' + name + ']');
             if (name === 'address') {
-              // 주소만 일괄 변경할 때도 직배송 품목은 회사 주소를 유지합니다.
+              // 주소만 일괄 변경할 때도 매장 배송 품목은 회사 주소를 유지합니다.
               if (line.querySelector('[name=method]').value !== '1') {
                 setAddress(line, {...selectedAddress.get(bulk), detail:bulk.querySelector('[name=addressDetail]').value.trim()});
               }
@@ -1630,7 +1637,7 @@
         if (!validAddress({...selectedAddress.get(line), detail:field('addressDetail').value})) {
           const direct = field('method').value === '1';
           line.querySelector(direct ? '[name=method]' : '[data-address-search]').focus();
-          return feedback(rows[index].item.name + (direct ? '의 직배송용 업체 주소를 확인해 주세요.' : '의 배송 주소를 검색하거나 업체 주소록에서 선택해 주세요.'), true);
+          return feedback(rows[index].item.name + (direct ? '의 매장 배송에 사용할 업체 주소를 확인해 주세요.' : '의 배송 주소를 검색하거나 업체 주소록에서 선택해 주세요.'), true);
         }
       }
       if (confirming && !points.validity.valid) { points.reportValidity(); return; }
