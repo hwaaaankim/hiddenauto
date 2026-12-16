@@ -96,7 +96,9 @@ public class ProductPricingService {
     Process process = process(p);
     requireReady(p, process);
     Definition definition = request.definition();
-    List<String> relationErrors = ProductPricingEngine.newRelationErrors(process, definition, read(p));
+    Definition savedPricing = read(p);
+    ProductPricingInput.check(definition, savedPricing);
+    List<String> relationErrors = ProductPricingEngine.newRelationErrors(process, definition, savedPricing);
     if (!relationErrors.isEmpty()) throw new IllegalArgumentException(String.join(" / ", relationErrors));
     requireFingerprint(p, process, definition);
     List<String> errors = ProductPricingEngine.validate(process, pricingGroups(p, process), definition);
@@ -124,13 +126,19 @@ public class ProductPricingService {
   }
 
   public Calculation evaluate(Long id, com.dev.HiddenBATHAuto.dto.productmaster.ProductPricingDtos.EvaluateRequest request) {
+    return evaluate(id, request, false);
+  }
+
+  public Calculation evaluate(Long id, com.dev.HiddenBATHAuto.dto.productmaster.ProductPricingDtos.EvaluateRequest request, boolean termOnly) {
     if (request == null) throw new IllegalArgumentException("가격 테스트 입력이 필요합니다.");
+    if (termOnly && request.definition()==null) throw new IllegalArgumentException("개별 테스트할 항을 선택하세요.");
     ProductMaster p = require(id);
     Process process = process(p);
     requireReadyFast(p, process);
     Definition definition = request.definition() == null ? read(p) : request.definition();
     if (definition == null) throw new IllegalArgumentException("가격계산식을 먼저 등록해 주세요.");
     requireFingerprint(p, process, definition);
+    if (request.definition()!=null) ProductPricingInput.check(definition, read(p));
     // An explicit draft can test one term while editing. Only the stored formula must
     // still meet participation requirements after a shared group's price flag changes.
     if (request.definition() == null) requireSavedParticipation(p, process, definition);
@@ -141,7 +149,7 @@ public class ProductPricingService {
       if (!evaluated.complete()) return new Calculation(null, false, evaluated.errors(), List.of(), evaluated);
       answers = new LinkedHashMap<>(evaluated.answers());
     }
-    return ProductPricingEngine.preview(process, pricingGroups(p, process), definition, answers, request.definition() != null);
+    return ProductPricingEngine.preview(process, pricingGroups(p, process), definition, answers, request.definition() != null, termOnly);
   }
 
   /** Draft diagnostics use the same process and price interpreters as saving and actual pricing. */
@@ -152,7 +160,9 @@ public class ProductPricingService {
   public Validation diagnose(Long id, com.dev.HiddenBATHAuto.dto.productmaster.ProductPricingDtos.EvaluateRequest request, boolean draft) {
     if (request == null || request.definition() == null) throw new IllegalArgumentException("검증할 가격계산식이 필요합니다.");
     ProductMaster relationProduct = require(id);
-    List<String> relationErrors = ProductPricingEngine.newRelationErrors(process(relationProduct), request.definition(), read(relationProduct));
+    Definition savedPricing = read(relationProduct);
+    ProductPricingInput.check(request.definition(), savedPricing);
+    List<String> relationErrors = ProductPricingEngine.newRelationErrors(process(relationProduct), request.definition(), savedPricing);
     if (!relationErrors.isEmpty()) throw new IllegalArgumentException(String.join(" / ", relationErrors));
     ProductMaster p = require(id);
     Process process = process(p);

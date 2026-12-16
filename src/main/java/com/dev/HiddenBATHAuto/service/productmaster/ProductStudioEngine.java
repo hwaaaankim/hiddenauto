@@ -393,6 +393,17 @@ public final class ProductStudioEngine {
   }
 
   private static Evaluation evaluatePrefix(Process process, Map<String, Answer> submitted, int count, boolean verifyDiagrams) {
+    return evaluateRange(process, submitted, count, verifyDiagrams, null);
+  }
+
+  // Only for depth-first validation. The caller owns the prefix for this
+  // exact process and never changes earlier answers while enumerating siblings.
+  static Evaluation appendValidationQuestion(Process process, Map<String,Answer> submitted, Evaluation before) {
+    return evaluateRange(process, submitted, before.questions().size()+1, false, before);
+  }
+
+  private static Evaluation evaluateRange(Process process, Map<String, Answer> submitted, int count,
+      boolean verifyDiagrams, Evaluation before) {
     Map<String, Answer> normalized = new LinkedHashMap<>();
     List<QuestionState> states = new ArrayList<>();
     List<String> allErrors = new ArrayList<>();
@@ -403,7 +414,21 @@ public final class ProductStudioEngine {
       for (Action action : rule.actions()) if (targets.add(action.targetKey()))
         rulesByTarget.computeIfAbsent(action.targetKey(),ignored -> new ArrayList<>()).add(rule);
     }
-    for (Question q : process.questions().subList(0, count)) {
+    if (before != null) {
+      normalized.putAll(before.answers());
+      visited.addAll(normalized.keySet());
+      allErrors.addAll(before.errors());
+      states.addAll(before.questions());
+      for (int i=0;i<states.size();i++) {
+        Question original = process.questions().get(i);
+        QuestionState state = states.get(i);
+        if (!original.key().equals(state.question().key())) throw new IllegalStateException("가격 검증 질문 순서 불일치");
+        if (!state.visible() && !original.fixed()) hidden.add(original.key());
+        if (original.control()==Control.NUMBER) for (Field field : list(original.fields()))
+          if (!state.allowed().contains(field.key())) hiddenFields.add(original.key()+":"+field.key());
+      }
+    }
+    for (Question q : process.questions().subList(states.size(), count)) {
       boolean visible = q.visible(), required = q.required();
       LinkedHashSet<String> allowed = (choice(q.control())
           ? list(q.choices()).stream().map(Choice::key) : list(q.fields()).stream().map(Field::key))
@@ -766,6 +791,10 @@ public final class ProductStudioEngine {
     }
 
     void walk(int index, Map<String, Answer> answers) {
+      walk(index, answers, new Evaluation(List.of(), Map.of(), List.of(), true));
+    }
+    private void walk(int index, Map<String, Answer> answers, Evaluation before) {
+      if (Thread.currentThread().isInterrupted()) { stop(index, "검사 요청이 중단되었습니다."); return; }
       if (++attempts > MAX_VALIDATION_ATTEMPTS) {
         stop(index,"전체 경로 탐색 요청 "+String.format("%,d",MAX_VALIDATION_ATTEMPTS)+"회 한도에 도달했습니다.");return;
       }
@@ -773,7 +802,7 @@ public final class ProductStudioEngine {
         leaves++;
         return;
       }
-      Evaluation evaluation = evaluatePrefix(process, answers, index + 1);
+      Evaluation evaluation = appendValidationQuestion(process, answers, before);
       {
         List<SourceState> relevant = evaluation.questions().subList(0, index).stream()
             .filter(row -> lastUse.getOrDefault(row.question().key(), -1) >= index)
@@ -795,19 +824,19 @@ public final class ProductStudioEngine {
       if (q.fixed() && !state.errors().isEmpty())
         issue(issues, "ERROR", "FIXED", label(q), "고정 사양을 입력해 주세요: " + state.errors());
       if (!state.visible()) {
-        walk(index + 1, answers);
+        walk(index + 1, answers, evaluation);
         return;
       }
       visibleQuestions.add(q.key());
       if (pending.contains(q.key())) {
         // No later condition can depend on this unanswered question (checked above).
         // Its visibility, rule conflicts and rule reachability were still inspected.
-        walk(index + 1, answers);
+        walk(index + 1, answers, evaluation);
         return;
       }
       if (q.fixed()) {
         if (!state.errors().isEmpty()) issue(issues, "ERROR", "FIXED", label(q), "고정 사양을 확인해 주세요.");
-        walk(index + 1, answers);
+        walk(index + 1, answers, evaluation);
         return;
       }
       Set<String> hidden = evaluation.questions().stream().filter(s -> !s.visible())
@@ -844,14 +873,15 @@ public final class ProductStudioEngine {
       for (Answer a : samples) {
         Map<String, Answer> next = new LinkedHashMap<>(answers);
         next.put(q.key(), a);
-        QuestionState tested = evaluatePrefix(process, next, index + 1).questions().get(index);
+        Evaluation branch = appendValidationQuestion(process, next, before);
+        QuestionState tested = branch.questions().get(index);
         if (ProductStudioArithmetic.numeric(q)) for(String error : tested.errors())
           if(error.contains("의존성 충돌") && arithmeticFailures.add(List.of(q.key(), String.valueOf(a.choices()), error))) issue(issues,"ERROR","NUMERIC_CHOICE_PATH",label(q),
               error + " 선택: " + answerExample(q, a) + " / " + example(process, answers) + " 참조한 숫자 필드의 허용 범위와 선택지 계산식을 확인해 주세요.",q.key());
         if (tested.errors().isEmpty()) {
           hasValid = true;
           if (observer != null) observer.accept(tested, next);
-          walk(index + 1, next);
+          walk(index + 1, next, branch);
         }
         if (!exhaustive) return;
       }
@@ -971,6 +1001,11 @@ public final class ProductStudioEngine {
 
   static List<Answer> samples(
       Question q, boolean required, List<String> allowed, Process p) {
+    return samples(q, required, allowed, p, Set.of(), MAX_SCENARIOS);
+  }
+
+  static List<Answer> samples(Question q, boolean required, List<String> allowed, Process p,
+      Set<String> exactFields, int numericCap) {
     List<Answer> result = new ArrayList<>();
     if (!required) result.add(empty());
     if (choice(q.control())) {
@@ -1019,41 +1054,76 @@ public final class ProductStudioEngine {
       result.addAll(projected.values());
       return result;
     }
-    List<Map<String, Object>> rows = new ArrayList<>();
-    rows.add(new LinkedHashMap<>());
+    // Materialise only the small axes. Pricing walks the product lazily, under
+    // its own visit and time budgets. Ordinary process validation keeps its cap.
+    boolean pricingGrid = q.control()==Control.NUMBER && numericCap > MAX_SCENARIOS;
+    int cap = pricingGrid ? numericCap : MAX_SCENARIOS;
+    List<List<Object>> axes = new ArrayList<>();
+    long count = 1;
     for (Field f : list(q.fields())) {
-      List<Object> domain = domain(q, f, p);
-      if (q.control() == Control.NUMBER && ProductStudioArithmetic.references(p, q.key(), f.key())
+      boolean exact = q.control()==Control.NUMBER && exactFields.contains(q.key()+":"+f.key());
+      List<Object> domain;
+      boolean optional = !required || !f.required();
+      if (exact) {
+        BigDecimal step = f.step()==null ? BigDecimal.ONE : f.step();
+        BigDecimal max = f.max()==null ? new BigDecimal("1000000000") : f.max();
+        BigDecimal start = f.min()!=null ? f.min() : f.allowNegative()
+            ? new BigDecimal("-1000000000").divideToIntegralValue(step).multiply(step) : BigDecimal.ZERO;
+        BigDecimal span = max.subtract(start);
+        if (span.compareTo(step.multiply(BigDecimal.valueOf(cap)))>=0)
+          return Collections.nCopies(cap + 1, empty());
+        int size = span.signum()<0 ? 0 : span.divideToIntegralValue(step).intValueExact()+1;
+        domain = new AbstractList<>() {
+          public int size() { return size + (optional ? 1 : 0); }
+          public Object get(int index) {
+            Objects.checkIndex(index,size());
+            return index==size ? null : start.add(step.multiply(BigDecimal.valueOf(index)));
+          }
+        };
+      } else domain = domain(q, f, p);
+      if (!exact && q.control() == Control.NUMBER && ProductStudioArithmetic.references(p, q.key(), f.key())
           && f.min() != null && f.max() != null) {
         BigDecimal step = f.step() == null ? BigDecimal.ONE : f.step();
         BigDecimal middle = f.max().subtract(f.min()).divide(step.multiply(new BigDecimal("2")), 0, RoundingMode.FLOOR)
             .multiply(step).add(f.min());
         if (!domain.contains(middle)) domain.add(middle);
       }
-      if (!required || !f.required()) domain.add(null);
+      if (!exact && optional) domain.add(null);
       List<Condition> predicates =
           predicates(p).stream()
               .filter(c -> q.key().equals(c.groupKey()) && f.key().equals(c.fieldKey()))
               .toList();
       Map<String, Object> projected = new LinkedHashMap<>();
-      for (Object value : domain) {
+      if (!exact) for (Object value : domain) {
         Answer a = value == null ? empty() : new Answer(List.of(), Map.of(f.key(), value));
         String signature = signature(predicates, a) + (ProductStudioArithmetic.references(p, q.key(), f.key()) ? ":" + value : "");
         if (!projected.containsKey(signature)) projected.put(signature, value);
       }
-      domain = new ArrayList<>(projected.values());
-      if ((long) rows.size() * domain.size() > MAX_SCENARIOS)
-        return Collections.nCopies(MAX_SCENARIOS + 1, empty());
-      List<Map<String, Object>> expanded = new ArrayList<>();
-      for (Map<String, Object> row : rows)
-        for (Object v : domain) {
-          Map<String, Object> copy = new LinkedHashMap<>(row);
-          if (v != null) copy.put(f.key(), v);
-          expanded.add(copy);
-        }
-      rows = expanded;
+      if (!exact) domain = new ArrayList<>(projected.values());
+      axes.add(domain);
+      count *= domain.size();
+      if (count > cap) return Collections.nCopies(cap+1,empty());
     }
-    for (Map<String, Object> row : rows) result.add(new Answer(List.of(), row));
+    int total = (int) count;
+    // The all-absent numeric answer is already in the product for optional questions.
+    if (pricingGrid) result.clear();
+    List<Answer> grid = new AbstractList<>() {
+      public int size() { return total; }
+      public Answer get(int index) {
+        Objects.checkIndex(index,total);
+        Map<String,Object> fields = new LinkedHashMap<>();
+        int stride = total;
+        for (int i=0;i<axes.size();i++) {
+          List<Object> axis=axes.get(i);
+          stride /= axis.size();
+          Object v=axis.get((index / stride) % axis.size());
+          if(v!=null) fields.put(q.fields().get(i).key(),v);
+        }
+        return new Answer(List.of(),fields);
+      }
+    };
+    if (pricingGrid) return grid;
+    result.addAll(grid);
     return result;
   }
 

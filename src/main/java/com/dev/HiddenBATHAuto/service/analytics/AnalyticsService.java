@@ -71,6 +71,16 @@ public class AnalyticsService {
         Totals total = totals(atoms);
         long missingCategory = atoms.stream().filter(a -> text(a.norm.getTop()).isEmpty()).count();
         List<String> warnings = new ArrayList<>();
+        if (req.getPrimaryY() == AnalyticsQueryRequest.PrimaryY.PRODUCT) {
+            var b = req.getProductBreakdown();
+            if ((b.isIncludeStandard() && "SERIES".equals(b.getStandardLevel()))
+                    || (b.isIncludeNonStandard() && "SERIES".equals(b.getNonStandardLevel()))) {
+                long missing = atoms.stream().filter(a -> "SERIES".equals(a.order.isStandard()
+                        ? b.getStandardLevel() : b.getNonStandardLevel()) && missingSeries(a.norm)).count();
+                warnings.add("발주 당시 제품시리즈 이름으로 집계합니다. 숫자 ID가 있으면 구분하며, 이전 발주에는 중분류명이 포함될 수 있습니다."
+                        + (missing > 0 ? " 시리즈 이름 미등록 " + missing + "건도 합계에 포함했습니다." : ""));
+            }
+        }
         long emptyRows=atoms.stream().filter(a->a.order.getQuantity()==0&&a.sales==0).count();
         if(emptyRows>0)warnings.add(String.format(Locale.US,"수량과 상품 금액이 모두 0인 품목 %,d건이 있습니다. 전체 건수에는 포함하지만 수량·금액 합계에는 영향을 주지 않습니다. 상세에서 확인할 수 있습니다.",emptyRows));
         long adjustments=total.values.get("adjustmentOrderCount")-emptyRows;
@@ -149,7 +159,7 @@ public class AnalyticsService {
             if (!req.getKeyword().isEmpty()) {
                 String haystack = req.getPrimaryY() == AnalyticsQueryRequest.PrimaryY.COMPANY
                         ? (company == null ? "업체 정보 없음" : text(company.getCompanyName()) + " " + company.getId())
-                        : String.join(" ", display(norm.getTop()), display(norm.getMid()), display(norm.getProduct()), display(norm.getColor()));
+                        : String.join(" ", display(norm.getTop()), seriesLabel(norm), seriesId(norm), display(norm.getProduct()), display(norm.getColor()));
                 if (!haystack.toLowerCase(Locale.ROOT).contains(req.getKeyword().toLowerCase(Locale.ROOT))) continue;
             }
             atoms.add(atom);
@@ -301,16 +311,40 @@ public class AnalyticsService {
         return group.key.type.equals("COMPANY") && counts.getOrDefault(group.label, 0L) > 1
                 ? group.label + " (업체 #" + group.key.path.get(0) + ")" : group.label;
     }
+    private static final Set<String> NO_SERIES = Set.of("", "분류전체", "중분류없음", "중분류 없음", "분류없음", "분류 없음", "시리즈 없음", "-");
+    private boolean missingSeries(ProductOptionNormalized norm) {
+        return NO_SERIES.contains(text(norm.getMid()));
+    }
+    private String seriesLabel(ProductOptionNormalized norm) {
+        return missingSeries(norm) ? "시리즈 미등록" : text(norm.getMid());
+    }
+    // Keep historical names unchanged. A real ID is an extra key component,
+    // never a replacement for the order-time category or the recorded series.
+    private String seriesId(ProductOptionNormalized norm) {
+        Object raw=norm.getRaw()==null ? null : norm.getRaw().get("제품시리즈ID");
+        if (raw==null) return "";
+        String id=raw.toString().trim();
+        return id.matches("[1-9][0-9]{0,18}") ? id : "";
+    }
     private Group productGroup(Atom atom, String level, boolean includeType) {
         var norm = atom.norm;
         List<String> path = switch (level) {
-            case "SERIES" -> List.of(display(norm.getTop()), display(norm.getMid()));
-            case "PRODUCT" -> List.of(display(norm.getTop()), display(norm.getMid()), display(norm.getProduct()));
+            case "SERIES" -> List.of(display(norm.getTop()), seriesLabel(norm));
+            case "PRODUCT" -> List.of(display(norm.getTop()), seriesLabel(norm), display(norm.getProduct()));
             case "COLOR" -> List.of(display(norm.getColor()));
             default -> List.of(display(norm.getTop()));
         };
         String type = atom.order.isStandard() ? "규격" : "비규격";
         String label = String.join(" / ", path);
+        if ("SERIES".equals(level) || "PRODUCT".equals(level)) {
+            String id=seriesId(norm);
+            if (!id.isEmpty()) {
+                List<String> identity=new ArrayList<>(path);
+                identity.add("series-id:"+id);
+                path=List.copyOf(identity);
+                label += " · ID "+id;
+            }
+        }
         return new Group(new Key(type, path), includeType ? type + " · " + label : label);
     }
     private Map<Group, List<Atom>> groups(List<Atom> atoms, Function<Atom, Group> group) {
@@ -578,7 +612,7 @@ public class AnalyticsService {
         var scope=input.getScope();String mode=text(scope.getMode());
         if(!List.of("ALL","COMPANY","PRODUCT","PERIOD","HANDLER").contains(mode))throw bad("상세 조회 범위를 확인해 주세요.");
         if("COMPANY".equals(mode)&&(req.getPrimaryY()!=AnalyticsQueryRequest.PrimaryY.COMPANY||!"NONE".equals(req.getTimeGrouping())||scope.getCompanyId()!=null&&scope.getCompanyId()<1))throw bad("업체 상세 범위를 확인해 주세요.");
-        if("PRODUCT".equals(mode)&&(req.getPrimaryY()!=AnalyticsQueryRequest.PrimaryY.PRODUCT||!"NONE".equals(req.getTimeGrouping())||scope.getStandard()==null||scope.getPath()==null||scope.getPath().isEmpty()||scope.getPath().size()>3||scope.getPath().stream().anyMatch(v->v==null||v.length()>255)))throw bad("제품 상세 범위를 확인해 주세요.");
+        if("PRODUCT".equals(mode)&&(req.getPrimaryY()!=AnalyticsQueryRequest.PrimaryY.PRODUCT||!"NONE".equals(req.getTimeGrouping())||scope.getStandard()==null||scope.getPath()==null||scope.getPath().isEmpty()||scope.getPath().size()>4||scope.getPath().stream().anyMatch(v->v==null||v.length()>255)))throw bad("제품 상세 범위를 확인해 주세요.");
         if("PERIOD".equals(mode)&&("NONE".equals(req.getTimeGrouping())||scope.getPeriod()==null||!scope.getPeriod().matches("[0-9]{4}-[0-9]{2}(-[0-9]{2})?")))throw bad("기간 상세 범위를 확인해 주세요.");
         if ("HANDLER".equals(mode) && (!"HANDLER".equals(req.getDeliveryView()) || scope.getDeliveryHandler()==null)) throw bad("배송 담당자 상세 범위를 확인해 주세요.");
         String kind=text(input.getKind());if(kind.isEmpty())kind="ALL";
@@ -605,7 +639,7 @@ public class AnalyticsService {
             if(!keyword.isEmpty()) {
                 String shippingDate=atom.order.getPreferredDeliveryDate()==null?"":atom.order.getPreferredDeliveryDate().toLocalDate().toString();
                 String shippingAddress=atom.delivery.site()?atom.site.address():AnalyticsSiteGrouping.actualAddress(atom.order).display();
-                String haystack=(atom.order.getCreatedAt().toLocalDate()+" "+shippingDate+" "+shippingAddress+" "+(atom.delivery.handled()?AnalyticsDeliveryPolicy.handlerName(atom.order):"")+" #"+atom.order.getId()+" "+(atom.company==null?"업체 정보 없음":text(atom.company.getCompanyName()))+" "+display(atom.norm.getTop())+" "+display(atom.norm.getMid())+" "+display(atom.norm.getProduct())).toLowerCase(Locale.ROOT);
+                String haystack=(atom.order.getCreatedAt().toLocalDate()+" "+shippingDate+" "+shippingAddress+" "+(atom.delivery.handled()?AnalyticsDeliveryPolicy.handlerName(atom.order):"")+" #"+atom.order.getId()+" "+(atom.company==null?"업체 정보 없음":text(atom.company.getCompanyName()))+" "+display(atom.norm.getTop())+" "+seriesLabel(atom.norm)+" "+display(atom.norm.getProduct())).toLowerCase(Locale.ROOT);
                 if(!haystack.contains(keyword))continue;
             }
             matching.add(atom);
@@ -623,7 +657,7 @@ public class AnalyticsService {
         matching.sort(comparator.thenComparing(a->a.order.getId()));
         Totals total=totals(matching);int start=(int)Math.min((long)input.getPage()*input.getSize(),matching.size()),end=Math.min(start+input.getSize(),matching.size());
         List<AnalyticsDetailsDtos.Row> rows=matching.subList(start,end).stream().map(a->AnalyticsDetailsDtos.Row.builder().orderId(a.order.getId()).taskId(a.order.getTask()==null?null:a.order.getTask().getId()).deliveryHandler(a.delivery.handled()?AnalyticsDeliveryPolicy.handlerName(a.order):"—").deliveryDate(a.order.getPreferredDeliveryDate()==null?"미지정":a.order.getPreferredDeliveryDate().toLocalDate().toString()).deliveryAddress(a.delivery.site()?a.site.address():AnalyticsSiteGrouping.actualAddress(a.order).display()).siteIssue(a.site.issue()).date(a.order.getCreatedAt().toLocalDate().toString()).dateTime(a.order.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
-                .companyId(a.company==null?null:a.company.getId()).companyName(a.company==null?"업체 정보 없음":display(a.company.getCompanyName())).type(a.order.isStandard()?"규격":"비규격").category(display(a.norm.getTop())).series(display(a.norm.getMid())).product(display(a.norm.getProduct())).color(text(a.norm.getColor())).size(a.norm.getRaw().get("사이즈") instanceof String value?value:"")
+                .companyId(a.company==null?null:a.company.getId()).companyName(a.company==null?"업체 정보 없음":display(a.company.getCompanyName())).type(a.order.isStandard()?"규격":"비규격").category(display(a.norm.getTop())).series(seriesLabel(a.norm)).product(display(a.norm.getProduct())).color(text(a.norm.getColor())).size(a.norm.getRaw().get("사이즈") instanceof String value?value:"")
                 .kind(switch(recordKind(a)){case "PAID"->"유상 주문";case "RETURN"->"0원 반품용";case "COLLECTION"->"회수";default->"기타 조정";}).kindCode(recordKind(a)).quantity(a.order.getQuantity()).supplyAmount(a.supplyAmount).vatAmount(a.vatAmount).amount(a.sales).recognizedAmount(a.recognized?a.sales:0).pendingAmount(a.recognized?0:a.sales).deliveryMethod(deliveryName(a.order)).status(a.order.getStatus()==null?"상태 미등록":a.order.getStatus().getLabel()).build()).toList();
         return AnalyticsDetailsDtos.Response.builder().methods(methodSummaries(matching)).sites(sitePage(matching,input.getSitePage(),input.getSiteSize())).handlers(handlerSummaries(matching)).rows(rows).days(days).totals(total.values).totalRows(matching.size()).page(input.getPage()).size(input.getSize()).build();
     }

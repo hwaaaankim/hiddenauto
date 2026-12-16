@@ -140,6 +140,13 @@ public class ProductPricingExcelService {
       throw new IllegalArgumentException("가격 엑셀은 비어 있지 않은 5MB 이하 파일이어야 합니다.");
     validateArchive(bytes);
     try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+      Sheet metadata = workbook.getSheet("가격표설정");
+      if (metadata != null) {
+        String purpose = setting(metadata, 7);
+        if (!blank(purpose) && !purpose.equals(factor(role) ? "FACTOR" : "PRICE"))
+          throw new IllegalArgumentException("가격표설정 B8의 용도와 현재 항이 다릅니다. "
+              + (factor(role) ? "배율용 표" : "금액용 표") + "를 선택하세요. 기존 표는 유지됩니다.");
+      }
       Sheet sheet = dataSheet(workbook);
       if (sheet.getNumMergedRegions() > 0)
         throw new IllegalArgumentException("가격데이터 시트의 병합된 셀을 해제해 주세요.");
@@ -204,8 +211,8 @@ public class ProductPricingExcelService {
           ? "1차원은 한 행 또는 한 열로 작성합니다. 업로드 후 한 행으로 정리됩니다."
           : "2차원은 X축 기준마다 열, Y축 기준마다 행을 작성합니다.");
       text(instructions, 5, 0, "행·열 수를 바꿀 수 있습니다. 중간 빈칸은 미설정 오류입니다. 무료일 때만 0을 입력하세요.");
-      text(instructions, 6, 0, "숫자 금액만 지원합니다. 수식은 값으로 붙여넣고, 문자·날짜·음수는 제거해 주세요.");
-      text(instructions, 7, 0, factor(role) ? "배율: 0~9,999,999,999,999.99, 소수점 여섯째 자리까지. 숫자 또는 소수 문자열을 입력하세요. 배율 0은 계산 결과를 0으로 만듭니다." : "금액: 0~9,999,999,999,999.99원. 소수점 둘째 자리까지. 축마다 최대 200개, 총 20,000개 금액.");
+      text(instructions, 6, 0, "숫자 또는 숫자로만 된 텍스트를 입력하세요. 수식·공백·날짜·백분율은 사용할 수 없습니다.");
+      text(instructions, 7, 0, factor(role) ? "배율: 0~9,999,999,999,999.99, 소수점 여섯째 자리까지. 숫자 또는 소수 문자열을 입력하세요. 배율 0은 계산 결과를 0으로 만듭니다." : "금액: 정수 원 단위. 차감 시 -5000처럼 숫자로 입력하세요. 축마다 최대 200개, 총 20,000개 금액.");
       text(instructions, 9, 0, "300·400 등 사이즈 기준을 이 시트의 금액에 섞지 마세요. 기준은 업로드 후 화면에서 입력·자동 생성합니다.");
       text(instructions, 10, 0, "엑셀 수식이 있다면 금액 영역을 복사 → 새 시트 A1 선택 → 선택하여 붙여넣기 → 값으로 붙여넣습니다.");
       text(instructions, 11, 0, "기준을 엑셀에 함께 넣으려면 기준 포함 양식을 다운로드하고 업로드 방식도 기준 포함을 선택하세요.");
@@ -363,11 +370,11 @@ public class ProductPricingExcelService {
       Sheet help = workbook.createSheet("안내");
       String[] lines = {"기준 포함 양식 · 회색 예시 숫자를 지우고 실제 기준과 금액을 입력하세요", "선택한 입력: X(열)=" + xLabel + (dimensions == 2 ? " / Y(행)=" + yLabel : " / 1차원"), "가격표 첫 행 B1부터 X 기준값을 작은 순서로 입력하세요.",
           dimensions == 2 ? "첫 열 A2부터 Y 기준값을 작은 순서로 입력하세요. B2부터 교차 금액입니다." : "금액은 B2부터 한 행에 입력하세요. Y축은 사용하지 않습니다.",
-          "금액은 비워 두지 말고 무료인 칸도 0을 입력하세요. 수식은 값 붙여넣기로 바꿔 주세요.",
+          "금액은 비워 두지 말고 무료인 칸도 0을 입력하세요. 숫자 또는 숫자 텍스트를 사용하고 수식은 값 붙여넣기로 바꿔 주세요.",
           "LE=이하, LT=미만: 401→500. GE=이상, GT=초과: 401→400. 기본값은 LE이며 같은 축에는 같은 방향만 사용합니다.",
           "개별 기준은 LE|LT|LE처럼 X는 왼쪽부터, Y는 위쪽부터 입력합니다. 비우면 축 기본값을 따릅니다.",
           "업로드 후 화면에서 입력 항목 연결·포함 여부·교차 금액을 확인하고 최종 저장하세요.",
-          "기준값은 소수 6자리, 금액은 소수 2자리까지. 축당 200개, 교차 금액 20,000개까지입니다."};
+          factor(role) ? "기준값·배율은 0 이상 소수 6자리까지. 축당 200개, 최대 20,000개입니다." : "기준값은 0 이상 소수 6자리까지, 금액은 정수만 가능합니다. 예: -5000, 0, 5000. 축당 200개, 최대 20,000개입니다."};
       for (int i = 0; i < lines.length; i++) text(help, i, 0, lines[i]);
       factorHelp(help, role);
       help.setColumnWidth(0, 110 * 256);
@@ -382,6 +389,17 @@ public class ProductPricingExcelService {
     List<String> issues = new ArrayList<>();
     int height = b[2] - b[0] + 1, width = b[3] - b[1] + 1;
     if ((long) height * width > 41000) throw new IllegalArgumentException("읽을 범위가 " + height + "행 × " + width + "열입니다. 금액 영역만 남겨 주세요. 축당 200개, 금액 20,000개까지 가능합니다.");
+    var book=sheet.getWorkbook();
+    int index=book.getSheetIndex(sheet);
+    if (book.isSheetHidden(index) || book.isSheetVeryHidden(index))
+      throw new IllegalArgumentException(sheet.getSheetName()+" 시트 숨김을 해제한 뒤 다시 확인해 주세요.");
+    for (int r=b[0];r<=b[2];r++) {
+      Row row=sheet.getRow(r);
+      if (row!=null && (row.getZeroHeight() || row.getHeight()==0))
+        throw new IllegalArgumentException(sheet.getSheetName()+" "+(r+1)+"행 숨김을 해제하고 금액을 확인하세요.");
+    }
+    for (int c=b[1];c<=b[3];c++) if (sheet.isColumnHidden(c) || sheet.getColumnWidth(c)==0)
+      throw new IllegalArgumentException(sheet.getSheetName()+" "+CellReference.convertNumToColString(c)+"열 숨김을 해제하고 금액을 확인하세요.");
     boolean table = headerShape(sheet, b, dimensions) || dimensions == 1 && headerShape(sheet, b, 2);
     String region = range(b[0], b[1], b[2], b[3]);
     String prices = table ? range(b[0] + 1, b[1] + 1, b[2], b[3]) : region;
@@ -415,7 +433,6 @@ public class ProductPricingExcelService {
     if (blanks > 0) issues.add("[빈 금액 " + blanks + "개] " + String.join(", ", blankCells)
         + (blanks > blankCells.size() ? " 외" : "") + ". 실제 가격을 채우세요. 무료일 때만 0을 입력하고, 사용하지 않는 끝 행·열은 기준값과 함께 삭제하세요.");
     if (invalid > 0) issues.add("[숫자 형식·금액 오류 " + invalid + "개] " + String.join(" / ", invalidCells));
-    if (includeHeaders) issues.removeIf(message -> message.startsWith("[기준 중복]") || message.startsWith("[기준 순서 오류]"));
     if (!issues.isEmpty()) throw new IllegalArgumentException("선택한 방식: " + (includeHeaders ? "기준 포함" : "금액만") + " / " + dimensions + "차원\n"
         + (factor(role) ? String.join("\n", issues).replace("금액", "배율").replace("무료일 때만", "배율이 0일 때만") : String.join("\n", issues)) + "\n화면의 ‘회색 예시가 있는 양식 다운로드’를 참고해 수정한 뒤 다시 올려 주세요. 현재 작성한 가격표는 유지됩니다.");
   }
@@ -453,6 +470,8 @@ public class ProductPricingExcelService {
       String at = new CellReference(r, c).formatAsString();
       try {
         BigDecimal value = boundCell(readCell(sheet, r, c), (x ? "X" : "Y") + "축 " + at);
+        if (value.signum()<0 || value.precision()>24 || value.stripTrailingZeros().scale()>6)
+          issues.add((x?"X":"Y")+"축 "+at+" 기준값은 0 이상, 유효 숫자 24자리·소수 6자리 이내로 입력하세요.");
         if (previous != null && value.compareTo(previous) <= 0)
           issues.add("[기준 " + (value.compareTo(previous) == 0 ? "중복" : "순서 오류") + "] " + previousAt + "=" + previous.toPlainString() + ", " + at + "=" + value.toPlainString() + ". 기준값은 중복 없이 작은 순서로 입력하세요. 연결된 금액 행·열도 함께 확인하세요.");
         previous = value; previousAt = at;
@@ -483,19 +502,37 @@ public class ProductPricingExcelService {
     cell(sheet, 0, 0).setCellStyle(headingStyle(workbook)); sheet.getRow(0).setHeightInPoints(30);
   }
 
+  private static final java.util.regex.Pattern PLAIN_FORMAT = java.util.regex.Pattern.compile(
+      "(?:[₩￦]?)(?:#,##0|0)(?:[.][0#]{1,6})?(?:원)?");
+  private static void checkFormat(Cell cell,String location) {
+    String format=cell.getCellStyle().getDataFormatString();
+    if ("General".equalsIgnoreCase(format) || "@".equals(format)) return;
+    String[] parts=(format==null?"":format).replace("\"원\"","원").replace("\"₩\"","₩").replace("\\₩","₩").replace(" ","").split(";",-1);
+    if(PLAIN_FORMAT.matcher(parts[0]).matches() && (parts.length==1 || parts.length==2 &&
+        (parts[1].equals("-"+parts[0]) || parts[1].equals("("+parts[0]+")")))) return;
+    throw new IllegalArgumentException(location+": 날짜·백분율·지수 또는 부호를 확인하기 어려운 표시 형식입니다. 일반 형식으로 바꾸고 실제 숫자를 확인하세요.");
+  }
   private static BigDecimal boundCell(Cell cell, String name) {
     if (empty(cell) || cell.getCellType() == CellType.FORMULA
         || cell.getCellType() != CellType.NUMERIC && cell.getCellType() != CellType.STRING
         || cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell))
       throw new IllegalArgumentException(name + ": 기준값을 숫자로 입력해 주세요.");
     try {
-      return new BigDecimal(cell.getCellType() == CellType.NUMERIC
-          ? ((XSSFCell) cell).getRawValue() : cell.getStringCellValue().trim());
+      if(cell.getCellType()==CellType.NUMERIC) checkFormat(cell,name);
+      else if(!cell.getStringCellValue().matches("[0-9]{1,24}(?:[.][0-9]{1,6})?"))
+        throw new IllegalArgumentException(name+": 0 이상의 숫자 기준만 입력하세요.");
+      String raw=cell.getCellType()==CellType.NUMERIC ? ((XSSFCell) cell).getRawValue() : cell.getStringCellValue();
+      if (raw==null || raw.length()>64 || !raw.matches("-?[0-9]+(?:[.][0-9]+)?(?:[Ee][+-]?[0-9]{1,3})?"))
+        throw new IllegalArgumentException(name+": 기준 숫자의 형식을 확인하세요.");
+      BigDecimal n=new BigDecimal(raw);
+      if(n.signum()<0 || n.precision()>24 || (long)n.precision()-n.scale()>24 || Math.max(0,n.scale())>6)
+        throw new IllegalArgumentException(name+": 기준값은 0 이상 유효 숫자 24자리 및 소수 6자리 이내로 입력하세요.");
+      return n;
     } catch (NumberFormatException e) { throw new IllegalArgumentException(name + ": 숫자가 아닙니다."); }
   }
   private static void importHeaders(List<BigDecimal> values, int count, String axis) {
-    // Import is a draft. Duplicate/unsorted thresholds can be corrected in the web table;
-    // persisted formulas and exports still require strictly increasing thresholds.
+    for(int i=1;i<values.size();i++) if(values.get(i-1).compareTo(values.get(i))>=0)
+      throw new IllegalArgumentException(axis+"축 "+(i+1)+"번째 기준이 중복되었거나 순서가 바뀌었습니다. 작은 값부터 중복 없이 입력하세요.");
     if (values.size() != count || values.stream().anyMatch(n -> n == null || n.signum() < 0
         || n.precision() > 24 || Math.max(0,n.scale()) > 6))
       throw new IllegalArgumentException(axis + " 기준값은 0 이상, 소수 6자리 이내여야 합니다.");
@@ -633,19 +670,30 @@ public class ProductPricingExcelService {
       throw new IllegalArgumentException(location + ": 수식을 실행하지 않습니다. 수식 결과를 '값 붙여넣기'로 바꿔 주세요.");
     if (cell.getCellType() == CellType.ERROR)
       throw new IllegalArgumentException(location + ": 엑셀 오류 값이 있습니다. 숫자 금액으로 바꿔 주세요.");
+    if (!factor(role) && cell.getCellType() == CellType.STRING) {
+      String text=cell.getStringCellValue();
+      if(text.length()>64 || !text.matches("-?[0-9]+"))
+        throw new IllegalArgumentException(location+": 문자로 저장된 금액은 공백·쉼표·단위 없이 정수만 입력하세요. 예: 5000, -5000");
+      return price(new BigDecimal(text),location,role);
+    }
     if (factor(role) && cell.getCellType() == CellType.STRING) {
-      String raw = cell.getStringCellValue().trim();
-      if (!raw.matches("[+]?[0-9]+(?:\\.[0-9]+)?"))
+      String raw = cell.getStringCellValue();
+      if (raw.length()>40 || !raw.matches("[0-9]+(?:\\.[0-9]+)?"))
         throw new IllegalArgumentException(location + ": 배율은 0 이상의 소수 문자열 또는 숫자로 입력해 주세요.");
       return price(new BigDecimal(raw), location, role);
     }
     if (cell.getCellType() != CellType.NUMERIC)
-      throw new IllegalArgumentException(location + ": 문자·논리값 대신 숫자 금액을 입력해 주세요. 기준 헤더는 업로드 후 입력합니다.");
+      throw new IllegalArgumentException(location + ": 논리값 대신 숫자 금액을 입력해 주세요. 기준 헤더는 업로드 후 입력합니다.");
     if (DateUtil.isCellDateFormatted(cell))
       throw new IllegalArgumentException(location + ": 날짜 형식 대신 숫자 금액을 입력해 주세요.");
     try {
+      checkFormat(cell,location);
       // XLSX's decimal text avoids additional binary-double rounding during import.
       String raw = ((XSSFCell) cell).getRawValue();
+      if(raw==null || raw.length()>64 || !raw.matches("-?[0-9]+(?:[.][0-9]+)?(?:[Ee][+-]?[0-9]{1,3})?"))
+        throw new IllegalArgumentException(location+": 숫자 셀의 값이 올바르지 않습니다.");
+      if (!factor(role) && new BigDecimal(raw).stripTrailingZeros().scale()>0)
+        throw new IllegalArgumentException(location+": 소수 금액입니다. 반올림 표시를 확인하고 원 단위 정수로 입력하세요.");
       return price(new BigDecimal(raw), location, role);
     } catch (NumberFormatException | NullPointerException e) {
       throw new IllegalArgumentException(location + ": 올바른 숫자 금액이 아닙니다.", e);
@@ -653,9 +701,9 @@ public class ProductPricingExcelService {
   }
 
   private static BigDecimal price(BigDecimal value, String location, TermRole role) {
-    if (value == null || value.signum() < 0 || value.compareTo(MAX_PRICE) > 0
+    if (value == null || (factor(role) && value.signum() < 0) || value.abs().compareTo(MAX_PRICE) > 0
         || value.stripTrailingZeros().scale() > (factor(role) ? 6 : 2))
-      throw new IllegalArgumentException(location + (factor(role) ? ": 배율은 0~9,999,999,999,999.99, 소수점 여섯째 자리까지 입력해 주세요." : ": 금액은 0~9,999,999,999,999.99원, 소수점 둘째 자리까지 입력해 주세요."));
+      throw new IllegalArgumentException(location + (factor(role) ? ": 배율은 0~9,999,999,999,999.99, 소수점 여섯째 자리까지 입력해 주세요." : ": 금액은 절댓값 9,999,999,999,999원 이내 정수로 입력해 주세요."));
     return value.stripTrailingZeros();
   }
 
@@ -678,7 +726,7 @@ public class ProductPricingExcelService {
 
   private static boolean empty(Cell cell) {
     return cell == null || cell.getCellType() == CellType.BLANK || cell.getCellType() == CellType._NONE
-        || cell.getCellType() == CellType.STRING && cell.getStringCellValue().isBlank();
+        || cell.getCellType() == CellType.STRING && cell.getStringCellValue().isEmpty();
   }
 
   private static Sheet dataSheet(XSSFWorkbook workbook) {
@@ -817,7 +865,7 @@ public class ProductPricingExcelService {
   private static void axisValue(Sheet sheet, int row, int column, BigDecimal value, CellStyle style) {
     // Review-only headers are text so Excel's 15-digit numeric precision cannot alter a bound.
     Cell cell = cell(sheet, row, column);
-    cell.setCellValue(value.toString());
+    cell.setCellValue(value.toPlainString());
     cell.setCellStyle(style);
   }
 

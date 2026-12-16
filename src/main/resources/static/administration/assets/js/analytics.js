@@ -375,6 +375,7 @@ function initSortable() {
  *  Axis State handlers
  * ========================= */
 function setYPrimary(v) {
+	if (v === yPrimary) return;
 	sortKey = "";
 	page = 0;
 	yPrimary = v;
@@ -408,6 +409,28 @@ function removeItem(list, v) {
 /** =========================
  *  Axis UI
  * ========================= */
+function levelLabelForAxis(level) {
+    return ({ CATEGORY:"대분류", SORT:"대분류", SERIES:"시리즈", PRODUCT:"제품", COLOR:"색상" })[level];
+}
+function applyProductLevel(standard, level) {
+    if (yPrimary !== "PRODUCT" || !xDims.includes(standard ? "STANDARD" : "NONSTANDARD")) return;
+    if (standard) standardLevel = level;
+    else nonStandardLevel = level;
+    // Time rows take precedence over product rows on the server. Applying a
+    // product grouping is explicit. Update dependent controls without querying.
+    const grouping = document.getElementById("analyticsTimeGrouping");
+    if (grouping.value !== "NONE") {
+        grouping.value = "NONE";
+        document.getElementById("analyticsChartType").value = "BAR";
+        const limit = document.getElementById("analyticsChartLimit");
+        limit.querySelector('[value="0"]').disabled = true;
+        if (limit.value === "0") limit.value = "10";
+        document.getElementById("analyticsChartSortDir").disabled = false;
+        sortKey = ""; sortDir = "desc";
+    }
+    page = 0;
+    renderAxisUI();
+}
 function renderAxisUI() {
 	const yBox = document.getElementById("yAxisBox");
 	const ySubBox = document.getElementById("ySubAxisBox");
@@ -477,19 +500,30 @@ function renderAxisUI() {
 	// X dims (product breakdown)
 	xDims.forEach(d => {
 		const label = d === "STANDARD" ? "규격 분류" : "비규격 분류";
+        const deliveryMode = document.getElementById("analyticsDeliveryView").value !== "NONE";
+        const level = deliveryMode ? "CATEGORY" : (d === "STANDARD" ? standardLevel : nonStandardLevel);
 		const help = d === "STANDARD"
 			? "규격 제품을 어떤 레벨(CATEGORY/SERIES/PRODUCT/COLOR)로 묶어서 볼지 설정합니다."
 			: "비규격 제품을 어떤 레벨(SORT/SERIES/PRODUCT/COLOR)로 묶어서 볼지 설정합니다.";
 
 		xBox.appendChild(axisItem(
-			`X:${label}`,
+			`X:${label} · ${levelLabelForAxis(level)}`,
 			() => { removeItem(xDims, d); renderAxisUI(); },
 			() => openDimConfigModal(d),
 			help, "dimension", d
 		));
 	});
 
-	// Axis 변경으로 추가된 help-q에도 이벤트 적용
+	const note = document.getElementById("analyticsProductGroupingNote");
+    if (note) {
+        note.hidden = yPrimary !== "PRODUCT" || !xDims.length;
+        note.textContent = document.getElementById("analyticsDeliveryView").value !== "NONE"
+            ? "배송 집계 중에는 대분류만 사용합니다. 시리즈를 보려면 배송 집계 보기를 ‘업체·제품별 현장건수’로 변경하세요."
+            : document.getElementById("analyticsTimeGrouping").value !== "NONE"
+            ? "기간별 추이가 선택되어 있습니다. 분류별 결과를 보려면 묶기 기준을 ‘업체·제품 비교’로 변경하세요."
+            : "규격과 비규격은 각각 설정합니다. 두 종류를 모두 시리즈로 보려면 두 분류에 각각 시리즈를 적용한 뒤 조회하세요.";
+    }
+    // Axis 변경으로 추가된 help-q에도 이벤트 적용
 	refreshHelpBubbles();
 }
 
@@ -603,7 +637,7 @@ function initLevelModals() {
 	if (stdApply) {
 		stdApply.addEventListener("click", () => {
 			const sel = document.getElementById("standardLevelSelect");
-			standardLevel = sel ? sel.value : standardLevel;
+			if (sel) applyProductLevel(true, sel.value);
 			if (standardLevelModal) standardLevelModal.hide();
 		});
 	}
@@ -612,7 +646,7 @@ function initLevelModals() {
 	if (nonApply) {
 		nonApply.addEventListener("click", () => {
 			const sel = document.getElementById("nonStandardLevelSelect");
-			nonStandardLevel = sel ? sel.value : nonStandardLevel;
+			if (sel) applyProductLevel(false, sel.value);
 			if (nonStandardLevelModal) nonStandardLevelModal.hide();
 		});
 	}
@@ -816,8 +850,8 @@ function buildRequestBody() {
 		body.productBreakdown = {
 			includeStandard: xDims.includes("STANDARD") || xDims.length === 0,
 			includeNonStandard: xDims.includes("NONSTANDARD") || xDims.length === 0,
-			standardLevel,
-			nonStandardLevel
+			standardLevel: xDims.includes("STANDARD") ? standardLevel : "CATEGORY",
+			nonStandardLevel: xDims.includes("NONSTANDARD") ? nonStandardLevel : "SORT"
 		};
 	}
 

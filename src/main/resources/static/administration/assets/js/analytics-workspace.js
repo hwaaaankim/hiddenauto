@@ -2,6 +2,9 @@
 
 // Results stay in the page; the nonmodal tools panel remains available while scrolling.
 (function (global) {
+    // These two Bootstrap dialogs belong to the tools panel, not to the result page.
+    const levelDialog = node => node?.matches?.("#standardLevelModal,#nonStandardLevelModal");
+    let choosingLevel = false;
     let toolsOpen = false, closeTimer = null, activeView = "GRAPH", chartData = null;
     const el = id => document.getElementById(id);
     const frame = fn => global.requestAnimationFrame ? global.requestAnimationFrame(fn) : setTimeout(fn, 0);
@@ -88,11 +91,26 @@
     document.addEventListener("DOMContentLoaded", () => {
         el("analyticsToolsToggle").addEventListener("click", () => toolsOpen ? closeTools() : openTools());
         el("analyticsToolsClose").addEventListener("click", () => closeTools());
-        document.addEventListener("keydown", event => { if (event.key === "Escape" && !global.AnalyticsGuide?.isOpen() && toolsOpen && !event.defaultPrevented) closeTools(); });
+        document.addEventListener("keydown", event => { if (!choosingLevel && event.key === "Escape" && !global.AnalyticsGuide?.isOpen() && toolsOpen && !event.defaultPrevented) closeTools(); });
         document.addEventListener("pointerdown", event => {
-            if (!global.AnalyticsGuide?.isOpen() && toolsOpen && !el("analyticsToolsPanel").contains(event.target) && !el("analyticsToolsToggle").contains(event.target)) closeTools(false);
+            if (!choosingLevel && !global.AnalyticsGuide?.isOpen() && toolsOpen && !el("analyticsToolsPanel").contains(event.target) && !el("analyticsToolsToggle").contains(event.target)) closeTools(false);
         });
-        document.addEventListener("show.bs.modal", () => closeTools(false));
+        document.addEventListener("show.bs.modal", event => {
+            if (!levelDialog(event.target)) { closeTools(false); return; }
+            choosingLevel = true;
+            queueMicrotask(() => { if (event.defaultPrevented) choosingLevel = false; });
+        });
+        document.addEventListener("shown.bs.modal", event => {
+            if (levelDialog(event.target)) event.target.querySelector("select")?.focus();
+        });
+        document.addEventListener("hidden.bs.modal", event => {
+            if (!levelDialog(event.target)) return;
+            choosingLevel = false;
+            if (!toolsOpen) return;
+            const dim = event.target.id === "standardLevelModal" ? "STANDARD" : "NONSTANDARD";
+            el("xAxisBox").querySelector('[data-dimension="'+dim+'"] button')?.focus({preventScroll:true});
+            updateToolsStatus();
+        });
         for (const [id, view] of [["analyticsGraphTab", "GRAPH"], ["analyticsTableTab", "TABLE"]]) {
             const tab = el(id); tab.addEventListener("click", () => selectView(view));
             tab.addEventListener("keydown", event => {

@@ -63,7 +63,10 @@ buildRequestBody=function(){
     body.deliveryView=analyticsViewElement("analyticsDeliveryView")?.value||"NONE";
     body.deliveryHandler=analyticsViewElement("analyticsDeliveryHandler")?.value||"ALL";
     body.deliveryMethod=analyticsViewElement("analyticsDeliveryMethod")?.value||"ALL";
-    if(body.deliveryView!=="NONE"&&body.productBreakdown){body.productBreakdown.standardLevel="CATEGORY";body.productBreakdown.nonStandardLevel="SORT";}
+    if(body.productBreakdown){
+        if(body.deliveryView!=="NONE"||!body.productBreakdown.includeStandard)body.productBreakdown.standardLevel="CATEGORY";
+        if(body.deliveryView!=="NONE"||!body.productBreakdown.includeNonStandard)body.productBreakdown.nonStandardLevel="SORT";
+    }
     body.recordKinds=Array.from(document.querySelectorAll("[data-record-kind]:checked")).map(input=>input.dataset.recordKind);
     body.timeGrouping=grouping;body.chartType=analyticsViewElement("analyticsChartType")?.value||"BAR";
     body.chartMetrics=analyticsChartCodes();body.chartLimit=Number(analyticsViewElement("analyticsChartLimit")?.value||"0");
@@ -105,9 +108,21 @@ renderTable=function(rows,reset){
         if(scope && ["PRODUCT","PERIOD"].includes(scope.mode)){
             const drill=document.createElement("button");drill.type="button";drill.className="btn btn-sm btn-light border period-explore-open";
             const level=scope.standard?appliedRequest?.productBreakdown?.standardLevel:appliedRequest?.productBreakdown?.nonStandardLevel;
-            const direct=scope.mode==="PRODUCT"&&scope.path?.length===1&&["CATEGORY","SORT"].includes(level);drill.textContent=direct?"시리즈별 비교":"대분류·시리즈 비교";
+            const peers=scope.mode==="PRODUCT" && level==="SERIES" && scope.path?.length>=2;
+            const direct=peers || (scope.mode==="PRODUCT" && scope.path?.length===1 && ["CATEGORY","SORT"].includes(level));
             const source={query:JSON.parse(JSON.stringify(appliedRequest)),scope:JSON.parse(JSON.stringify(scope))};
-            drill.onclick=()=>PeriodExplore.open({domain:"SALES",source,label:row.label||row.period||"선택 행",category:direct?scope.path[0]:null,standard:direct?scope.standard:null});td.append(drill);
+            if(peers){
+                // Change only the copied context. Detail, exports and the applied query stay series-specific.
+                source.scope.path=[scope.path[0]];
+                source.query.productBreakdown[scope.standard?"standardLevel":"nonStandardLevel"]=scope.standard?"CATEGORY":"SORT";
+                button.textContent="시리즈 상세";
+                drill.textContent="같은 대분류 비교";
+                drill.title="현재 기간·검색 조건 안에서 이 대분류의 다른 시리즈와 비교합니다.";
+            }else drill.textContent=direct?"시리즈별 비교":"대분류·시리즈 비교";
+            drill.onclick=()=>PeriodExplore.open({domain:"SALES",source,label:peers?
+                (scope.standard?"규격":"비규격")+" · "+scope.path[0]+" 전체 시리즈"+(source.query.keyword?" · 검색어 필터 유지":"")
+                : row.label||row.period||"선택 행",category:direct?scope.path[0]:null,standard:direct?scope.standard:null});
+            td.append(drill);
         }tr.append(td);
     });
     for(const th of head.querySelectorAll("th"))th.removeAttribute("aria-sort");
@@ -279,7 +294,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         const trend=analyticsViewElement("analyticsTimeGrouping").value!=="NONE";sortKey="";sortDir=trend?"asc":"desc";
         analyticsViewElement("analyticsChartType").value=trend?"LINE":yPrimary==="COMPANY"?"HORIZONTAL":"BAR";
         analyticsViewElement("analyticsChartLimit").value=trend?"0":"10";analyticsViewElement("analyticsChartSortDir").disabled=trend;
-        analyticsViewElement("analyticsChartLimit").querySelector('[value="0"]').disabled=!trend;analyticsRefreshIfLoaded();
+        analyticsViewElement("analyticsChartLimit").querySelector('[value="0"]').disabled=!trend;renderAxisUI();analyticsRefreshIfLoaded();
     };
     analyticsViewElement("analyticsChartLimit").querySelector('[value="0"]').disabled=true;
     analyticsViewElement("analyticsSortKey").onchange=()=>{sortKey=analyticsViewElement("analyticsSortKey").value;analyticsRefreshIfLoaded();};
@@ -335,11 +350,34 @@ function analyticsSyncDelivery() {
     analyticsViewElement("analyticsDeliveryHelp").textContent=handler?"직배송·현장배송 대상의 현재 담당자별 현장건수·주문건수·순수량을 봅니다. 현장건수는 현장배송만 출고일·주소·수단·담당자로 묶으며, 직배송은 주문건수에 포함합니다.":"기본 표에는 현장건수·주문건수·순수량을 함께 표시합니다. 배송수단별 집계와 개별 현장의 주문은 상세팝업에서 확인합니다. 배송수단 필터는 전체 조회 대상을 좁히는 선택 조건입니다.";
 }
 document.addEventListener("DOMContentLoaded",()=>{
+    let regularView=null;
+    const presentationIds=["analyticsTimeGrouping","analyticsChartType","analyticsChartLimit","analyticsChartSortDir","analyticsChartMetric"];
     analyticsViewElement("analyticsDeliveryView").onchange=()=>{
         if(analyticsViewElement("analyticsDeliveryView").value!=="NONE"){
+            if(!regularView) regularView={metrics:[...xMetrics],selected:analyticsChartCodes(),sortKey,sortDir,primary:yPrimary,
+                fields:Object.fromEntries(presentationIds.map(id=>[id,analyticsViewElement(id).value])),
+                method:analyticsViewElement("analyticsDeliveryMethod").value};
             analyticsViewElement("analyticsTimeGrouping").value="NONE";analyticsViewElement("analyticsChartSortDir").disabled=false;
             analyticsViewElement("analyticsChartLimit").querySelector('[value="0"]').disabled=true;if(analyticsViewElement("analyticsChartLimit").value==="0")analyticsViewElement("analyticsChartLimit").value="10";
-            standardLevel="CATEGORY";nonStandardLevel="SORT";
+            // Delivery reports use category levels in the request only. Keep user settings.
+        } else if(regularView) {
+            const saved=regularView;regularView=null;
+            xMetrics=[...saved.metrics];
+            for(const id of presentationIds)if(id!=="analyticsChartMetric")analyticsViewElement(id).value=saved.fields[id];
+            const trend=saved.fields.analyticsTimeGrouping!=="NONE";
+            analyticsViewElement("analyticsChartSortDir").disabled=trend;
+            analyticsViewElement("analyticsChartLimit").querySelector('[value="0"]').disabled=!trend;
+            analyticsSyncDelivery();
+            const method=analyticsViewElement("analyticsDeliveryMethod");
+            if(method.value==="ALL" && [...method.options].some(o=>o.value===saved.method && !o.disabled))method.value=saved.method;
+            renderAxisUI();
+            analyticsViewElement("analyticsChartMetric").value=saved.fields.analyticsChartMetric;
+            analyticsRefreshCompare();
+            for(const cb of document.querySelectorAll("[data-chart-compare]"))cb.checked=saved.selected.includes(cb.dataset.chartCompare);
+            analyticsSyncCompareLimit();
+            sortKey=yPrimary===saved.primary?saved.sortKey:"";sortDir=saved.sortDir;
+            analyticsViewElement("analyticsSortDir").value=sortDir;
+            page=0;analyticsRefreshIfLoaded();return;
         }
         if(analyticsViewElement("analyticsDeliveryView").value==="HANDLER") {const method=analyticsViewElement("analyticsDeliveryMethod");if(method.selectedOptions[0]?.dataset.handled!=="true")method.value="ALL";}
         sortKey="";renderAxisUI();if(analyticsViewElement("analyticsDeliveryView").value!=="NONE")analyticsDeliveryMetrics();analyticsRefreshCompare();analyticsRefreshIfLoaded();

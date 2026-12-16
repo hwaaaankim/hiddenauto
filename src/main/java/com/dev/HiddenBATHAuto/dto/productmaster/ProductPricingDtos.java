@@ -121,8 +121,8 @@ public final class ProductPricingDtos {
   public record Context(Long productId, long version, boolean ready, List<String> issues,
       Process process, Map<String, Answer> fixedAnswers, List<PricingGroup> groups,
       String schemaFingerprint, boolean registered, boolean stale, Definition definition) {}
-  public record SaveRequest(Long version, Definition definition) {}
-  public record EvaluateRequest(Definition definition, Map<String, Answer> answers) {}
+  public record SaveRequest(Long version, @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=PricingRequestDefinition.class) Definition definition) {}
+  public record EvaluateRequest(@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=PricingRequestDefinition.class) Definition definition, Map<String, Answer> answers) {}
   public record CopyRequest(Long sourceProductId, Long version, Long sourceVersion) {}
   public record CopySource(Long productId, String productName, String catalogCode, long version) {}
   public record StatusRequest(List<Long> productIds) {}

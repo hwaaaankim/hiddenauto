@@ -40,8 +40,9 @@ public class ProductPricingController {
     return wire(service.delete(id, version, actor.getName()));
   }
   @PostMapping("/products/{id}/pricing/evaluate")
-  public ApiResponse<Object> evaluate(@PathVariable Long id, @RequestBody EvaluateRequest request) {
-    return wire(service.evaluate(id, request));
+  public ApiResponse<Object> evaluate(@PathVariable Long id, @RequestBody EvaluateRequest request,
+      @RequestParam(name="termOnly", defaultValue="false") boolean termOnly) {
+    return wire(service.evaluate(id, request, termOnly));
   }
   @PostMapping("/products/{id}/pricing/diagnose")
   public ApiResponse<Object> diagnose(@PathVariable Long id, @RequestBody EvaluateRequest request,

@@ -1,0 +1,16 @@
+.analytics-page :is(#standardLevelModal,#nonStandardLevelModal) .modal-body .text-muted,
+.analytics-page #analyticsProductGroupingNote {
+ color:#46566c!important;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere;
+}
+.analytics-page :is(#standardLevelModal,#nonStandardLevelModal) .modal-footer button {min-width:76px;min-height:42px}
+.analytics-page #xAxisBox .axis-item[data-dimension] {display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}
+.analytics-page #xAxisBox .axis-item[data-dimension] button {min-height:34px}
+.analytics-page .analytics-action-cell button.period-explore-open {white-space:normal;word-break:keep-all}
+@media(max-width:560px){
+ .analytics-page #xAxisBox .axis-item[data-dimension] {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 9px;padding:10px}
+ .analytics-page #xAxisBox .axis-item[data-dimension] button {min-height:40px;white-space:normal;margin:0}
+ .analytics-page #xAxisBox .axis-item[data-dimension] button.btn-outline-secondary {grid-column:1/3}
+ .analytics-page #xAxisBox .axis-item[data-dimension] button.btn-outline-danger {min-width:56px}
+ .analytics-page #xAxisBox .axis-item .help-q {margin-inline:4px}
+ .analytics-page #analyticsProductGroupingNote {font-size:13px}
+}

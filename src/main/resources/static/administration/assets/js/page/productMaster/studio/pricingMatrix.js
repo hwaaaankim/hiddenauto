@@ -3,7 +3,7 @@
   const e = S.e, M = S.priceTable = {};
   // Fixed six-decimal integers avoid floating-point drift at exact thresholds.
   M.scaled = (value) => {
-    const m = String(value ?? "").trim().match(/^\+?(\d+)(?:\.(\d{1,6}))?$/);
+    const m = String(value ?? "").match(/^(\d+)(?:\.(\d{1,6}))?$/);
     if (!m || m[1].replace(/^0+/, "").length + (m[2]?.length || 0) > 24) throw Error("기준값은 0 이상, 유효 숫자 24자리·소수 6자리 이내로 입력해 주세요.");
     return BigInt(m[1]) * 1000000n + BigInt((m[2] || "").padEnd(6, "0"));
   };
@@ -125,23 +125,30 @@
     if (term.yAxis) { term.yAxis.operators = ops(term.yAxis, ys, oldY); term.yAxis.headers = ys; }
     term.xAxis.headers = xs; term.values = values;
   };
-  M.money = (value, scale = 2) => {
-    const raw = String(value ?? "").trim();
-    if (raw.includes(",") && !/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw)) throw Error("금액의 쉼표는 천 단위로 입력해 주세요. 예: 10,000");
-    let text = raw.replaceAll(",", "");
+  // Saved positive fractional amounts can be displayed unchanged. The server compares them to the original term.
+  M.money = (value, scale = 2, stored = false) => {
+    let text = String(value ?? "");
+    const won = scale === 2;
+    const pattern = !won ? /^\d+(?:\.\d{1,6})?$/ : stored ? /^(?:-?\d+|\d+\.\d{1,2})$/ : /^-?\d+$/;
+    if (text.length > 64 || !pattern.test(text) || M.scaled(text.replace(/^-/, "")) > 9999999999999990000n)
+      throw Error(won ? "금액은 ±9,999,999,999,999원 이내 정수만 가능합니다. 공백·쉼표·원 없이 0, 5000 또는 -5000처럼 입력하세요." : "배율·단가는 음수 없이 0~9,999,999,999,999.99 범위에서 소수 6자리까지 입력하세요.");
     if (text.includes(".")) text = text.replace(/0+$/, "").replace(/\.$/, "");
-    if (!/^\d+(?:\.\d+)?$/.test(text) || (text.split(".")[1]?.length || 0) > scale || M.scaled(text) > 9999999999999990000n) throw Error(`금액은 0~9,999,999,999,999.99원, 소수 ${scale}자리까지 입력하세요. 빈칸은 0원과 다릅니다.`);
-    return text;
+    return /^-?0+$/.test(text) ? "0" : text;
+  };
+  M.summary = (rows, factor) => {
+    if (factor) return "";
+    const values = rows.flat().map(Number);
+    return '차감 ' + values.filter(n => n < 0).length + '개 · 0원 ' + values.filter(n => !n).length + '개 · 최저 ' + Math.min(...values).toLocaleString('ko-KR') + '원 · 최고 ' + Math.max(...values).toLocaleString('ko-KR') + '원';
   };
   M.amount = (value) => M.money(value, 2);
   M.parsePaste = (text, two, includeHeaders, scale = 2) => {
-    const lines = String(text).replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+    const lines = String(text).replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
     if (!text.trim()) throw Error("엑셀에서 복사한 셀을 붙여넣어 주세요.");
-    const cells = lines.map((row) => row.split("\t").map((v) => v.trim()));
+    const cells = lines.map((row) => row.split("\t"));
     if (cells.some((row) => row.length !== cells[0].length)) throw Error("붙여넣은 표의 행마다 열 수가 다릅니다.");
     const issues = [], formulas = [];
     cells.forEach((row, r) => row.forEach((value, c) => { if (value.startsWith("=")) formulas.push(`${r + 1}행 ${c + 1}열`); }));
-    if (!includeHeaders && cells.length > 1 && cells[0].length > 1 && !/^\d/.test(cells[0][0])) {
+    if (!includeHeaders && cells.length > 1 && cells[0].length > 1 && !/^-?\d/.test(cells[0][0])) {
       try { M.validateHeaders(cells[0].slice(1)); if (two) M.validateHeaders(cells.slice(1).map(row => row[0])); issues.push("첫 행·첫 열의 300·400 등 사이즈 기준값을 지워 주세요. 실제 금액 영역만 복사하거나 ‘기준 포함’으로 바꿔 붙여넣으세요."); } catch { /* A blank price alone is not evidence of a header row. */ }
     }
     if (formulas.length) issues.push(`수식 ${formulas.length}개: ${formulas.slice(0, 8).join(", ")}. 엑셀에서 선택하여 붙여넣기 → 값으로 변환한 뒤 금액만 다시 복사하세요.`);
@@ -209,11 +216,11 @@
   };
   M.toolsHtml = (term, ui = {}) => {
     const missing = [term.xAxis, term.yAxis].filter(Boolean).some(a => a.headers.some(v => v == null || v === ""));
-    return `<details class="pm-price-table-builder" open><summary><strong>기준값 입력·자동 생성</strong> · 업로드한 금액에 300, 400, 500 연결</summary><p class="pms-help">X는 열 수 ${term.xAxis.headers.length}개${term.yAxis ? `, Y는 행 수 ${term.yAxis.headers.length}개` : ''}입니다. 시작값·간격·개수를 입력하거나 아래에 기준값을 직접 작성하세요. 자동 생성 후 ‘기준값 반영 미리보기’를 눌러야 표에 반영됩니다.</p><div class="pms-form-grid two">${[['x', term.xAxis], ...(term.yAxis ? [['y', term.yAxis]] : [])].map(([key, axis]) => `<section class="pm-price-axis-builder"><strong>${key.toUpperCase()}축 · ${key === 'x' ? '왼쪽 → 오른쪽' : '위 → 아래'}</strong><p class="pms-help">현재 표: ${e(M.spacingInfo(axis.headers).text)}. 실제 계산은 아래의 각 기준값을 그대로 사용합니다.</p><div class="pm-price-sequence"><label><span>자동 생성 시작값</span><input type="number" min="0" step="any" data-seq-start="${key}" value="${e(ui['seqStart' + key] ?? '')}" placeholder="300"></label><label><span>새 기준 자동 생성 간격</span><input type="number" min="0" step="any" data-seq-step="${key}" value="${e(ui['seqStep' + key] ?? M.spacingInfo(axis.headers).step)}" placeholder="불규칙 간격은 직접 입력"></label><label><span>생성 개수</span><input type="number" min="1" max="200" step="1" data-seq-count="${key}" value="${e(ui['seqCount' + key] ?? axis.headers.length)}"></label></div><button type="button" data-generate-axis="${key}">이 간격으로 기준 생성</button><label><span>${key.toUpperCase()} 기준값 직접 입력</span><textarea data-build-${key} rows="2" placeholder="300, 400, 500">${e(ui[key === 'x' ? 'dirtyX' : 'dirtyY'] ? ui[key === 'x' ? 'buildX' : 'buildY'] : axis.headers.map(v => v ?? '').join(', '))}</textarea></label></section>`).join('')}</div><label><span>기준을 바꿀 때 금액 처리</span><select data-build-mode><option value="position" ${(ui.buildMode || (missing ? 'position' : 'identity')) === 'position' ? 'selected' : ''}>현재 칸의 금액 유지 · 기준 이름만 연결 (엑셀 업로드 후)</option><option value="identity" ${(ui.buildMode || (missing ? 'position' : 'identity')) === 'identity' ? 'selected' : ''}>같은 기준값의 금액 유지 · 표 크기 변경 가능</option></select></label><p data-build-status class="pms-help" role="status"></p><div class="pms-actions"><button type="button" data-build-table>기준값 반영 미리보기</button><button type="button" data-build-reset>현재 표의 기준으로 되돌리기</button><button type="button" data-fill-zero>빈 금액만 0원으로 채우기</button></div></details><details class="pm-price-paste" data-price-method-panel="paste"><summary>엑셀 셀 복사 → 붙여넣기</summary><p class="pms-help">기준 포함은 첫 행 X·첫 열 Y를 포함한 표 전체입니다. 금액만 붙여넣으면 행·열 수에 맞춰 표를 만들고 위에서 기준값을 입력합니다.</p><label><span>붙여넣는 데이터</span><select data-paste-mode><option value="amounts">금액만</option><option value="table">X·Y 기준값 포함 (좌측 상단 제목칸 포함)</option></select></label><label><span>복사한 셀</span><textarea data-paste-text rows="3"></textarea></label><button type="button" data-paste-apply>붙여넣은 표 반영</button></details>`;
+    return `<details class="pm-price-table-builder" open><summary><strong>기준값 입력·자동 생성</strong> · 업로드한 금액에 300, 400, 500 연결</summary><p class="pms-help">X는 열 수 ${term.xAxis.headers.length}개${term.yAxis ? `, Y는 행 수 ${term.yAxis.headers.length}개` : ''}입니다. 시작값·간격·개수를 입력하거나 아래에 기준값을 직접 작성하세요. 자동 생성 후 ‘기준값 반영 미리보기’를 눌러야 표에 반영됩니다.</p><div class="pms-form-grid two">${[['x', term.xAxis], ...(term.yAxis ? [['y', term.yAxis]] : [])].map(([key, axis]) => `<section class="pm-price-axis-builder"><strong>${key.toUpperCase()}축 · ${key === 'x' ? '왼쪽 → 오른쪽' : '위 → 아래'}</strong><p class="pms-help">현재 표: ${e(M.spacingInfo(axis.headers).text)}. 실제 계산은 아래의 각 기준값을 그대로 사용합니다.</p><div class="pm-price-sequence"><label><span>자동 생성 시작값</span><input type="text" data-price-kind="axis" data-seq-start="${key}" value="${e(ui['seqStart' + key] ?? '')}" placeholder="300"></label><label><span>새 기준 자동 생성 간격</span><input type="text" data-price-kind="axis" data-seq-step="${key}" value="${e(ui['seqStep' + key] ?? M.spacingInfo(axis.headers).step)}" placeholder="불규칙 간격은 직접 입력"></label><label><span>생성 개수</span><input type="number" data-price-kind="count" min="1" max="200" step="1" data-seq-count="${key}" value="${e(ui['seqCount' + key] ?? axis.headers.length)}"></label></div><button type="button" data-generate-axis="${key}">이 간격으로 기준 생성</button><label><span>${key.toUpperCase()} 기준값 직접 입력</span><textarea data-build-${key} data-price-kind="headers" rows="2" placeholder="300, 400, 500">${e(ui[key === 'x' ? 'dirtyX' : 'dirtyY'] ? ui[key === 'x' ? 'buildX' : 'buildY'] : axis.headers.map(v => v ?? '').join(', '))}</textarea></label></section>`).join('')}</div><label><span>기준을 바꿀 때 금액 처리</span><select data-build-mode><option value="position" ${(ui.buildMode || (missing ? 'position' : 'identity')) === 'position' ? 'selected' : ''}>현재 칸의 금액 유지 · 기준 이름만 연결 (엑셀 업로드 후)</option><option value="identity" ${(ui.buildMode || (missing ? 'position' : 'identity')) === 'identity' ? 'selected' : ''}>같은 기준값의 금액 유지 · 표 크기 변경 가능</option></select></label><p data-build-status class="pms-help" role="status"></p><div class="pms-actions"><button type="button" data-build-table>기준값 반영 미리보기</button><button type="button" data-build-reset>현재 표의 기준으로 되돌리기</button><button type="button" data-fill-zero>빈 금액만 0원으로 채우기</button></div></details><details class="pm-price-paste" data-price-method-panel="paste"><summary>엑셀 셀 복사 → 붙여넣기</summary><p class="pms-help">기준 포함은 첫 행 X·첫 열 Y를 포함한 표 전체입니다. 금액만 붙여넣으면 행·열 수에 맞춰 표를 만들고 위에서 기준값을 입력합니다.</p><label><span>붙여넣는 데이터</span><select data-paste-mode><option value="amounts">금액만</option><option value="table">X·Y 기준값 포함 (좌측 상단 제목칸 포함)</option></select></label><label><span>복사한 셀</span><textarea data-paste-text ${term.role === 'FACTOR' ? 'data-price-kind="factorTable"' : ''} rows="3"></textarea></label><button type="button" data-paste-apply>붙여넣은 표 반영</button></details>`;
   };
   M.previewHtml = (term, fields) => {
     const name = (axis) => fields.find((f) => f.key === axis.fieldKey)?.labels?.management || fields.find((f) => f.key === axis.fieldKey)?.labels?.customer || axis.fieldKey;
-    return `<section class="pm-price-matrix-preview"><strong>입력값으로 교차 금액 확인</strong><p class="pms-help">현재 항의 가격표만 확인합니다. 분기·추가 조건을 포함한 최종금액은 메인 화면의 실제 프로세스 테스트에서 확인하세요.</p><div class="pms-form-grid two">${[["x", term.xAxis], ...(term.yAxis ? [["y", term.yAxis]] : [])].map(([key, axis]) => `<label><span>${e(name(axis))} (${key.toUpperCase()}축)</span><input type="number" min="0" step="any" data-probe-axis="${key}" data-probe-field="${e(axis.fieldKey)}" placeholder="예: 500"></label>`).join("")}</div><div data-probe-result role="status">고객 입력값을 넣으면 적용 구간과 금액을 표시합니다.</div></section>`;
+    return `<section class="pm-price-matrix-preview"><strong>입력값으로 교차 금액 확인</strong><p class="pms-help">현재 항의 가격표만 확인합니다. 분기·추가 조건을 포함한 최종금액은 메인 화면의 실제 프로세스 테스트에서 확인하세요.</p><div class="pms-form-grid two">${[["x", term.xAxis], ...(term.yAxis ? [["y", term.yAxis]] : [])].map(([key, axis]) => `<label><span>${e(name(axis))} (${key.toUpperCase()}축)</span><input type="text" data-price-kind="axis" data-probe-axis="${key}" data-probe-field="${e(axis.fieldKey)}" placeholder="예: 500"></label>`).join("")}</div><div data-probe-result role="status">고객 입력값을 넣으면 적용 구간과 금액을 표시합니다.</div></section>`;
   };
   M.axisExample = axis => {
     const missing = !axis.headers?.length || axis.headers.every(v => v == null || v === '');
@@ -252,7 +259,7 @@
         }
         const c = M.index(term.xAxis, x), r = term.yAxis ? M.index(term.yAxis, y) : 0;
         if (c < 0 || r < 0) throw Error(`${c < 0 ? "X" : "Y"}축의 적용 범위를 벗어났습니다. 큰 기준 방식은 최대값, 작은 기준 방식은 최소값을 확인해 주세요.`);
-        const value = M.zeroAt(term.xAxis,x) || term.yAxis && M.zeroAt(term.yAxis,y) ? "0" : term.values[r]?.[c]; M.money(value, term.role === "FACTOR" ? 6 : 2);
+        const value = M.zeroAt(term.xAxis,x) || term.yAxis && M.zeroAt(term.yAxis,y) ? "0" : term.values[r]?.[c]; M.money(value, term.role === "FACTOR" ? 6 : 2, true);
         const parts = String(value).split("."), amount = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (parts[1] ? "." + parts[1] : "");
         result.textContent = `X: ${M.range(term.xAxis, c)}${term.yAxis ? " / Y: " + M.range(term.yAxis, r) : ""} → ${amount}${term.role === "FACTOR" ? "배" : "원"}`;
         S.$(`[data-matrix-price="${r}:${c}"]`, body)?.closest("td").classList.add("is-price-hit");
@@ -305,7 +312,7 @@
       requireApplied();
       const data = M.parsePaste(S.$('[data-paste-text]', body).value, !!term.yAxis, S.$('[data-paste-mode]', body).value === "table", term.role === 'FACTOR' ? 6 : 2);
 
-      if (!await S.confirm(`${data.amounts.length}행 × ${data.amounts[0].length}열의 붙여넣은 표로 현재 ${data.xHeaders ? "기준값과 금액" : "금액"}을 교체하시겠습니까? 실행 취소로 복구할 수 있습니다.`)) return;
+      if (!await S.confirm(`${M.summary(data.amounts, term.role === "FACTOR")}\n${data.amounts.length}행 × ${data.amounts[0].length}열의 붙여넣은 표로 현재 ${data.xHeaders ? "기준값과 금액" : "금액"}을 교체하시겠습니까? 실행 취소로 복구할 수 있습니다.`)) return;
       if (data.xHeaders) M.resize(term, data.xHeaders, data.yHeaders || []);
       if (!data.xHeaders) {
         if (term.xAxis.headers.length !== data.amounts[0].length) { term.xAxis.headers = data.amounts[0].map(() => null); term.xAxis.operators = []; }

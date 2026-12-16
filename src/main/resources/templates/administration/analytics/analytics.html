@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none" data-preloader="disable">
   <head th:replace="~{fragments/administration/common :: autoAdminHead}"></head>
   <body data-chart-limit="8" th:attr="data-chart-limit=${chartMetricLimit}" class="twocolumn-panel analytics-page">
+    <link rel="stylesheet" href="/administration/assets/css/analytics-series.css?v=20261216-r2">
     <link rel="stylesheet" href="/administration/assets/css/period-explore.css?v=20261214-r5">
 <link rel="stylesheet" href="/administration/assets/css/analytics.css?v=20261130-perf-r7">
     <link rel="stylesheet" href="/administration/assets/css/analytics-guide.css?v=20261130-perf-r7">
@@ -88,11 +89,11 @@
 <script src="/administration/assets/js/period-explore.js?v=20261214-r5"></script>
 <script src="/administration/assets/js/analytics-http.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics-table-scroll.js?v=20261130-perf-r7"></script>
-    <script src="/administration/assets/js/analytics.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics.js?v=20261216-series-2"></script>
     <script src="/administration/assets/js/analytics-guide.js?v=20261130-perf-r7"></script>
     <script src="/administration/assets/js/analytics-chart.js?v=20261214-r5"></script>
-    <script src="/administration/assets/js/analytics-views.js?v=20261214-r5"></script>
-    <script src="/administration/assets/js/analytics-workspace.js?v=20261130-perf-r7"></script>
+    <script src="/administration/assets/js/analytics-views.js?v=20261216-series-2"></script>
+    <script src="/administration/assets/js/analytics-workspace.js?v=20261216-series-2"></script>
     <!--✅ 주소 선택 모달-->
     <div class="modal fade" id="addressSelectModal" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -145,14 +146,15 @@
       <div class="modal-dialog modal-md modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">규격 분류 레벨 선택</h5>
+            <h5 class="modal-title">규격 집계 기준 선택</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="mb-2 text-muted">
-              규격 제품을 어떤 레벨로 묶어서 볼지 선택합니다.
+              규격 제품의 집계 기준을 선택하세요. 적용하면 ‘업체·제품 비교’로 전환됩니다.
+              <p class="small mt-2 mb-0">주문 당시의 시리즈명과 저장된 숫자 ID를 사용합니다. 과거 발주에는 중분류명이 표시될 수 있습니다.</p>
             </div>
-            <label class="form-label">묶어서 볼 기준</label>
+            <label class="form-label" for="standardLevelSelect">묶어서 볼 기준</label>
             <select id="standardLevelSelect" class="form-select">
               <option value="CATEGORY">대분류</option>
               <option value="SERIES">시리즈</option>
@@ -172,14 +174,15 @@
       <div class="modal-dialog modal-md modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">비규격 분류 레벨 선택</h5>
+            <h5 class="modal-title">비규격 집계 기준 선택</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="mb-2 text-muted">
-              비규격 제품을 어떤 레벨로 묶어서 볼지 선택합니다.
+              비규격 제품의 집계 기준을 선택하세요. 적용하면 ‘업체·제품 비교’로 전환됩니다.
+              <p class="small mt-2 mb-0">주문 당시의 시리즈명과 저장된 숫자 ID를 사용합니다. 과거 발주에는 중분류명이 표시될 수 있습니다.</p>
             </div>
-            <label class="form-label">묶어서 볼 기준</label>
+            <label class="form-label" for="nonStandardLevelSelect">묶어서 볼 기준</label>
             <select id="nonStandardLevelSelect" class="form-select">
               <option value="SORT">대분류</option>
               <option value="SERIES">시리즈</option>
@@ -385,6 +388,7 @@
                   </div>
                   <small class="text-muted mb-2">일반 매출과 생산대기 금액을 분리하고, 두 금액을 더한 대기 포함 합계도 함께 봅니다. 비교 지표 버튼으로 한 번에 구성할 수 있습니다.</small>
                   <div id="xAxisBox" class="axis-box flex-fill"></div>
+                  <p id="analyticsProductGroupingNote" class="small text-muted mt-2 mb-0" role="status" hidden></p>
                 </div>
               </div>
             </div>

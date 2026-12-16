@@ -30,25 +30,32 @@ final class ProductPricingMoneyDiagnostics {
       dependencies(term.key(), terms, results, needed);
       issues.add(new Issue("ERROR", "PRICE_TERM_MONEY_LIMIT", term.name(),
           "‘" + term.name() + "’ 계산 중 금액·배율이 허용 범위를 벗어났습니다. "
-              + result.explanation() + " 허용 범위: 0~" + amount(ProductPricingEngine.MAX_MONEY) + ". "
+              + result.explanation() + (result.role() == TermRole.PRICE ? " 금액 절댓값 한도: " : " 배율 범위: 0~") + amount(ProductPricingEngine.MAX_MONEY) + ". "
               + inputs(needed, terms, results, calculation.evaluation()) + guidance(),
           "terms." + term.key()));
     }
     BigDecimal total = calculation.terms().stream().filter(r -> r.role() == TermRole.PRICE
         && r.applied() && r.amount() != null).map(TermResult::amount)
         .reduce(BigDecimal.ZERO, BigDecimal::add);
-    if (total.compareTo(ProductPricingEngine.MAX_MONEY) > 0) {
+    if (calculation.evaluation()!=null && calculation.evaluation().complete()
+        && calculation.errors().stream().anyMatch(e->e.startsWith("최종가격이 허용 범위를 벗어났습니다."))
+        && (total.signum() < 0 || total.compareTo(ProductPricingEngine.MAX_MONEY) > 0)) {
       Set<String> needed = new LinkedHashSet<>();
       List<TermResult> prices = calculation.terms().stream().filter(r -> r.role() == TermRole.PRICE
           && r.applied() && r.amount() != null).toList();
       for (TermResult price : prices) dependencies(price.key(), terms, results, needed);
       String components = prices.stream().map(r -> r.name() + " = " + amount(r.amount()) + "원")
           .collect(Collectors.joining(" / "));
+      String focus = prices.stream().filter(r->total.signum()>=0 || r.amount().signum()<0)
+          .max(Comparator.comparing(r->r.amount().abs())).map(r->terms.get(r.key()))
+          .map(t->"terms."+(t.branchScope()==null?t.key():t.branchScope().ownerKey())).orElse(null);
       issues.add(new Issue("ERROR", "PRICE_TOTAL_MONEY_LIMIT", "동시에 적용되는 금액 항의 합계",
-          "각 항이 개별 한도 이내여도 합계는 한도를 넘을 수 있습니다. 재현 합계: " + amount(total)
-              + "원 / 허용 한도: " + amount(ProductPricingEngine.MAX_MONEY) + "원. "
-              + "동시 적용 항: " + components + ". "
-              + inputs(needed, terms, results, calculation.evaluation()) + guidance(), null));
+          (total.signum() < 0 ? "모든 질문을 마친 경로의 최종가격이 " + amount(total)
+              + "원입니다. 개별 차감은 가능하지만 최종 합계는 0원 이상이어야 합니다."
+              : "최종 합계 " + amount(total) + "원이 허용 한도 " + amount(ProductPricingEngine.MAX_MONEY) + "원을 넘습니다.")
+              + "\n동시에 적용된 금액: " + components
+              + "\n" + inputs(needed, terms, results, calculation.evaluation())
+              + (total.signum()<0 ? "\n차감 항의 수량·배율과 기본 금액이 빠진 조건을 확인해 주세요." : guidance()), focus));
     }
     return issues;
   }

@@ -15,13 +15,21 @@ import java.util.stream.Collectors;
 final class ProductPricingValidationPlan {
   private ProductPricingValidationPlan() {}
   record Part(Definition definition, Process process, Map<String, Answer> fixed, String name) {}
-  record Bound(BigDecimal total, boolean unsafeIntermediate, boolean sumCoupledQuantity) {}
+  record Bound(BigDecimal total, boolean unsafeIntermediate, boolean sumCoupledQuantity, BigDecimal discountLimit) {}
 
   /** SUM feasibility witnesses cover predicate cells, not continuous products inside
    * a cell. This interval bound proves monetary safety without treating a witness as
    * an optimiser. Saturation keeps malicious chains from allocating unbounded decimals. */
   static Bound conservativeBound(Part part) {
     return new Bounds(part).calculate();
+  }
+  static boolean canDeduct(Term t) {
+    if (t.amount()!=null && t.amount().signum()<0) return true;
+    if (t.optionPricing()!=null && (t.optionPricing().aboveAmount().signum()<0 ||
+        t.optionPricing().amounts().stream().anyMatch(n -> n.signum()<0))) return true;
+    if (ProductPricingEngine.matrix(t) && t.values().stream().flatMap(List::stream).anyMatch(n -> n.signum()<0)) return true;
+    return list(t.adjustments()).stream().anyMatch(a -> a.above().value().signum()<0 ||
+        a.values().stream().anyMatch(v -> v.value().signum()<0));
   }
   private static final class Bounds {
     static final BigDecimal TOO_LARGE = ProductPricingEngine.MAX_MONEY.add(BigDecimal.ONE);
@@ -43,7 +51,10 @@ final class ProductPricingValidationPlan {
               || list(t.adjustments()).stream().anyMatch(adjustment -> l.targetKey().equals(adjustment.groupKey())
                   && l.fieldKeys().contains(adjustment.axis().fieldKey())
                   && (adjustment.values().stream().anyMatch(AdjustmentValue::useInput) || adjustment.above().useInput()))));
-      return new Bound(total, unsafe, coupled);
+      BigDecimal discounts = BigDecimal.ZERO;
+      for (Term t : terms.values()) if (ProductPricingEngine.role(t) == TermRole.PRICE && canDeduct(t))
+        discounts = discounts.add(value(t.key()));
+      return new Bound(total, unsafe, coupled, discounts);
     }
     /** A deliberately loose upper bound over all valid branches. A missing case ceiling
      * must not be replaced by the ceiling from a different branch. SUM bounds imply
@@ -75,8 +86,8 @@ final class ProductPricingValidationPlan {
       Term term = terms.get(key);
       BigDecimal value;
       if (term.type() == TermType.FIXED) {
-        value = term.optionPricing() == null ? term.amount()
-            : list(term.optionPricing().amounts()).stream().reduce(term.optionPricing().aboveAmount(), BigDecimal::max);
+        value = term.optionPricing() == null ? term.amount().abs()
+            : list(term.optionPricing().amounts()).stream().map(BigDecimal::abs).reduce(term.optionPricing().aboveAmount().abs(), BigDecimal::max);
       } else if (term.type() == TermType.MULTIPLY) {
         value = BigDecimal.ZERO;
         Question q = part.process().questions().stream().filter(x -> x.key().equals(term.groupKey())).findFirst().orElseThrow();
@@ -85,16 +96,16 @@ final class ProductPricingValidationPlan {
           BigDecimal maximum = ProductStudioArithmetic.numeric(q) ? ProductStudioArithmetic.maximum(part.process(), q) : maximum(q, f);
           value = capped(value.add(maximum.multiply(term.rates().get(field))));
         }
-      } else value = term.values().stream().flatMap(List::stream).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+      } else value = term.values().stream().flatMap(List::stream).map(BigDecimal::abs).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
       if (value.compareTo(ProductPricingEngine.MAX_MONEY) > 0) unsafe = true;
       // Corrections belong to the raw unit price and run before quantity/factor links.
-      // Both supported operations are monotone for the validated non-negative amounts.
+      // Bound absolute exposure before cancellation, including negative adjustments.
       for (PriceAdjustment adjustment : list(term.adjustments())) {
         List<AdjustmentValue> candidates = new ArrayList<>(adjustment.values());
         candidates.add(adjustment.above());
         BigDecimal maximum = BigDecimal.ZERO;
         for (AdjustmentValue candidate : candidates) {
-          BigDecimal operand = candidate.value();
+          BigDecimal operand = candidate.value().abs();
           if (candidate.useInput()) {
             Question question = part.process().questions().stream().filter(q -> q.key().equals(adjustment.groupKey())).findFirst().orElseThrow();
             Field source = question.fields().stream().filter(f -> f.key().equals(adjustment.axis().fieldKey())).findFirst().orElseThrow();
@@ -128,6 +139,9 @@ final class ProductPricingValidationPlan {
   }
 
   static List<Part> build(Process process, Definition definition, Map<String, Answer> fixed) {
+    return build(process, definition, fixed, false);
+  }
+  static List<Part> build(Process process, Definition definition, Map<String,Answer> fixed, boolean together) {
     Map<String, Term> terms = definition.terms().stream()
         .collect(Collectors.toMap(Term::key, t -> t, (a, b) -> a, LinkedHashMap::new));
     Map<String, Question> questions = process.questions().stream()
@@ -142,7 +156,7 @@ final class ProductPricingValidationPlan {
     int[] parent = new int[roots.size()];
     for (int i = 0; i < parent.length; i++) parent[i] = i;
     for (int i = 0; i < roots.size(); i++) for (int j = 0; j < i; j++)
-      if (!Collections.disjoint(closures.get(i), closures.get(j))
+      if (together || !Collections.disjoint(closures.get(i), closures.get(j))
           || !Collections.disjoint(scopes.get(i), scopes.get(j))) parent[find(parent, i)] = find(parent, j);
     Map<Integer, Set<String>> components = new LinkedHashMap<>();
     for (int i = 0; i < roots.size(); i++)
@@ -210,7 +224,7 @@ final class ProductPricingValidationPlan {
     while (parent[index] != index) { parent[index] = parent[parent[index]]; index = parent[index]; }
     return index;
   }
-  private static void closure(String key, Map<String, Term> terms, Set<String> keys) {
+  static void closure(String key, Map<String, Term> terms, Set<String> keys) {
     if (!keys.add(key)) return;
     for (MultiplierLink link : list(terms.get(key).multipliers()))
       for (String child : list(link.termKeys())) closure(child, terms, keys);

@@ -1,0 +1,20 @@
+.pms .pm-price-input-issue {
+  display:block; flex:1 0 100%; grid-column:1/-1; box-sizing:border-box; white-space:normal;
+  padding:7px 9px; margin:5px 0; border-left:3px solid #c34731; border-radius:4px;
+  font-size:13px; font-weight:500; line-height:1.55; color:#902416; background:#fff3ef;
+  word-break:keep-all; overflow-wrap:anywhere; min-width:0; max-width:100%;
+}
+.pms [data-price-kind][aria-invalid=true] {border-color:#c34731!important;box-shadow:0 0 0 2px #c3473120}
+.pms .pm-batch-workflow,.pms .pm-batch-work-list li,.pms .pm-price-diagnostic-list li {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.pms.pm-price-batch .pm-batch-workflow button,.pms.pm-price-batch [data-batch-step] {
+ max-width:100%;min-width:0;height:auto!important;min-height:40px;white-space:normal!important;
+ text-align:left;padding:9px 12px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;
+}
+.pms [data-price-diagnostics] {scroll-margin-top:100px;outline-offset:4px}
+.pms .pm-price-diagnostic-list li[data-diagnostic-severity=ERROR] {border-left:4px solid #bd452c}
+.pms .pm-price-diagnostic-list li p {line-height:1.7;overflow-wrap:anywhere;white-space:pre-line}
+@media(max-width:640px){
+ .pms .pm-price-diagnostic-list li header,.pms .pm-price-diagnostic-list li .pms-actions {flex-wrap:wrap;gap:6px}
+ .pms .pm-price-diagnostic-list button,.pms.pm-price-batch .pms-dialog-foot button {min-height:42px;height:auto;white-space:normal}
+ .pms.pm-price-batch .pm-batch-workflow button {display:block;width:100%}
+}

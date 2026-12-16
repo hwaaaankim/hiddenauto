@@ -18,14 +18,14 @@
   };
   B.validate = term => {
     S.optionRanges.validate(term);
-    if (term.type === 'FIXED') S.priceTable.money(term.amount, term.role === 'FACTOR' ? 6 : 2);
+    if (term.type === 'FIXED') S.priceTable.money(term.amount, term.role === 'FACTOR' ? 6 : 2, true);
     else if (term.type === 'MULTIPLY') {
       for (const k of term.fieldKeys) S.priceTable.money(term.rates[k], 6);
     } else {
       S.priceTable.validateAxis(term.xAxis); if (term.yAxis) S.priceTable.validateAxis(term.yAxis);
       const rows = term.yAxis?.headers.length || 1, cols = term.xAxis.headers.length;
       if (rows * cols > 20000 || term.values.length !== rows || term.values.some(row => row.length !== cols)) throw Error('가격표 행·열 수를 확인하세요.');
-      term.values.forEach(row => row.forEach(value => S.priceTable.money(value, term.role === 'FACTOR' ? 6 : 2)));
+      term.values.forEach(row => row.forEach(value => S.priceTable.money(value, term.role === 'FACTOR' ? 6 : 2, true)));
     }
   };
   B.overlap = (a, b) => a.role !== 'FACTOR' && b.role !== 'FACTOR' && a.optionTarget?.groupKey === b.optionTarget?.groupKey && a.optionTarget?.choiceKey === b.optionTarget?.choiceKey && a.groupKey === b.groupKey && (a.bundleKey ? a.bundleKey === b.bundleKey && a.fieldKeys.some(k => b.fieldKeys.includes(k)) : !b.bundleKey && (!a.choiceKeys?.length || !b.choiceKeys?.length || a.choiceKeys.some(k => b.choiceKeys.includes(k))));
@@ -111,7 +111,7 @@
       if (row.mode === 'SKIP') controls += '<div class="pms-control-field"><span class="pms-field-label">설정 안내</span><p class="pm-batch-control-note">기존 항은 유지됩니다. 새로 추가할 항목의 계산 방식을 선택하세요.</p></div>';
       else {
         if (numeric && row.kind !== 'field') controls += `<label><span>연결할 숫자 입력묶음</span><select data-batch-source="${row.id}"><option value="">묶음을 선택하세요</option>${sources.filter(s => row.kind !== 'pair' || s.group.groupKey === groupKey).filter(s => row.mode !== 'MATRIX_2D' || s.bundle.fields.length >= 2).map(s => opt(sources.indexOf(s), `${s.group.label} / ${s.bundle.label || s.bundle.fields.map(label).join(' · ')}`, row.source)).join('')}</select></label>${source ? `<fieldset class="pm-batch-fields"><legend>${row.mode === 'MATRIX_2D' ? '함께 계산할 숫자 2개' : '계산할 숫자 1개'}</legend>${source.bundle.fields.map(f => `<label class="pms-check"><input type="checkbox" data-batch-field="${row.id}" value="${e(f.key)}" ${row.fields.includes(f.key) ? 'checked' : ''} ${!row.fields.includes(f.key) && row.fields.length >= (row.mode === 'MATRIX_2D' ? 2 : 1) ? 'disabled' : ''}>${e(label(f))}${f.unit ? ' (' + e(f.unit) + ')' : ''}</label>`).join('')}<small class="pms-help">선택한 숫자를 해제하면 다른 숫자를 고를 수 있습니다.</small></fieldset>` : ''}`;
-        if (['FIXED', 'MULTIPLY'].includes(row.mode)) controls += `<label><span>${row.mode === 'FIXED' ? '한 번 더할 금액 (원)' : '입력 1단위당 단가 (원)'}</span><input type="number" min="0" step="${row.mode === 'FIXED' ? '0.01' : '0.000001'}" data-batch-value="${row.id}" value="${e(row.value)}" placeholder="무료인 경우에도 0 입력">${row.term?.optionPricing ? '<small class="pms-help">범위별 가격 사용 중 · 구간 금액은 세부설정에서 수정하세요.</small>' : ''}</label>`;
+        if (['FIXED', 'MULTIPLY'].includes(row.mode)) controls += `<label><span>${row.mode === 'FIXED' ? '한 번 더할 금액 (원)' : '입력 1단위당 단가 (원)'}</span><input type="text" data-price-kind="${row.mode === 'FIXED' && row.term?.role !== 'FACTOR' ? 'won' : 'rate'}" data-batch-value="${row.id}" value="${e(row.value)}" placeholder="무료인 경우에도 0 입력">${row.term?.optionPricing ? '<small class="pms-help">범위별 가격 사용 중 · 구간 금액은 세부설정에서 수정하세요.</small>' : ''}</label>`;
         else controls += `<div class="pms-control-field"><span class="pms-field-label">가격표 상태</span><div class="pm-batch-table-state"><strong>${row.term ? '가격표 작성 완료' : '가격표 작성 필요'}</strong><small>${row.term ? e(summary(row.term)) : '기준값·경계 처리·금액을 설정하세요.'}</small></div></div>`;
         controls += `<div class="pms-control-field pm-batch-detail"><span class="pms-field-label">${row.mode.startsWith('MATRIX') ? '가격표 편집' : '세부 설정'}</span><div class="pms-actions"><button type="button" data-batch-detail="${row.id}">${row.mode.startsWith('MATRIX') ? '가격표 설정' : row.kind === 'choice' && row.mode === 'FIXED' ? '숫자 범위별 옵션 가격' : '이름·조건 설정'}</button></div></div>`;
       }

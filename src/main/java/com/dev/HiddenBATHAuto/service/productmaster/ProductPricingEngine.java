@@ -241,9 +241,12 @@ public final class ProductPricingEngine {
             int columns = term.xAxis().headers().size();
             require(rows * columns <= MAX_CELLS, "매트릭스는 최대 20,000개 금액입니다.");
             require(list(term.values()).size() == rows, "Y축 기준 수와 금액 행 수가 다릅니다.");
-            for (List<BigDecimal> row : term.values()) {
+            for (int r=0;r<rows;r++) {
+              List<BigDecimal> row=term.values().get(r);
               require(row != null && row.size() == columns, "X축 기준 수와 금액 열 수가 다르거나 빈 행이 있습니다.");
-              for (BigDecimal amount : row) money(amount, role(term) == TermRole.FACTOR ? "매트릭스 배율" : "매트릭스 금액", role(term) == TermRole.FACTOR ? 6 : 2);
+              for (int column = 0; column < row.size(); column++)
+                money(row.get(column), "가격표 " + (r+1) + "행 " + (column+1) + "열 " +
+                    (role(term) == TermRole.FACTOR ? "배율" : "금액"), role(term) == TermRole.FACTOR ? 6 : 2);
             }
           }
         }
@@ -286,14 +289,16 @@ public final class ProductPricingEngine {
     require(!lowerAxis(pricing.axis()), "옵션 가격 범위는 각 구간의 끝값(이하/미만)을 사용합니다.");
     require(!pricing.axis().usesEdgeOutside(), "숫자 범위별 옵션 금액은 마지막 구간 금액을 사용합니다. 가격표의 끝 가격 적용 방식은 사용할 수 없습니다.");
     require(list(pricing.amounts()).size() == pricing.axis().headers().size(), "범위 수와 옵션 금액 수가 다릅니다.");
-    for (BigDecimal amount : pricing.amounts()) money(amount, role(term) == TermRole.FACTOR ? "범위별 옵션 배율" : "범위별 옵션 금액", role(term) == TermRole.FACTOR ? 6 : 2);
+    for (int i=0;i<pricing.amounts().size();i++)
+      money(pricing.amounts().get(i), (i+1)+"구간 "+(role(term) == TermRole.FACTOR ? "옵션 배율" : "옵션 금액"), role(term) == TermRole.FACTOR ? 6 : 2);
     money(pricing.aboveAmount(), role(term) == TermRole.FACTOR ? "마지막 기준을 넘는 옵션 배율" : "마지막 기준을 넘는 옵션 금액", role(term) == TermRole.FACTOR ? 6 : 2);
   }
 
   private static void money(BigDecimal amount, String name, int scale) {
-    require(amount != null && amount.signum() >= 0 && amount.compareTo(MAX_MONEY) <= 0
-        && Math.max(0, amount.stripTrailingZeros().scale()) <= scale,
-        name + "은 0~" + MAX_MONEY.toPlainString() + " 범위, 소수 " + scale + "자리 이내로 입력해 주세요.");
+    require(amount != null && (scale == 2 || amount.signum() >= 0) && amount.abs().compareTo(MAX_MONEY) <= 0
+        && Math.max(0, amount.stripTrailingZeros().scale()) <= (amount.signum()<0 ? 0 : scale),
+        name + (scale == 2 ? " 항목은 ±9,999,999,999,999원 이내의 정수로 입력하세요. 차감은 숫자 앞에 - 한 개를 붙여 주세요."
+            : " 항목에는 음수를 쓸 수 없습니다. 0~9,999,999,999,999.99 범위에서 소수 6자리까지 입력하세요. 할인은 금액 항에 입력하세요."));
   }
 
   private static void validateAdjustments(Term term, Map<String, Question> questions, List<Term> allTerms) {
@@ -333,6 +338,8 @@ public final class ProductPricingEngine {
 
   private static void validateAdjustmentValue(AdjustmentValue value) {
     require(value != null && value.operation() != null, "모든 보정 구간과 마지막 구간에 더하기 또는 곱하기를 선택해 주세요.");
+    if (value.useInput()) require(value.value() != null && value.value().signum() >= 0,
+        "입력값에 곱하는 단가에는 음수를 사용할 수 없습니다. 고정 금액 더하기를 선택해 차감액을 입력하세요.");
     money(value.value(), value.operation() == AdjustmentOperation.ADD ? "더할 금액" : "곱할 배율",
         value.operation() == AdjustmentOperation.ADD ? 2 : 6);
   }
@@ -382,6 +389,11 @@ public final class ProductPricingEngine {
    * Publication, inventory and final quotations always use the strict evaluator. */
   public static Calculation preview(Process process, List<PricingGroup> groups, Definition definition,
       Map<String, Answer> answers, boolean draft) {
+    return preview(process, groups, definition, answers, draft, false);
+  }
+
+  public static Calculation preview(Process process, List<PricingGroup> groups, Definition definition,
+      Map<String, Answer> answers, boolean draft, boolean termOnly) {
     List<String> invalid = validate(process, groups, definition);
     if (!invalid.isEmpty()) return new Calculation(null, false, invalid, List.of(), null);
     Evaluation evaluation = ProductStudioEngine.evaluate(process, answers);
@@ -415,7 +427,7 @@ public final class ProductPricingEngine {
         return new Calculation(null, false, List.copyOf(errors), List.copyOf(waiting), evaluation);
       }
     }
-    Calculation calculation = calculateValidated(process, definition, answers);
+    Calculation calculation = calculateEvaluated(definition, evaluation, !(draft && termOnly));
     return draft ? calculation : checkInputBindings(calculation, groups, definition);
   }
 
@@ -427,9 +439,18 @@ public final class ProductPricingEngine {
 
   /** Internal batch entry after validate() has succeeded for this exact process and definition. */
   public static Calculation calculateValidated(Process process, Definition definition, Map<String, Answer> submitted) {
+    return calculateEvaluated(definition, ProductStudioEngine.evaluate(process, map(submitted)));
+  }
+
+  // Same pricing graph, monetary checks and branch coverage as interactive pricing.
+  static Calculation calculateEvaluated(Definition definition, Evaluation evaluated) {
+    return calculateEvaluated(definition, evaluated, true);
+  }
+
+  // A validation partition can consist exclusively of discounts.
+  static Calculation calculateEvaluated(Definition definition, Evaluation evaluated, boolean finalTotal) {
     Definition storedDefinition = definition;
     definition = ProductPricingBranches.expand(definition);
-    Evaluation evaluated = ProductStudioEngine.evaluate(process, map(submitted));
     List<String> errors = new ArrayList<>(evaluated.errors());
     Map<String, QuestionState> states = evaluated.questions().stream()
         .collect(Collectors.toMap(s -> s.question().key(), s -> s));
@@ -444,7 +465,9 @@ public final class ProductPricingEngine {
     // Only an explicit conditional family is mutually exclusive. Coverage diagnostics
     // explain independent overlap/gaps and the editor requires review before saving.
     ProductPricingBranches.coverageIssues(definition, evaluated, results).stream().map(Issue::message).forEach(errors::add);
-    if (total.compareTo(MAX_MONEY) > 0) errors.add("최종가격이 허용 범위를 벗어났습니다. 계산 합계: "
+    if (finalTotal && evaluated.complete() && errors.isEmpty() && total.signum() < 0) errors.add("최종가격이 허용 범위를 벗어났습니다. 할인 적용 후 "
+        + total.toPlainString() + "원입니다. 적용된 차감 항과 배율을 확인하여 합계를 0원 이상으로 조정하세요.");
+    if (finalTotal && evaluated.complete() && errors.isEmpty() && total.compareTo(MAX_MONEY) > 0) errors.add("최종가격이 허용 범위를 벗어났습니다. 계산 합계: "
         + total.toPlainString() + "원 / 허용 한도: " + MAX_MONEY.toPlainString() + "원. 각 항의 입력 수량·단가와 동시 적용 조건을 확인해 주세요.");
     boolean complete = errors.isEmpty();
     return new Calculation(complete ? total.setScale(2, RoundingMode.HALF_UP) : null, complete,
@@ -484,6 +507,7 @@ public final class ProductPricingEngine {
             for (String key : term.fieldKeys()) {
               BigDecimal value = input(evaluated.answers(), term.groupKey(), key);
               BigDecimal rate = term.rates().get(key);
+              require(rate != null && rate.signum()>=0,"곱셈 단가에는 음수를 사용할 수 없습니다.");
               amount = amount.add(value.multiply(rate));
               pieces.add(fieldLabel(state.question(), key) + " " + value.toPlainString() + " × " + rate.toPlainString());
             }
@@ -507,7 +531,7 @@ public final class ProductPricingEngine {
             if (free) explanation += " · 첫 기준값 이하 무료 구간 0원";
           }
         }
-        require(amount.signum() >= 0 && amount.compareTo(MAX_MONEY) <= 0, (role(term) == TermRole.FACTOR ? "계산한 배율이 허용 범위를 벗어났습니다." : "계산한 항 금액이 허용 범위를 벗어났습니다.") + " 계산값: " + amount.toPlainString());
+        require((role(term) == TermRole.PRICE || amount.signum() >= 0) && amount.abs().compareTo(MAX_MONEY) <= 0, (role(term) == TermRole.FACTOR ? "계산한 배율이 허용 범위를 벗어났습니다." : "계산한 항 금액이 허용 범위를 벗어났습니다.") + " 계산값: " + amount.toPlainString());
         BigDecimal baseAmount = amount;
         List<AdjustmentResult> adjustments = new ArrayList<>();
         for (PriceAdjustment adjustment : list(term.adjustments())) {
@@ -518,11 +542,12 @@ public final class ProductPricingEngine {
           BigDecimal numeric = input(evaluated.answers(), adjustment.groupKey(), adjustment.axis().fieldKey());
           int selected = matchingIndex(adjustment.axis(), numeric);
           AdjustmentValue operation = selected < 0 ? adjustment.above() : adjustment.values().get(selected);
+          validateAdjustmentValue(operation);
           BigDecimal before = amount;
           BigDecimal operand = operation.useInput() ? numeric.multiply(operation.value()) : operation.value();
           amount = operation.operation() == AdjustmentOperation.ADD
               ? amount.add(operand) : amount.multiply(operand);
-          require(amount.signum() >= 0 && amount.compareTo(MAX_MONEY) <= 0,
+          require(amount.abs().compareTo(MAX_MONEY) <= 0,
               adjustment.name() + ": 보정 후 금액이 허용 범위를 벗어났습니다. 계산값: " + amount.toPlainString());
           String range = adjustmentRange(adjustment.axis(), selected);
           adjustments.add(new AdjustmentResult(adjustment.key(), adjustment.name(), adjustment.groupKey(),
