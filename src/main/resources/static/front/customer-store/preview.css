@@ -598,9 +598,6 @@ body.hb-store { display: flex; flex-direction: column; min-height: 100vh; min-he
 .hb-store .store-interest-count input:invalid {border-color:#a33020}
 .hb-store .hb-quote :is(.pm-price-supply,.pm-price-tax>div) {flex-wrap:wrap;gap:6px}
 .hb-store .hb-quote :is(.pm-price-supply strong,.pm-price-tax dd) {overflow-wrap:anywhere;max-width:100%}
-.hb-store .hb-card-copy .hb-representative-price {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;margin:12px 0 0;line-height:1.4;color:#796240;font-size:13px;overflow-wrap:anywhere}
-.hb-store .hb-card-copy .hb-representative-price strong {color:#372e22;font-size:18px;letter-spacing:-.025em;font-weight:650;font-variant-numeric:tabular-nums}
-.hb-store .hb-card-copy .hb-representative-price strong>span {margin-left:2px;font-size:14px;font-weight:500}
 @media(min-width:601px){
  .hb-store .store-check-details>.store-fields,.hb-store .store-bulk-dialog>.store-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -610,21 +607,28 @@ body.hb-store { display: flex; flex-direction: column; min-height: 100vh; min-he
  .hb-store .hb-quote .pm-price-supply strong {font-size:clamp(20px,6vw,27px)}
 }
 
-/* Series title and starting price share a baseline when both fit. */
-.hb-store .hb-card-copy:has(.hb-representative-price) {
-  display:flex; flex-wrap:wrap; align-content:flex-start; align-items:baseline;
-  column-gap:10px; row-gap:6px; padding-top:30px;
+
+/* All series share the same title and count tracks, including unpriced cards. */
+.hb-store .hb-card-copy {
+  display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);
+  grid-template-rows:max-content 1fr;align-items:start;
+  gap:6px 8px;padding-top:30px;min-width:0;
 }
-.hb-store .hb-card-copy:has(.hb-representative-price) h3 {
-  margin:0; min-height:0; max-width:100%; min-width:0;
-  display:block; overflow:visible; overflow-wrap:anywhere;
+.hb-store .hb-card-copy h3 {
+  grid-area:1/1;margin:0;min-height:0;min-width:0;
+  display:block;overflow:visible;overflow-wrap:anywhere;word-break:keep-all;
+}
+.hb-store .hb-card-copy .hb-card-price {
+  grid-area:2/1;margin:0;min-width:0;overflow-wrap:anywhere;
 }
 .hb-store .hb-card-copy .hb-representative-price {
-  margin:0 0 0 auto; min-width:0; max-width:100%; justify-content:flex-end;
-  text-align:right; gap:1px 4px;
+  grid-area:1/2/3/3;min-width:0;margin:0;
+  display:flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;
+  gap:1px 4px;color:#796240;font-size:13px;line-height:1.4;
+  text-align:right;overflow-wrap:anywhere;word-break:keep-all;
 }
-.hb-store .hb-card-copy .hb-representative-price strong {font-size:17px}
-.hb-store .hb-card-copy .hb-representative-price strong>span {font-size:13px}
-.hb-store .hb-card-copy:has(.hb-representative-price) .hb-card-price {
-  order:1; flex:0 0 100%; margin:0;
+.hb-store .hb-card-copy .hb-representative-price strong {
+  color:#372e22;font-weight:650;font-size:17px;letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums;min-width:0;
 }
+.hb-store .hb-card-copy .hb-representative-price strong>span {margin-left:2px;font-size:13px;font-weight:500}
