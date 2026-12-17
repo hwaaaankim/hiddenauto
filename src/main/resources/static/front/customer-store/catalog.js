@@ -389,6 +389,7 @@
     });
     main.querySelectorAll('.hb-card-image img').forEach(img => { if (img.complete) img.closest('.hb-card-image').classList.remove('is-loading'); });
   }
+  let orderQuantity = {value:1};
   function setupProduct(next) {
     removeFaq();
     product = next; product._isAdminTest = false; kind = next.nonStandard;
@@ -475,6 +476,7 @@
       await blockChangedRestore(saved);
     }
     seriesContext = context; standardState = state; standardSelections = selections; standardProduct = null;
+    orderQuantity = {value:saved?.row?.quantity ?? 1};
     setupProduct(context.representative);
     document.body.classList.add('hb-detail-page');
     saveRoute(id, replace, 'series'); paintDetail(); window.scrollTo({top:0,behavior:'instant'});
@@ -496,6 +498,7 @@
     if (next.status === 'DISCONTINUED') throw Error('단종된 제품은 이 화면에서 선택할 수 없습니다.');
     if (!next.nonStandard) return openSeries(id, replace);
     seriesContext = context; standardState = null; standardProduct = null; standardSelections = {};
+    orderQuantity = {value:saved?.row?.quantity ?? 1};
     setupProduct(next);
     const restored = saved?.item;
     answers = restored?.selection?.answers || {};
@@ -842,7 +845,7 @@
     store.actions(target.querySelector('.hb-quote'), {
       productId: selected.id, seriesId: seriesContext.series.productId, options: standardSelections
     }, selected.unitPrice != null, selected.process?.confirmationMessage,
-      standardState.steps.length ? () => resetStandard(standardState.steps[0].groupId) : null);
+      standardState.steps.length ? () => resetStandard(standardState.steps[0].groupId) : null, selected.unitPrice, orderQuantity);
     await reveal(target.querySelector('.hb-quote'), placeholder._hbHeight); void installFaq();
     } catch (err) {
       target.innerHTML = `<section class="hb-quote"><h2>선택한 제품을 다시 확인해 주세요.</h2><p class="hb-question-errors">${e(err.message)}</p><button type="button" id="hb-standard-retry">제품·가격 다시 확인</button></section>`;
@@ -1209,12 +1212,12 @@
       const calculation = await request(`/products/${product.id}/pricing/evaluate`, 'POST', { answers: evaluation.answers });
       if (pendingRoute) return;
       if (!calculation.complete) throw Error(list(calculation.errors).join('\n') || '가격계산을 완료하지 못했습니다.');
-      target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>나만의 구성이 완성되었습니다.</h2>${S.priceSummary(calculation.total,'저장된 가격식으로 계산한 구성 가격')}<details><summary>가격계산 내역 확인</summary>${list(calculation.terms).map(t => `<div class="hb-term"><span>${e(t.name)}${t.applied ? '' : ' · 적용 안 됨'}</span><span>${t.role === 'FACTOR' ? e(t.amount) + '배' : e(money(t.amount))}</span></div><p class="hb-term-why">${e(t.explanation)}</p>${list(t.multipliers).map(m => `<p class="hb-term-why">${e(m.name)}: ${e(m.value)}배 (${list(m.terms).map(f => e(f.name) + ' ' + e(f.value)).join(' / ')})</p>`).join('')}${list(t.adjustments).map(a => `<p class="hb-term-why">${e(a.name)}: ${e(a.before)} → ${e(a.after)} · ${e(a.range)}</p>`).join('')}`).join('')}</details><p class="hb-result-note">표시 금액은 제품 단가입니다. 배송비·포인트는 발주 단계에서 확인합니다.</p></section>`;
+      target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>나만의 구성이 완성되었습니다.</h2>${S.priceSummary(calculation.total,'저장된 가격식으로 계산한 구성 가격')}<details><summary>가격계산 내역 확인 · 1개 기준</summary>${list(calculation.terms).map(t => `<div class="hb-term"><span>${e(t.name)}${t.applied ? '' : ' · 적용 안 됨'}</span><span>${t.role === 'FACTOR' ? e(t.amount) + '배' : e(money(t.amount))}</span></div><p class="hb-term-why">${e(t.explanation)}</p>${list(t.multipliers).map(m => `<p class="hb-term-why">${e(m.name)}: ${e(m.value)}배 (${list(m.terms).map(f => e(f.name) + ' ' + e(f.value)).join(' / ')})</p>`).join('')}${list(t.adjustments).map(a => `<p class="hb-term-why">${e(a.name)}: ${e(a.before)} → ${e(a.after)} · ${e(a.range)}</p>`).join('')}`).join('')}</details><p class="hb-result-note">표시 금액은 선택한 수량의 합계입니다. 배송비·포인트는 발주 단계에서 확인합니다.</p></section>`;
       store.actions(target.querySelector('.hb-quote'), {
         productId: product.id, seriesId: product.id,
         answers: Object.fromEntries(completed.filter(key => answers[key]).map(key => [key, answers[key]]))
       }, true, product.process?.confirmationMessage,
-        () => resetQuestion(list(product.process?.questions).find(q => !q.fixed)?.key));
+        () => resetQuestion(list(product.process?.questions).find(q => !q.fixed)?.key), calculation.total, orderQuantity);
       await reveal(target.querySelector('.hb-quote'), placeholder._hbHeight);
     } catch (err) {
       target.innerHTML = `<section class="hb-quote"><h2>옵션 선택이 완료되었습니다.</h2><p class="hb-question-errors">${e(err.message)}</p><button id="hb-retry-price">가격계산 다시 시도</button><p class="hb-result-note">계산되지 않은 가격은 표시하지 않습니다.</p></section>`;

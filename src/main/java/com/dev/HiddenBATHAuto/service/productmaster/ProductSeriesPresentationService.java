@@ -31,7 +31,8 @@ public class ProductSeriesPresentationService {
         .map(row -> new View(row.getCategoryValueId(),row.getSeriesValueId(),options.get(row.getCategoryValueId()).getValueCode(),options.get(row.getSeriesValueId()).getValueCode(),row.getPrice(),row.getSuffix(),row.getRowVersion())).toList();
   }
   public Map<String,View> index() {
-    return all().stream().collect(Collectors.toMap(v -> v.categoryKey()+"|"+v.seriesKey(),v->v));
+    // Showroom paths use numeric option IDs, including in the series detail response.
+    return all().stream().collect(Collectors.toMap(v -> v.categoryValueId()+"|"+v.seriesValueId(),v->v));
   }
   @Transactional
   public List<View> save(List<Edit> edits, String actor) {

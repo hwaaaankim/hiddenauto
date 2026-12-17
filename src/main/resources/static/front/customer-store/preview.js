@@ -285,7 +285,7 @@
     return JSON.stringify(selection, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
   }
-  async function cartAdd(items) {
+  async function cartAdd(items, quantities = []) {
     const incoming = new Map(items.map(item => [selectionKey(item.selection), item]));
     const duplicates = cart().filter(row => {
       const key = selectionKey(row.item?.selection);
@@ -306,18 +306,32 @@
       return;
     }
     const added = await changeCart(existing => {
+      if (items.length === 1 && quantities.length === 1) {
+        const existingRow = existing.find(row => row.item?.stamp === items[0].stamp &&
+          selectionKey(row.item.selection) === selectionKey(items[0].selection));
+        if (existingRow && Number(existingRow.quantity || 1) !== quantities[0]) {
+          if (!window.confirm('같은 구성이 장바구니에 있습니다. 기존 수량 ' + (existingRow.quantity || 1) +
+            '개를 ' + quantities[0] + '개로 변경할까요?')) return -1;
+          existingRow.quantity = quantities[0];
+          existingRow.key = crypto.randomUUID();
+          write('cart',existing);
+          return -2;
+        }
+      }
       const originalCount = existing.length;
       const selections = new Set(existing.map(row => selectionKey(row.item?.selection)).filter(Boolean));
-      for (const item of items) {
+      for (const [index,item] of items.entries()) {
         const key = selectionKey(item.selection);
         if ((key && selections.has(key)) || existing.some(record => record?.item?.stamp === item.stamp)) continue;
         if (existing.length >= 100) throw new Error('장바구니에는 최대 100개 구성을 담을 수 있습니다.');
-        existing.push({key: crypto.randomUUID(), item, quantity: 1, fromCart: true});
+        existing.push({key: crypto.randomUUID(), item, quantity: quantities[index] ?? 1, fromCart: true});
         if (key) selections.add(key);
       }
       if (existing.length !== originalCount) write('cart', existing);
       return existing.length - originalCount;
     });
+    if (added === -1) return;
+    if (added === -2) return feedback('장바구니 수량을 변경했습니다.', false, true);
     if (!added) {
       feedback('이미 장바구니에 담긴 구성입니다.');
       return;
@@ -330,7 +344,61 @@
     sessionStorage.removeItem(prefix + 'checkoutChanges');
     location.href = root + '?view=checkout';
   }
-  function actions(host, selection, ready, confirmationMessage, reset) {
+  const quantityValid = value => /^[1-9]\d{0,4}$/.test(String(value));
+  // Match the server's two-decimal currency scale. Round VAT once on the extended supply.
+  function extendedPrice(unit, count) {
+    const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(unit));
+    if (!match || !quantityValid(count)) throw Error('단가와 수량을 다시 확인해 주세요.');
+    const cents = (BigInt(match[1])*100n + BigInt((match[2] || '').padEnd(2,'0'))) * BigInt(count);
+    return String(cents/100n) + '.' + String(cents%100n).padStart(2,'0');
+  }
+  function quantityPicker(host, unit, state) {
+    const summary = host.querySelector('.pm-price-summary');
+    const block = document.createElement('div');
+    block.className = 'store-order-quantity';
+    block.innerHTML = '<div><strong>수량</strong><small>단가 ' + esc(won(unit)) + ' · VAT 별도</small></div>' +
+      '<div class="store-stepper"><button type="button" aria-label="수량 줄이기">−</button>' +
+      '<input type="text" aria-label="주문 수량" inputmode="numeric" autocomplete="off" required>' +
+      '<button type="button" aria-label="수량 늘리기">+</button></div>' +
+      '<small class="store-qty-error" role="alert" hidden>수량은 1~99,999 사이의 정수로 입력해 주세요.</small>';
+    summary.before(block);
+    summary.setAttribute('aria-label','수량별 상품 금액');
+    summary.setAttribute('aria-live','polite');
+    const input = block.querySelector('input'), [minus, plus] = block.querySelectorAll('button');
+    input.value = String(state.value);
+    const update = () => {
+      const valid = quantityValid(input.value);
+      input.setAttribute('aria-invalid',String(!valid));
+      block.querySelector('[role=alert]').hidden = valid;
+      minus.disabled = !valid || Number(input.value)<=1;
+      plus.disabled = !valid || Number(input.value)>=99999;
+      if (valid) state.value = Number(input.value);
+      const parts = valid ? S.priceParts(extendedPrice(unit, state.value)) : null;
+      summary.querySelector('.pm-price-supply strong').textContent = parts ? '₩'+parts.supply : '—';
+      summary.querySelector('.pm-price-tax dd').textContent = parts ? parts.vat+'원' : '—';
+      summary.querySelector('.pm-price-inclusive dd').textContent = parts ? parts.total+'원' : '—';
+      const caption = summary.querySelector('.pm-price-caption');
+      if (caption) caption.textContent = valid ? won(unit)+' × '+state.value.toLocaleString('ko-KR')+'개' : '수량을 확인해 주세요.';
+    };
+    input.oninput = update;
+    for (const [key, delta] of [['ArrowUp',1],['ArrowDown',-1]]) {
+      const button = delta>0 ? plus : minus;
+      button.onclick = () => {input.value = String(state.value+delta); update();};
+      input.addEventListener('keydown', event => {if(event.key===key){event.preventDefault();button.click();}});
+    }
+    update();
+    return {read() {
+      update();
+      if (!quantityValid(input.value)) {input.focus(); return null;}
+      return state.value;
+    }, lock(busy) {
+      input.readOnly = busy;
+      if(busy) minus.disabled = plus.disabled = true;
+      else update();
+    }};
+  }
+  function actions(host, selection, ready, confirmationMessage, reset, unit, state) {
+    const picker = ready && state && host.querySelector('.pm-price-summary') ? quantityPicker(host,unit,state) : null;
     const wrapper = document.createElement('div');
     wrapper.className = 'store-actions store-product-actions';
     wrapper.innerHTML = button('order', '바로발주', true) + button('cart', '장바구니') +
@@ -339,12 +407,25 @@
     if (!ready) {
       wrapper.querySelectorAll('button').forEach(el => { el.disabled = true; });
     } else bindButtons(wrapper, async action => {
+      const quantity = picker ? picker.read() : 1;
+      if (!quantity || wrapper.dataset.working) return;
       const message = confirmationMessage?.trim();
       if ((action === 'order' || action === 'cart') && message && !window.confirm(message)) return;
-      const item = await quote(selection);
-      if (action === 'cart') await cartAdd([item]);
-      if (action === 'interest') { await save(item, 'interest'); feedback('회사 관심상품에 저장했습니다.'); }
-      if (action === 'order') startCheckout([{key: crypto.randomUUID(), item, quantity: 1}]);
+      wrapper.dataset.working = 'true';
+      picker?.lock(true);
+      const buttons = wrapper.querySelectorAll('button');
+      buttons.forEach(b => b.disabled = true);
+      try {
+        const item = await quote(selection);
+        if (picker && (item.price == null || Number(item.price) !== Number(unit))) throw Error('단가가 변경되었습니다. 제품을 다시 열어 금액을 확인해 주세요.');
+        if (action === 'cart') await cartAdd([item], [quantity]);
+        if (action === 'interest') { await save(item, 'interest'); feedback('회사 관심상품에 저장했습니다.'); }
+        if (action === 'order') startCheckout([{key: crypto.randomUUID(), item, quantity}]);
+      } finally {
+        delete wrapper.dataset.working;
+        picker?.lock(false);
+        buttons.forEach(b => b.disabled = false);
+      }
     });
     if (reset) {
       wrapper.insertAdjacentHTML('beforeend', button('reset', '옵션 다시 구성하기'));
@@ -623,8 +704,8 @@
       const extra = [];
       if (mode === 'cart') {
         extra.push(['수량', (row.quantity || 1) + '개']);
-        if (row.quantity > 1 && hasPrice(item)) extra.push(['품목 상품금액',
-          won(item.price) + ' × ' + row.quantity + '개 = ' + won(Number(item.price) * row.quantity)]);
+        if (quantityValid(row.quantity) && row.quantity > 1 && hasPrice(item)) extra.push(['품목 상품금액',
+          won(item.price) + ' × ' + row.quantity + '개 = ' + won(extendedPrice(item.price,row.quantity))]);
       }
       if (row.createdAt) extra.push(['저장일', listDate(row.createdAt)]);
       if (row.note) extra.push(['남긴 말', row.note]);
@@ -638,7 +719,8 @@
       return '<article class="store-row store-saved-row saved-product"><div class="saved-product-head">' +
         (mode === 'bookmark' ? '' : '<label class="store-select-item"><input type="checkbox" data-index="' + i + '" aria-label="' + esc(item.name) + ' 선택"></label>') +
         img(item) + '<div class="saved-product-title">' + title +
-        '<div class="store-row-price">' + (hasPrice(item) ? (mode === 'cart' && row.quantity > 1 ? '단가 ' : '') + won(item.price) : '가격 미확정') + '</div></div>' +
+        '<div class="store-row-price">' + (hasPrice(item) ? (mode === 'cart' && row.quantity > 1 ? '단가 ' : '') + won(item.price) : '가격 미확정') + '</div>' +
+        (mode === 'interest' ? '<label class="store-interest-count">발주 수량 <input type="number" min="1" max="99999" step="1" required inputmode="numeric" data-interest-count value="1"></label>' : '') + '</div>' +
         (resumeUrl ? '<a class="store-btn store-resume" aria-label="' + esc(item.name) + ' 저장한 단계에서 이어하기" href="' + esc(resumeUrl) + '">이어하기 <span aria-hidden="true">→</span></a>' : '') +
         '<button class="store-icon" type="button" data-remove="' + i + '" aria-label="' + esc(item.name) + ' 삭제">' + icon('close') + '</button></div>' +
         '<dl class="store-product-facts" aria-busy="true">' + pairs(fields) + '</dl>' +
@@ -696,7 +778,7 @@
       busy = pending;
       host.setAttribute('aria-busy', String(pending));
       if (list.isConnected) {
-        list.querySelectorAll('[data-remove], [data-open], [data-cleanup]').forEach(control => { control.disabled = pending; });
+        list.querySelectorAll('[data-remove], [data-open], [data-cleanup], [data-interest-count]').forEach(control => { control.disabled = pending; });
       }
       more.disabled = pending;
       updateAll();
@@ -841,7 +923,8 @@
         const count = selected.length;
         all.indeterminate = !all.checked && count > 0;
         const picked = selected.map(el => rows[Number(el.dataset.index)]);
-        const subtotal = picked.every(row => hasPrice(row.item))
+        const invalidQuantity = picked.some(row => !quantityValid(row.quantity ?? 1));
+        const subtotal = invalidQuantity ? '수량 확인 필요' : picked.every(row => hasPrice(row.item))
           ? won(picked.reduce((total, row) => total + Number(row.item.price) * (row.quantity || 1), 0))
           : '가격 확인 필요';
         const countLabel = count + '개 선택';
@@ -849,7 +932,7 @@
         const label = bar.querySelector('[data-amount-label]'), amount = bar.querySelector('[data-total]');
         if (label.textContent !== countLabel + ' · 상품금액') label.textContent = countLabel + ' · 상품금액';
         if (amount.textContent !== subtotal) amount.textContent = subtotal;
-        actions.forEach(action => { action.disabled = busy || !count; });
+        actions.forEach(action => { action.disabled = busy || !count || invalidQuantity; });
       };
       const updateSelection = el => {
         const key = keyOf(rows[Number(el.dataset.index)]);
@@ -869,12 +952,13 @@
         if (busy) return;
         const selected = rows.slice(0, displayed).filter(row => selectedKeys.has(keyOf(row)));
         if (!selected.length) throw new Error('품목을 선택해 주세요.');
+        if (selected.some(row => !quantityValid(row.quantity ?? 1))) throw Error('수량은 1~99,999 사이의 정수로 입력해 주세요.');
         if (action === 'order' && selected.length > 100) throw new Error('한 번에 발주할 수 있는 품목은 최대 100개입니다.');
         syncControls(true);
         try {
           const valid = await verifySelected(selected);
           if (!valid) return;
-          if (action === 'cart') await cartAdd(valid.map(row => row.item));
+          if (action === 'cart') await cartAdd(valid.map(row => row.item), valid.map(row => row.quantity ?? 1));
           else startCheckout(valid.map(row => ({key: row.key || crypto.randomUUID(), item: row.item, sourceStamp: row.sourceStamp,
             quantity: row.quantity || 1, fromCart: mode === 'cart', savedId: mode === 'interest' ? row.id : undefined})));
         } finally {
@@ -927,6 +1011,16 @@
       const entries = [];
       Array.from(template.content.children).forEach((card, index) => {
         const item = rows[from + index].item;
+        const count = card.querySelector('[data-interest-count]');
+        if (count) {
+          const row = rows[from + index];
+          count.value = String(row.quantity ?? 1);
+          count.oninput = () => {
+            row.quantity = quantityValid(count.value) ? Number(count.value) : 0;
+            count.setCustomValidity(row.quantity ? '' : '1~99,999 사이의 정수로 입력해 주세요.');
+            updateAll();
+          };
+        }
         if (card.classList.contains('saved-product')) entries.push({card, item});
         const reason = changed.get(keyOf(rows[from + index]));
         if (reason) showCleanupRetry(card, reason);
@@ -1137,6 +1231,15 @@
       return;
     }
     if (!rows.length) { shell('발주하기', noticeHtml + emptyList('선택한 발주 품목이 없습니다', '장바구니에서 발주할 품목을 선택해 주세요.', root + '?view=cart', '장바구니로 이동')); return; }
+    // Earlier sessions stored an edited quantity in the shipping draft.
+    for (const row of rows) {
+      const count = row.draft?.quantity ?? row.quantity ?? 1;
+      if (!quantityValid(count)) {
+        shell('발주하기', emptyList('수량을 확인해 주세요', '제품 구성 화면에서 발주 수량을 다시 선택해 주세요.', root, '제품 목록으로 이동'));
+        return;
+      }
+      row.quantity = Number(count);
+    }
     const options = cachedOptions || await call('/checkout');
     if (!options.methods.length) {
       shell('발주하기', emptyList('등록된 배송수단이 없습니다',
@@ -1168,14 +1271,13 @@
       '<p>오늘을 제외한 영업일로 계산합니다. 예를 들어 1.5일은 2영업일로 올립니다. 주말과 등록된 공휴일은 선택할 수 없습니다. 일괄 배송 희망일은 품목별 가능일 중 가장 늦은 날짜부터 선택할 수 있습니다.</p>' +
       '<p>배송 희망일, 배송수단, 배송 주소가 같으면 배송비와 포장비를 각각 한 번 부과합니다. 대불 화물은 운임과 포장비를, 착불 화물은 포장비를 관리자가 추후 안내합니다. 착불 화물 운임은 수령 시 별도로 결제합니다. 포인트는 상품금액에만 적용됩니다. 발주 결과는 저장되지 않습니다.</p></details>' +
       '<dialog class="store-bulk store-bulk-dialog" aria-labelledby="store-bulk-title"><header class="store-dialog-head"><h2 id="store-bulk-title">배송 · 연락처 일괄 적용</h2></header>' +
-      '<p>이번에 입력한 항목만 모든 품목에 적용합니다. 매장 배송 품목은 업체 주소를 사용합니다.</p><div class="store-fields"><label>품목당 수량<input name="quantity" type="number" min="1" max="99999" step="1" placeholder="기존 수량 유지"></label>' + shipping + date + address + contacts +
+      '<p>이번에 입력한 항목만 모든 품목에 적용합니다. 매장 배송 품목은 업체 주소를 사용합니다.</p><div class="store-fields">' + shipping + date + address + contacts +
       '</div><p class="store-bulk-warning" role="status"></p><div class="store-actions"><button type="button" class="store-btn" id="store-bulk-close">닫기</button>' +
       '<button type="button" class="store-btn is-primary" id="store-apply">적용</button></div></dialog>' +
       '<form id="store-checkout"><div class="store-list">' + rows.map((row, index) => '<article class="store-check-line"><div class="store-row">' +
       img(row.item) + '<div><strong>' + esc(row.item.name) + '</strong><div class="checkout-price" data-item-total></div><small>' +
       '가장 빠른 배송 가능일 ' + esc(dates[index] ? listDate(dates[index]) : '공휴일 일정 확인 필요') + (checkoutDays(row.item.productionDays) == null ? ' · 기본 생산기간 2영업일 적용' : '') + '</small></div><span class="store-line-status"></span></div>' +
       checkoutOptions(row.item) + '<section class="store-check-details"><h3>품목별 배송 설정</h3><div class="store-fields">' +
-      '<label>수량<input type="number" name="quantity" min="1" max="99999" required value="' + esc(row.quantity || 1) + '"></label>' +
       shipping + date + address + contacts + '</div><small class="store-method-note" aria-live="polite"></small></section><p class="store-line-overview" hidden></p></article>').join('') +
       '</div><section class="store-shipping-review"><p data-shared></p><h2>배송비 및 포장비</h2><button type="submit" class="store-btn" name="quote" formnovalidate>배송비 계산</button><div data-breakdown aria-live="polite"></div></section>' +
       '<section class="store-payment" hidden><h2>발주 금액 및 포인트</h2><p data-payable></p><label>사용 포인트<input type="number" name="points" value="0" min="0" step="1" disabled max="' +
@@ -1340,7 +1442,6 @@
     const openBulk = main.querySelector('#store-bulk-open');
     main.querySelector('#store-bulk-close').onclick = () => bulk.close();
     openBulk.onclick = () => {
-      bulk.querySelector('[name=quantity]').value = '';
       bulk.querySelector('[name=method]').value = '';
       applyMethod(bulk);
       alternateAddress.delete(bulk);
@@ -1434,19 +1535,17 @@
     function updateLineStatus(line, shared = true) {
       const field = key => line.querySelector('[name=' + key + ']');
       const address = selectedAddress.get(line);
-      const method = field('method'), quantity = field('quantity'), date = field('date').value;
-      const complete = Boolean(validAddress({...address, detail:field('addressDetail').value}) && method.value && allowedDate(date, field('date').dataset.earliest) && quantity.validity.valid);
+      const method = field('method'), date = field('date').value;
+      const complete = Boolean(validAddress({...address, detail:field('addressDetail').value}) && method.value && allowedDate(date, field('date').dataset.earliest));
       const detail = field('addressDetail').value.trim();
       const addressText = [address?.road || address?.jibun, detail, address?.zip].filter(Boolean).join(' ');
       const text = [method.value && method.selectedOptions[0]?.text, date && listDate(date), addressText].filter(Boolean).join(' · ');
       const key = JSON.stringify([method.value, date, deliveryAddressKey({...address, detail})]);
       shippingState.set(line, {complete, key, text});
       line.querySelector('.store-line-overview').textContent = text;
-      const item = rows[lines.indexOf(line)].item;
+      const {item, quantity} = rows[lines.indexOf(line)];
       line.querySelector('[data-item-total]').textContent = item.price == null ? '가격 미확정'
-        : quantity.validity.valid && Number(quantity.value) > 1
-          ? won(item.price * Number(quantity.value)) + ' (' + won(item.price) + ' × ' + quantity.value + '개)'
-          : won(item.price);
+        : won(extendedPrice(item.price,quantity)) + ' (' + won(item.price) + ' × ' + quantity + '개)';
       const status = line.querySelector('.store-line-status');
       status.textContent = complete ? '입력 완료' : '배송 정보 입력 필요';
       status.classList.toggle('is-complete', complete);
@@ -1474,7 +1573,6 @@
         setAddress(line, draft.address);
         contactFields.forEach(([key]) => line.querySelector('[name='+key+']').value = draft.contacts?.[key] || '');
         line.querySelector('[name=addressDetail]').value = draft.addressDetail || '';
-        line.querySelector('[name=quantity]').value = draft.quantity;
         assignDate(line.querySelector('[name=date]'), draft.date);
         // Preserve intentional empty selections after a customer changes the address.
         method.value = String(draft.methodId ?? '');
@@ -1487,18 +1585,16 @@
     lines.forEach(line => updateLineStatus(line, false));
     updateShared();
     main.querySelector('#store-apply').onclick = () => {
-      const quantity = bulk.querySelector('[name=quantity]');
-      if (!quantity.validity.valid) { quantity.reportValidity(); return; }
       if (bulk.querySelector('[name=addressDetail]').value.trim() && !bulk.querySelector('[name=address]').value) {
         bulk.querySelector('[data-address-search]').focus();
         bulk.querySelector('.store-bulk-warning').textContent = '상세주소를 적용할 기본 배송지를 먼저 선택해 주세요.';
         return;
       }
-      const updates = ['quantity', 'method', 'address', 'date', ...contactFields.map(([key]) => key)]
+      const updates = ['method', 'address', 'date', ...contactFields.map(([key]) => key)]
         .map(name => [name, bulk.querySelector('[name=' + name + ']').value.trim()])
         .filter(([, value]) => value);
       if (!updates.length) {
-        bulk.querySelector('[name=quantity]').focus();
+        bulk.querySelector('[name=method]').focus();
         bulk.querySelector('.store-bulk-warning').textContent = '적용할 배송 정보를 한 가지 이상 입력해 주세요.';
         return;
       }
@@ -1523,7 +1619,7 @@
           updateLineStatus(line, false);
         }
       } finally { applying = false; }
-      if (updates.some(([name]) => ['quantity','method','address','date'].includes(name))) resetQuote();
+      if (updates.some(([name]) => ['method','address','date'].includes(name))) resetQuote();
       else if (activeRequest?.confirming) supersedeRequest();
       updateShared();
       bulk.close();
@@ -1531,7 +1627,7 @@
     };
     const readDraft = (line, index) => {
       const value = name => line.querySelector('[name=' + name + ']').value;
-      return {key:rows[index].key, item:rows[index].item, quantity:value('quantity'),
+      return {key:rows[index].key, item:rows[index].item, quantity:rows[index].quantity,
         addressDetail:value('addressDetail'), address:{...selectedAddress.get(line), detail:value('addressDetail').trim()},
         contacts:Object.fromEntries(contactFields.map(([key]) => [key,value(key).trim()])),
         date:value('date'), methodId:value('method')};
@@ -1622,7 +1718,7 @@
       if (confirming && !currentQuote) return;
       for (const [index, line] of lines.entries()) {
         const field = key => line.querySelector('[name=' + key + ']');
-        for (const key of ['quantity', 'method']) {
+        for (const key of ['method']) {
           if (!field(key).validity.valid) { field(key).reportValidity(); return; }
         }
         if (!dates[index]) {
@@ -1676,7 +1772,7 @@
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             main.replaceChildren(editing);
-            lines[0].querySelector('[name=quantity]').focus();
+            lines[0].querySelector('[name=method]').focus();
           };
           return;
         }
@@ -1736,7 +1832,7 @@
       if (group !== common) dispatch.push(address.road || address.jibun, address.detail);
       if (line.item.width != null) fees.splice(1, 0, ['가로 규격',line.item.width + ' mm']);
       return '<article class="store-row store-result">' + img(line.item) + '<div><strong>' + esc(line.item.name) +
-        '</strong><p><b>' + won(line.item.price * line.quantity) + '</b> · ' + esc(line.quantity) + '개</p><p>' +
+        '</strong><p><b>' + won(extendedPrice(line.item.price,line.quantity)) + '</b> · ' + esc(line.quantity) + '개</p><p>' +
         '<a class="store-link" href="#result-delivery-' + group.number + '">' + esc(groupName) + '</a> · ' +
         esc(dispatch.filter(Boolean).join(' · ')) +
         '</p><details><summary>품목 옵션 · 배송지 · 연락처</summary>' + facts(fees) + facts(destination) +
