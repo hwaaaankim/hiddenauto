@@ -41,6 +41,100 @@ public final class ProductPricingCoverage {
     return validate(process, groups, definition, fixedAnswers, true);
   }
 
+  private record Measured(ProductPricingValidationPlan.Part part, BigDecimal floor) {}
+  private record Pair(Measured left, Measured right) {}
+
+  private static boolean piecewise(ProductPricingValidationPlan.Part part) {
+    return part.definition().terms().stream().noneMatch(t -> t.type()==TermType.MULTIPLY
+        || list(t.adjustments()).stream().anyMatch(a -> a.above().useInput()
+            || a.values().stream().anyMatch(AdjustmentValue::useInput)));
+  }
+
+  // Ordering hint only. The combined plan rebuilds all dependencies from the
+  // original process, including hidden questions, linked axes and input limits.
+  private static Pair related(List<Measured> measured) {
+    Pair best = null;
+    int score = 0;
+    for (Measured debit : measured) if (debit.floor().signum()<0)
+      for (Measured other : measured) if (other != debit)
+        for (Term a : debit.part().definition().terms())
+          for (Term b : other.part().definition().terms()) {
+            if (!Objects.equals(a.groupKey(), b.groupKey())) continue;
+            int weight = 1 + (other.floor().signum()>0 ? 4 : 0)
+                + (!list(a.fieldKeys()).isEmpty() && list(a.fieldKeys()).equals(list(b.fieldKeys())) ? 2 : 0);
+            if (weight > score) {
+              score = weight;
+              best = new Pair(debit,other);
+            }
+          }
+    return best;
+  }
+
+  // Try to produce a concrete counterexample. Never accept a definition from
+  // this search. A missing answer or failed replay leaves the proof outstanding.
+  private static boolean counterexample(Process process, Definition definition,
+      Map<String,Answer> fixed, Map<String,Answer> projection, List<Issue> issues, Budget budget) {
+    Map<String,Answer> candidate = new LinkedHashMap<>(map(definition.testAnswers()));
+    candidate.putAll(projection);
+    candidate.putAll(map(fixed));
+    Evaluation prefix = new Evaluation(List.of(), Map.of(), List.of(), true);
+    for (int i=0; i<process.questions().size(); i++) {
+      if (!budget.next()) return false;
+      Evaluation next = ProductStudioEngine.appendValidationQuestion(process,candidate,prefix);
+      QuestionState state = next.questions().get(i);
+      Question q = state.question();
+      if (!state.visible() && !q.fixed()) candidate.remove(q.key());
+      if (!state.errors().isEmpty() && state.visible() && !q.fixed()) {
+        try {
+          List<Answer> options = ProductStudioEngine.samples(q,state.required(),state.allowed(),process);
+          if (options.size()>MAX_SCENARIOS) return false;
+          for (Answer sample : options) {
+            if (!budget.next()) return false;
+            candidate.put(q.key(),sample);
+            next = ProductStudioEngine.appendValidationQuestion(process,candidate,prefix);
+            if (next.questions().get(i).errors().isEmpty()) break;
+          }
+        } catch (IllegalArgumentException unsupported) { return false; }
+      }
+      if (!next.errors().isEmpty()) return false;
+      prefix = next;
+    }
+    if (confirmedFailure(process,definition,candidate,issues)) return true;
+    // Counts without an actual layout are insufficient for an error witness.
+    // Try one full-height strip per variant. Failure only leads to further validation.
+    for (QuestionState state : prefix.questions()) {
+      var config = process.diagrams().get(state.question().key());
+      if (!state.visible() || config == null || state.question().fixed()) continue;
+      for (var variant : config.variants()) {
+        if (!budget.next()) return false;
+        Answer layout = ProductDiagramEngine.stripCandidate(config,variant,prefix.answers());
+        if (layout == null) continue;
+        candidate.put(state.question().key(),layout);
+        if (confirmedFailure(process,definition,candidate,issues)) return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean confirmedFailure(Process process, Definition definition,
+      Map<String,Answer> candidate, List<Issue> issues) {
+    Evaluation evaluated = ProductStudioEngine.evaluateWithDiagrams(process,candidate);
+    if (!evaluated.complete() || !evaluated.errors().isEmpty()) return false;
+    Calculation check = ProductPricingEngine.calculateEvaluated(definition,evaluated);
+    if (check.errors().size()!=1 || !ProductPricingMoneyDiagnostics.monetary(check.errors().get(0))) return false;
+    for (Issue issue : ProductPricingMoneyDiagnostics.issues(definition,check)) {
+      if (!"PRICE_TOTAL_MONEY_LIMIT".equals(issue.code())) continue;
+      String example = process.questions().stream().filter(q -> !q.fixed()
+          && (choice(q.control()) || q.control()==Control.NUMBER) && evaluated.answers().containsKey(q.key())
+          && !blank(evaluated.answers().get(q.key())))
+          .map(q -> label(q) + ": " + ProductStudioEngine.answerExample(q,evaluated.answers().get(q.key())))
+          .collect(Collectors.joining(" / "));
+      issues.add(new Issue("ERROR",issue.code(),issue.location(),issue.message()+"\n재현 입력(선택·숫자): "+example,issue.target()));
+      return true;
+    }
+    return false;
+  }
+
   private static Validation validate(Process process, List<PricingGroup> groups,
       Definition definition, Map<String, Answer> fixedAnswers, boolean publish) {
     List<Issue> issues = new ArrayList<>();
@@ -82,6 +176,9 @@ public final class ProductPricingCoverage {
     Map<String,Answer> mergedMinimum = new LinkedHashMap<>();
     List<Map<String,Answer>> discounts = new ArrayList<>();
     boolean exhaustive = true, correlatedTotals = false, sumCoupledQuantity = false;
+    Set<String> reportedRanges = new HashSet<>();
+    List<Measured> measured = new ArrayList<>();
+    int refinements = 0;
     Budget budget = new Budget();
     for (ProductPricingValidationPlan.Part part : parts) {
       budget.beginPart();
@@ -90,7 +187,11 @@ public final class ProductPricingCoverage {
       if (publish) probe.inspectVariableDiscounts();
       probe.walk(0, new LinkedHashMap<>(part.fixed()));
       scenarios += probe.scenarios;
+      if (publish && probe.exhaustive && probe.minimumTotal == null
+          && issues.stream().noneMatch(i -> "ERROR".equals(i.severity())))
+        add(issues, "PRICE_EMPTY_DOMAIN", part.name(), "이 묶음에서 정상 계산된 입력을 찾지 못해 저장을 보류했습니다.");
       hit.addAll(probe.hitTerms);
+      reportedRanges.addAll(probe.rangeIssues);
       ProductPricingValidationPlan.Bound bound = ProductPricingValidationPlan.conservativeBound(part);
       boolean derivedQuantity=part.definition().terms().stream().anyMatch(t -> t.type()==TermType.MULTIPLY
           && part.process().questions().stream().anyMatch(q -> q.key().equals(t.groupKey()) && ProductStudioArithmetic.numeric(q)));
@@ -103,6 +204,8 @@ public final class ProductPricingCoverage {
         floor = floor.min(bound.discountLimit().negate());
       }
       minimumTotal = minimumTotal.add(floor);
+      if (publish && !variable && probe.minimumTotal != null && piecewise(part))
+        measured.add(new Measured(part, floor));
       mergedMinimum.putAll(probe.minimumAnswers);
       if (floor.signum()<0) discounts.add(probe.minimumAnswers);
       if(derivedQuantity && (bound.unsafeIntermediate() || bound.total().compareTo(ProductPricingEngine.MAX_MONEY)>0))
@@ -144,6 +247,55 @@ public final class ProductPricingCoverage {
               + "이는 실제 입력이 금액 한도를 초과했다고 단정하는 오류가 아닙니다. 각 항의 실제 허용 최대값·단가·배율을 확인하고 전체 검사를 다시 진행하세요.",
           "terms." + definition.terms().get(0).key()));
     }
+    // Each original component contributes exactly once. A minimum over the same
+    // inputs for two whole components is a lower bound on every full path, even
+    // when their separate minima occur at incompatible dimensions or choices.
+    // Even when an axis is uncovered, diagnose a concrete negative total on
+    // covered cells. An axis error remains blocking regardless of this result.
+    boolean uncovered = issues.stream().anyMatch(i -> "PRICE_AXIS_RANGE".equals(i.code()));
+    while (publish && exhaustive && minimumTotal.signum() < 0 && parts.size()-refinements > 2
+        && issues.stream().noneMatch(i -> "ERROR".equals(i.severity()) && !"PRICE_AXIS_RANGE".equals(i.code()))) {
+      Pair pair = related(measured);
+      if (pair == null) break;
+      Set<String> keys = new LinkedHashSet<>();
+      for (Measured m : List.of(pair.left(),pair.right()))
+        for (Term term : m.part().definition().terms()) keys.add(term.key());
+      List<Term> selected = definition.terms().stream().filter(t -> keys.contains(t.key())).toList();
+      Definition subset = new Definition(definition.schemaVersion(), definition.schemaFingerprint(),
+          selected, definition.testAnswers());
+      var combined = ProductPricingValidationPlan.build(process, subset, fixedAnswers, true);
+      if (combined.size()!=1 || !combined.get(0).definition().terms().equals(selected)
+          || selected.size()!=pair.left().part().definition().terms().size()
+              + pair.right().part().definition().terms().size()) break;
+      var part = combined.get(0);
+      budget.beginPart();
+      Probe joined = new Probe(part.process(), groups, part.definition(), issues, budget, moneyIssues);
+      joined.rangeIssues.addAll(reportedRanges);
+      joined.finalTotal = false;
+      joined.inspectVariableDiscounts();
+      joined.walk(0, new LinkedHashMap<>(part.fixed()));
+      scenarios += joined.scenarios;
+      if (!joined.exhaustive) {
+        exhaustive = false;
+        limit(issues, part, joined, budget);
+        break;
+      }
+      if (joined.minimumTotal == null || joined.unresolvedCoupling || !joined.hitTerms.containsAll(keys)) break;
+      if (uncovered) {
+        if (joined.minimumTotal.signum()<0)
+          counterexample(process,definition,fixedAnswers,joined.minimumAnswers,issues,budget);
+        break;
+      }
+      BigDecimal previous = pair.left().floor().add(pair.right().floor());
+      BigDecimal lower = previous.max(joined.minimumTotal);
+      minimumTotal = minimumTotal.subtract(previous).add(lower);
+      measured.remove(pair.left());
+      measured.remove(pair.right());
+      measured.add(new Measured(part,lower));
+      refinements++;
+      if (minimumTotal.signum()<0 && lower.signum()<0
+          && counterexample(process,definition,fixedAnswers,joined.minimumAnswers,issues,budget)) break;
+    }
     // A projected minimum never establishes an error on its own. Replay it on the
     // original process before the expensive joint walk. A successful replay cannot
     // establish safety; it only supplies a concrete counterexample when negative.
@@ -152,17 +304,7 @@ public final class ProductPricingCoverage {
       discounts.add(0,mergedMinimum);
       discounts.add(Map.of());
       for (Map<String,Answer> projection : discounts) {
-        Map<String,Answer> candidate = new LinkedHashMap<>(map(definition.testAnswers()));
-        candidate.putAll(projection);
-        candidate.putAll(map(fixedAnswers));
-        Evaluation evaluated = ProductStudioEngine.evaluate(process,candidate);
-        if (!evaluated.complete()) continue;
-        Calculation check = ProductPricingEngine.calculateEvaluated(definition,evaluated);
-        if (check.errors().size()!=1 || !ProductPricingMoneyDiagnostics.monetary(check.errors().get(0))) continue;
-        List<Issue> failures=ProductPricingMoneyDiagnostics.issues(definition,check);
-        if (failures.stream().noneMatch(i -> "PRICE_TOTAL_MONEY_LIMIT".equals(i.code()))) continue;
-        issues.addAll(failures);
-        break;
+        if (counterexample(process,definition,fixedAnswers,projection,issues,budget)) break;
       }
     }
     if (publish && exhaustive && issues.stream().noneMatch(i -> "ERROR".equals(i.severity())) && (maximumTotal.compareTo(ProductPricingEngine.MAX_MONEY) > 0 || minimumTotal.signum() < 0) && parts.size() > 1) {
@@ -187,6 +329,11 @@ public final class ProductPricingCoverage {
       issues.add(new Issue("ERROR", "PRICE_VALIDATION_LIMIT", "차감 금액과 수량 연동",
           "입력 수량 또는 합계 제약과 연결된 차감 항의 최저 합계를 보장할 수 없습니다. 입력 상한과 차감 구간을 확인하세요. 실제 음수 발생으로 판정한 것은 아닙니다."));
     }
+    if (budget.expired() && exhaustive) {
+      exhaustive = false;
+      issues.add(new Issue("ERROR","PRICE_VALIDATION_LIMIT","최종 금액 확인",
+          budget.stop + ". 검사가 끝나지 않아 등록을 보류했습니다. 입력한 초안은 유지됩니다."));
+    }
     if (exhaustive) for (Term term : definition.terms()) {
       if (!hit.contains(term.key())) {
         String owner = term.branchScope() == null ? term.key() : term.branchScope().ownerKey();
@@ -205,6 +352,7 @@ public final class ProductPricingCoverage {
       issues.add(new Issue("INFO", "PRICE_VALIDATION_PARTITIONED", "검사 방법",
           "계산에 연결된 질문·분기·입력제한을 유지하여 " + parts.size() + "개 검증 묶음으로 나누어 확인했습니다. "
               + "확인한 대표 입력 " + scenarios + "건은 각 묶음의 검사 건수 합계이며 모든 질문의 조합을 곱한 경로 수가 아닙니다. "
+              + (refinements == 0 ? "" : "공통 입력을 사용하는 항을 " + refinements + "회 함께 재검사했습니다. ")
               + (correlatedTotals ? "최종 합계는 항의 동시 적용 조합까지 검사했습니다. " : "각 묶음의 금액 범위를 확인했습니다. ")
               + "검증 묶음: " + parts.stream().map(ProductPricingValidationPlan.Part::name).collect(Collectors.joining(" / "))));
     return new Validation(issues.stream().noneMatch(i -> "ERROR".equals(i.severity())) && exhaustive, exhaustive,

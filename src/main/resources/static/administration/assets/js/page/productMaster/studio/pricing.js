@@ -218,7 +218,7 @@
       const hints = {
         PRICE_TOTAL_MONEY_LIMIT: ['동시에 적용된 항의 최종 합계를 확인해 주세요', '합계가 음수이면 차감 금액·수량·배율을 확인하세요. 중복 할인이나 기본 금액이 빠지는 조건도 확인해 주세요.'],
         PRICE_TERM_MONEY_LIMIT: ['해당 항에서 계산 범위를 벗어났습니다', '아래 입력값으로 고정 금액과 단가, 연결한 배율을 차례로 확인해 주세요.'],
-        PRICE_VALIDATION_LIMIT: ['모든 경로를 확인하지 못했습니다', '현재 초안은 유지됩니다. 아래 안내에 따라 실제 입력 범위와 중복된 분기 기준을 정리한 뒤 전체 검사를 다시 진행해 주세요.'],
+        PRICE_VALIDATION_LIMIT: ['검사가 끝나지 않아 저장을 보류했습니다', '현재 초안은 유지됩니다. 검사 한도에 도달한 것만으로 가격이 잘못됐다고 판단할 수 없습니다. 아래 중단 사유를 확인해 주세요.'],
         PRICE_BRANCH_GAP: ['입력 질문은 표시되지만 일치하는 가격 분기가 0개입니다', '이 항의 전체 적용 조건과 각 분기의 답변 연결을 확인하세요.'],
         PRICE_BRANCH_OVERLAP: ['같은 입력에 여러 조건별 계산이 적용됩니다', '같은 항의 분기 답변과 추가 조건이 겹치는 부분을 수정하세요.'],
         PRICE_NUMERIC_GROUP_UNUSED: ['숫자 그룹이 가격계산에 연결되지 않았습니다', '아래 그룹 등록 버튼에서 실제 입력묶음에 항을 연결하세요.'],
@@ -229,10 +229,13 @@
         PRICE_TABLE_GAP: ['허용 입력을 가격표가 모두 포함하지 않습니다', '재현 입력이 포함되도록 표의 경계나 프로세스 허용 범위를 맞추세요.'],
         PRICE_VALIDATION_PARTITIONED: ['실제 연결 관계를 나누어 검사했습니다', '대표 입력 수는 각 검사 묶음의 건수 합계입니다. 전체 질문 조합 수와는 다릅니다.']
       };
-      return `<div class="pm-price-check-summary"><strong>${validation.valid && validation.exhaustive ? '계산 오류 검사 완료' : '수정이 필요한 오류가 있습니다'}</strong><div>${S.badge('오류 ' + count('ERROR'), count('ERROR') ? 'red' : '')}${S.badge('확인 필요 ' + count('WARNING'), '')}${S.badge('안내 ' + count('INFO'), '')}</div><small>검사한 상태 ${e(validation.scenarios)}개 · 검증 묶음별 합산${validation.exhaustive ? '' : ' · 검사 미완료'}</small></div>${issues.some(i => ['PRICE_TERM_MONEY_LIMIT', 'PRICE_TOTAL_MONEY_LIMIT', 'PRICE_AXIS_RANGE'].includes(i.code)) ? processRangeHelp() : ''}${issues.length ? `<ul class="pm-price-diagnostic-list">${issues.map(issue => {
+      return `<div class="pm-price-check-summary"><strong>${validation.valid && validation.exhaustive ? '계산 오류 검사 완료' : issues.some(i => i.code === 'PRICE_VALIDATION_LIMIT') && !issues.some(i => i.severity === 'ERROR' && i.code !== 'PRICE_VALIDATION_LIMIT') ? '검사 미완료 · 저장 보류' : '수정이 필요한 오류가 있습니다'}</strong><div>${S.badge('오류 ' + count('ERROR'), count('ERROR') ? 'red' : '')}${S.badge('확인 필요 ' + count('WARNING'), '')}${S.badge('안내 ' + count('INFO'), '')}</div><small>검사한 상태 ${e(validation.scenarios)}개 · 검증 묶음별 합산${validation.exhaustive ? '' : ' · 검사 미완료'}</small></div>${issues.some(i => ['PRICE_TERM_MONEY_LIMIT', 'PRICE_TOTAL_MONEY_LIMIT', 'PRICE_AXIS_RANGE'].includes(i.code)) ? processRangeHelp() : ''}${issues.length ? `<ul class="pm-price-diagnostic-list">${issues.map(issue => {
         const hint = hints[issue.code], message = String(issue.message || '');
-        const steps = S.branchAdvice(issue, process(), definition.terms);
-        return `<li data-diagnostic-severity="${e(issue.severity)}"><header><span class="pm-price-issue-kind">${issue.severity === 'ERROR' ? '오류' : issue.severity === 'WARNING' ? '확인 필요' : '안내'}</span><strong>${e(issue.location)}</strong></header>${hint ? `<h4>${e(hint[0])}</h4><p>${e(hint[1])}</p>` : ''}${steps.length ? `<p>${e(message)}</p><ol>${steps.map(step=>`<li>${e(step)}</li>`).join("")}</ol>` : hint || message.length > 320 ? `<details class="pm-price-issue-detail"><summary>재현 입력·상세 근거 보기</summary><p>${e(message)}</p></details>` : `<p>${e(message)}</p>`}<div class="pms-actions">${issueLink(issue)}</div></li>`;
+        const totalFailure = issue.code === 'PRICE_TOTAL_MONEY_LIMIT' && message.includes('\n');
+        const steps = issue.code === 'PRICE_VALIDATION_LIMIT'
+          ? ['검사한 제품과 중단된 항을 확인해 주세요. 동일한 조건에서 반복되면 상세 메시지를 관리자에게 전달해 주세요.']
+          : S.branchAdvice(issue, process(), definition.terms);
+        return `<li data-diagnostic-severity="${e(issue.severity)}"><header><span class="pm-price-issue-kind">${issue.severity === 'ERROR' ? '오류' : issue.severity === 'WARNING' ? '확인 필요' : '안내'}</span><strong>${e(issue.location)}</strong></header>${hint ? `<h4>${e(hint[0])}</h4><p>${e(hint[1])}</p>` : ''}${totalFailure ? `<p><strong>${e(message.split('\n')[0])}</strong></p><details class="pm-price-issue-detail"><summary>적용 금액과 재현 입력 보기</summary>${message.split('\n').slice(1).filter(Boolean).map(line => `<p>${e(line)}</p>`).join('')}</details>` : steps.length ? `<p>${e(message)}</p><ol>${steps.map(step=>`<li>${e(step)}</li>`).join("")}</ol>` : hint || message.length > 320 ? `<details class="pm-price-issue-detail"><summary>재현 입력·상세 근거 보기</summary><p>${e(message)}</p></details>` : `<p>${e(message)}</p>`}<div class="pms-actions">${issueLink(issue)}</div></li>`;
       }).join('')}</ul>` : '<p class="pm-price-check-clear">조건 누락·중복·계산 범위 오류가 발견되지 않았습니다.</p>'}`;
     }
     async function diagnose() {

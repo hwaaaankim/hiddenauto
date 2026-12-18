@@ -121,6 +121,30 @@ public final class ProductDiagramEngine {
     if(n<=0 || n>MAX_SIZE) return false;
     return switch(d.mode()) { case "FIXED" -> n==d.value(); case "REFERENCE" -> n==value(d.source(),answers); case "RANGE" -> n>=min(d,step)&&n<=max(d,step)&&n%step==0; default -> false; };
   }
+  // Counterexample search only. These candidate strips cannot prove coverage.
+  // The normal diagram validator must verify every candidate before reporting it.
+  static Answer stripCandidate(Config c, Variant v, Map<String,Answer> answers) {
+    try {
+      int w=value(c.width(),answers), h=value(c.height(),answers), step=v.sizeStep();
+      if (!"RECT".equals(v.shape()) || !fits(v.height(),h,answers,step)) return null;
+      int unit="RANGE".equals(v.width().mode()) ? step : 1;
+      if (w%unit!=0) return null;
+      for (int n=1; n<=Math.min(MAX_ITEMS,w/unit); n++) {
+        int a=(w/unit/n)*unit, extra=(w/unit)%n;
+        if (!fits(v.width(),a,answers,step) || extra>0 && !fits(v.width(),a+unit,answers,step)) continue;
+        List<Placement> tiles=new ArrayList<>();
+        int x=0;
+        for (int i=0;i<n;i++) {
+          int width=a+(i<extra?unit:0);
+          tiles.add(new Placement("validation_"+i,v.key(),x,0,width,h));
+          x+=width;
+        }
+        return new Answer(List.of(),Map.of(),new Layout(1,c.revision(),w,h,tiles,null));
+      }
+    } catch (IllegalArgumentException unavailable) { return null; }
+    return null;
+  }
+
   public static List<Field> countFields(Config c,List<Field> fields,Map<String,Answer> preceding,Set<String> hiddenFields) {
     int w,h;try{w=value(c.width(),preceding);h=value(c.height(),preceding);}catch(IllegalArgumentException ex){return fields;}
     List<Field> result=new ArrayList<>();
