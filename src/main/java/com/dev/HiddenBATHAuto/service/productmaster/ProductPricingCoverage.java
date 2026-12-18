@@ -50,23 +50,38 @@ public final class ProductPricingCoverage {
             || a.values().stream().anyMatch(AdjustmentValue::useInput)));
   }
 
-  // Ordering hint only. The combined plan rebuilds all dependencies from the
-  // original process, including hidden questions, linked axes and input limits.
+  // Projected questions already include upstream rule, diagram, limit and
+  // expression dependencies. Sharing one orders the work, never proves exclusion.
   private static Pair related(List<Measured> measured) {
     Pair best = null;
     int score = 0;
-    for (Measured debit : measured) if (debit.floor().signum()<0)
-      for (Measured other : measured) if (other != debit)
+    int size = Integer.MAX_VALUE;
+    for (Measured debit : measured) {
+      if (debit.floor().signum()>=0) continue;
+      Set<String> inputs = new HashSet<>();
+      for (Question q : debit.part().process().questions()) if (!q.fixed()) inputs.add(q.key());
+      for (Measured other : measured) {
+        if (other == debit) continue;
+        int weight = 0;
+        for (Question q : other.part().process().questions()) if (inputs.contains(q.key()))
+          weight = Math.max(weight, choice(q.control()) ? 3 : 1);
         for (Term a : debit.part().definition().terms())
           for (Term b : other.part().definition().terms()) {
-            if (!Objects.equals(a.groupKey(), b.groupKey())) continue;
-            int weight = 1 + (other.floor().signum()>0 ? 4 : 0)
-                + (!list(a.fieldKeys()).isEmpty() && list(a.fieldKeys()).equals(list(b.fieldKeys())) ? 2 : 0);
-            if (weight > score) {
-              score = weight;
-              best = new Pair(debit,other);
-            }
+            if (!Objects.equals(a.groupKey(),b.groupKey())) continue;
+            boolean sameFields = !list(a.fieldKeys()).isEmpty() && list(a.fieldKeys()).equals(list(b.fieldKeys()));
+            weight = Math.max(weight, sameFields ? 6 : 4);
           }
+        if (weight == 0) continue;
+        if (other.floor().signum()<0) weight += 16;
+        else if (other.floor().signum()>0) weight += 8;
+        int cost = other.part().process().questions().size()+debit.part().process().questions().size();
+        if (weight>score || weight==score && cost<size) {
+          best = new Pair(debit,other);
+          score = weight;
+          size = cost;
+        }
+      }
+    }
     return best;
   }
 
@@ -74,7 +89,16 @@ public final class ProductPricingCoverage {
   // this search. A missing answer or failed replay leaves the proof outstanding.
   private static boolean counterexample(Process process, Definition definition,
       Map<String,Answer> fixed, Map<String,Answer> projection, List<Issue> issues, Budget budget) {
-    Map<String,Answer> candidate = new LinkedHashMap<>(map(definition.testAnswers()));
+    return replay(process,definition,fixed,projection,map(definition.testAnswers()),issues,budget)
+        || (!map(definition.testAnswers()).isEmpty() && !budget.expired()
+            && replay(process,definition,fixed,projection,Map.of(),issues,budget));
+  }
+
+  // A saved answer can add optional charges or select a more expensive branch.
+  // Rebuild from the projected choices alone as well, using normal validation.
+  private static boolean replay(Process process, Definition definition, Map<String,Answer> fixed,
+      Map<String,Answer> projection, Map<String,Answer> defaults, List<Issue> issues, Budget budget) {
+    Map<String,Answer> candidate = new LinkedHashMap<>(defaults);
     candidate.putAll(projection);
     candidate.putAll(map(fixed));
     Evaluation prefix = new Evaluation(List.of(), Map.of(), List.of(), true);
@@ -173,6 +197,7 @@ public final class ProductPricingCoverage {
     long scenarios = 0;
     BigDecimal maximumTotal = BigDecimal.ZERO, minimumTotal = BigDecimal.ZERO;
     boolean uncertainLower = false;
+    Map<String,Answer> positiveInputs = new LinkedHashMap<>();
     Map<String,Answer> mergedMinimum = new LinkedHashMap<>();
     List<Map<String,Answer>> discounts = new ArrayList<>();
     boolean exhaustive = true, correlatedTotals = false, sumCoupledQuantity = false;
@@ -204,8 +229,9 @@ public final class ProductPricingCoverage {
         floor = floor.min(bound.discountLimit().negate());
       }
       minimumTotal = minimumTotal.add(floor);
-      if (publish && !variable && probe.minimumTotal != null && piecewise(part))
+      if (publish && !variable && probe.minimumTotal != null && probe.minimumTotal.compareTo(probe.maximumTotal)<0 && piecewise(part))
         measured.add(new Measured(part, floor));
+      if (floor.signum()>0) positiveInputs.putAll(probe.minimumAnswers);
       mergedMinimum.putAll(probe.minimumAnswers);
       if (floor.signum()<0) discounts.add(probe.minimumAnswers);
       if(derivedQuantity && (bound.unsafeIntermediate() || bound.total().compareTo(ProductPricingEngine.MAX_MONEY)>0))
@@ -293,14 +319,24 @@ public final class ProductPricingCoverage {
       measured.remove(pair.right());
       measured.add(new Measured(part,lower));
       refinements++;
-      if (minimumTotal.signum()<0 && lower.signum()<0
-          && counterexample(process,definition,fixedAnswers,joined.minimumAnswers,issues,budget)) break;
+      if (minimumTotal.signum()<0 && lower.signum()<0) {
+        Map<String,Answer> candidate = new LinkedHashMap<>(positiveInputs);
+        candidate.putAll(joined.minimumAnswers);
+        if (counterexample(process,definition,fixedAnswers,candidate,issues,budget)) break;
+        if (!candidate.equals(joined.minimumAnswers)
+            && counterexample(process,definition,fixedAnswers,joined.minimumAnswers,issues,budget)) break;
+      }
     }
     // A projected minimum never establishes an error on its own. Replay it on the
     // original process before the expensive joint walk. A successful replay cannot
     // establish safety; it only supplies a concrete counterexample when negative.
     if (publish && exhaustive && minimumTotal.signum()<0 && parts.size()>1 &&
         issues.stream().noneMatch(i -> "ERROR".equals(i.severity()))) {
+      for (Map<String,Answer> discount : List.copyOf(discounts)) {
+        Map<String,Answer> candidate = new LinkedHashMap<>(positiveInputs);
+        candidate.putAll(discount);
+        if (!candidate.equals(discount)) discounts.add(candidate);
+      }
       discounts.add(0,mergedMinimum);
       discounts.add(Map.of());
       for (Map<String,Answer> projection : discounts) {
@@ -352,6 +388,7 @@ public final class ProductPricingCoverage {
       issues.add(new Issue("INFO", "PRICE_VALIDATION_PARTITIONED", "검사 방법",
           "계산에 연결된 질문·분기·입력제한을 유지하여 " + parts.size() + "개 검증 묶음으로 나누어 확인했습니다. "
               + "확인한 대표 입력 " + scenarios + "건은 각 묶음의 검사 건수 합계이며 모든 질문의 조합을 곱한 경로 수가 아닙니다. "
+              + (budget.continuations == 0 ? "" : "완료한 경로 다음부터 "+budget.continuations+"회 이어서 검사했습니다. ")
               + (refinements == 0 ? "" : "공통 입력을 사용하는 항을 " + refinements + "회 함께 재검사했습니다. ")
               + (correlatedTotals ? "최종 합계는 항의 동시 적용 조합까지 검사했습니다. " : "각 묶음의 금액 범위를 확인했습니다. ")
               + "검증 묶음: " + parts.stream().map(ProductPricingValidationPlan.Part::name).collect(Collectors.joining(" / "))));
@@ -377,7 +414,7 @@ public final class ProductPricingCoverage {
             + (adjustments.isBlank() ? "" : "연결된 구간 보정: " + adjustments + ". ")
             + "검사 묶음 " + budget.part + "번 · 완료한 대표 입력 " + probe.scenarios + "건 · 전체 방문 상태 " + budget.visits + "개. "
             + (budget.stop.isEmpty() ? "" : budget.stop + ". ")
-            + "현재 묶음 " + (System.nanoTime()-budget.partStarted)/1_000_000L + "ms, 전체 " + (System.nanoTime()-budget.started)/1_000_000L + "ms. "
+            + "이어서 검사한 횟수 " + budget.continuations + "회 · 현재 구간 " + (System.nanoTime()-budget.partStarted)/1_000_000L + "ms, 전체 " + (System.nanoTime()-budget.started)/1_000_000L + "ms. "
             + "입력 내용은 유지됩니다. 재시도 후에도 중단되면 이 메시지를 관리자에게 전달해 주세요. "
             + "개별 항 검사만으로 최종 전체 검증을 생략하지 않으며, 미검증 가격식은 등록하지 않습니다.", target));
   }
@@ -386,7 +423,16 @@ public final class ProductPricingCoverage {
     long visits;
     final long started = System.nanoTime();
     long partStarted, partVisits;
-    int part;
+    int part, continuations;
+    // Only transition after a complete leaf has been priced. The DFS stack,
+    // totals, witnesses and the global deadline remain owned by this request.
+    void completedLeaf() {
+      if (partVisits < 250_000 && System.nanoTime()-partStarted < 20_000_000_000L) return;
+      if (expired()) return;
+      continuations++;
+      partStarted = System.nanoTime();
+      partVisits = 0;
+    }
     String stop = "";
     void beginPart() {
       part++;
@@ -400,13 +446,13 @@ public final class ProductPricingCoverage {
       long now = System.nanoTime();
       if (Thread.currentThread().isInterrupted()) stop = "검사 요청 중단";
       else if (now-started >= 120_000_000_000L) stop = "가격 검사 전체 120초 초과";
-      else if (now-partStarted >= 45_000_000_000L) stop = "현재 묶음 45초 초과";
+      else if (now-partStarted >= 45_000_000_000L) stop = "현재 검사 구간 45초 초과";
       return !stop.isEmpty();
     }
     boolean next() {
       visits++;
       partVisits++;
-      if (partVisits > MAX_PRICE_VISITS) stop = "현재 묶음 100만 상태 초과";
+      if (partVisits > MAX_PRICE_VISITS) stop = "현재 검사 구간 100만 상태 초과";
       if (visits > 4L * MAX_PRICE_VISITS) stop = "전체 400만 상태 초과";
       return !expired();
     }
@@ -682,7 +728,11 @@ public final class ProductPricingCoverage {
         limitDetail = "앞선 질문과 표 기준 조합에서 검사한 상태 " + (budget.visits - 1) + "개입니다.";
         return;
       }
-      if (index == process.questions().size()) { check(submitted, before); return; }
+      if (index == process.questions().size()) {
+        check(submitted, before);
+        budget.completedLeaf();
+        return;
+      }
       Evaluation evaluation = ProductStudioEngine.appendValidationQuestion(process, submitted, before);
       QuestionState state = evaluation.questions().get(index);
       Question q = state.question();

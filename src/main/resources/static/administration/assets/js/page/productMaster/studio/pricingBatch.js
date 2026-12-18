@@ -129,7 +129,7 @@
       const cells = tables.reduce((sum, r) => sum + (r.term.xAxis?.headers?.length || 0) * (r.term.yAxis?.headers?.length || 1), 0);
       const meaning = row => { const names = row.fields.map(key => label(sources[row.source]?.bundle.fields.find(f => f.key === key))).join('·'); return row.mode.startsWith('MATRIX') ? `${names} 입력으로 표에서 찾은 ${row.fields.length === 2 ? '금액' : '추가금'}` : row.mode === 'MULTIPLY' ? `${names} 입력값 × 단가` : `${names} 고정 금액`; };
       const formula = group().control === 'NUMBER' ? `<div class="pm-batch-formula-explanation"><strong>이 구성의 계산 결과</strong><p>${selected.map(r => e(meaning(r))).join(' + ')}</p>${selected.length > 1 ? '<p>위 결과를 더합니다. 나머지 1차원 표도 원 단위의 추가금 표입니다. 깊이에 따라 기본가격에 배수를 곱하려면, 가로·높이 표만 금액 항으로 반영한 뒤 그 항의 ‘× 배율·수량 연결’을 사용하세요. 구간마다 더하기와 곱하기를 다르게 적용하려면 가로·높이 항의 ‘조건별 더하기·곱하기’를 사용하세요. 기존 깊이 추가금 항을 대신하려는 경우에는 기존 항도 함께 더해지지 않도록 직접 수정·삭제해야 합니다.</p>' : ''}</div>` : '';
-      return `<section class="pm-batch-workflow">${formula}<h3>작성 순서 · ${ready.length} / ${selected.length}개 준비</h3><p>${selected.length > 1 ? '여러 가격표는 한 항씩 작성하고 확인합니다. 작성한 표·기준값·조건은 다음 항으로 이동해도 유지됩니다.' : '이 항의 가격표·기준값·조건을 먼저 작성하세요.'} ${cells ? `현재 작성한 가격표 금액칸 ${cells.toLocaleString()}개(검증 상태 수와는 다릅니다).` : ''}</p><p class="pms-help">작성 순서와 최종 검증 범위는 별개입니다. 항별로 작성해도 마지막에는 전체 연결·가격 합계를 검증하며, 검증 한도를 넘은 설정을 자동 저장하지 않습니다.</p>${detailMessage ? `<p class="pms-help" role="status">${e(detailMessage)}</p>` : ''}${selected.length > 1 ? `<div class="pms-actions"><button type="button" data-batch-layout="sequence" aria-pressed="${sequential}">한 항씩 차례로 작성</button><button type="button" data-batch-layout="all" aria-pressed="${!sequential}">전체 목록 보기</button></div><ol class="pm-batch-work-list">${selected.map((r, i) => `<li><button type="button" data-batch-step="${r.id}" ${sequential && activeRow === r.id ? 'aria-current="step"' : ''}>${i + 1}. ${e(r.title)} · ${rowReady(r) ? '작성됨' : '작성 필요'}</button></li>`).join('')}</ol>` : ''}${next ? `<button type="button" data-batch-next-row="${next.id}" class="primary">${ready.length ? '다음' : '첫'} 항 설정 · ${e(next.title)}</button>` : '<p class="pms-help">설정한 항이 모두 준비되었습니다. 변경 내용 검토에서 전체 연결을 확인하세요.</p>'}</section>`;
+      return `<section class="pm-batch-workflow">${formula}<h3>작성 순서 · ${ready.length} / ${selected.length}개 준비</h3><p>${selected.length > 1 ? '여러 가격표는 한 항씩 작성하고 확인합니다. 작성한 표·기준값·조건은 다음 항으로 이동해도 유지됩니다.' : '이 항의 가격표·기준값·조건을 먼저 작성하세요.'} ${cells ? `현재 작성한 가격표 금액칸 ${cells.toLocaleString()}개(검증 상태 수와는 다릅니다).` : ''}</p><p class="pms-help">작성 순서와 최종 검증 범위는 별개입니다. 항별로 작성해도 마지막에는 전체 연결·가격 합계를 검증하며, 검증 한도를 넘은 설정을 자동 저장하지 않습니다.</p>${detailMessage ? `<p class="pms-help" role="status">${e(detailMessage)}</p>` : ''}${selected.length > 1 ? `<div class="pms-actions"><button type="button" data-batch-layout="sequence" aria-pressed="${sequential}">한 항씩 차례로 작성</button><button type="button" data-batch-layout="all" aria-pressed="${!sequential}">전체 목록 보기</button></div><ol class="pm-batch-work-list">${selected.map((r, i) => `<li><button type="button" data-batch-step="${r.id}" ${sequential && activeRow === r.id ? 'aria-current="step"' : ''}>${i + 1}. ${e(r.title)} · ${rowReady(r) ? '작성됨' : '작성 필요'}</button></li>`).join('')}</ol>` : ''}${next ? `<button type="button" data-batch-next-row="${next.id}" class="primary">${ready.length ? '다음' : '첫'} 항 설정 · ${e(next.title)}</button>` : '<p class="pms-help">설정한 항이 모두 준비되었습니다. 변경 내용 검토에서 초안의 연결을 확인하세요.</p>'}</section>`;
     }
     function openRow(row) {
       const term = B.term(row, group(), sources[row.source]);
@@ -138,7 +138,7 @@
         row.term = next; row.title = next.name; row.value = next.type === 'FIXED' ? next.amount : next.type === 'MULTIPLY' ? next.rates[row.fields[0]] : '';
         const pending = rows.find(r => r.mode !== 'SKIP' && !rowReady(r));
         activeRow = pending?.id ?? row.id;
-        detailMessage = pending ? `${row.title} 작성을 마쳤습니다. 다음은 ${pending.title}입니다.` : '설정한 항 작성을 마쳤습니다. 변경 내용 검토를 눌러 전체 연결을 검사하세요.';
+        detailMessage = pending ? `${row.title} 작성을 마쳤습니다. 다음은 ${pending.title}입니다.` : '설정한 항 작성을 마쳤습니다. 변경 내용 검토를 눌러 초안의 연결을 검사하세요.';
         render();
       }, { locked: true, requiredCondition, choiceKey: row.kind === 'choice' && row.mode === 'FIXED' ? row.choiceKey : null, choiceGroup: groupKey });
     }
@@ -183,14 +183,15 @@
       edit(term, next => {
         if (row) { row.term = next; row.title = next.name; row.value = next.type === 'FIXED' ? next.amount : next.type === 'MULTIPLY' ? next.rates[row.fields[0]] : ''; activeRow = row.id; }
         else changes.set(next.key, next);
-        detailMessage = '수정 내용이 유지되었습니다. 변경 내용 검토를 다시 눌러 전체 연결을 확인하세요.'; render();
+        detailMessage = '수정 내용이 유지되었습니다. 변경 내용 검토를 다시 눌러 초안의 연결을 확인하세요.'; render();
       }, { locked: !!row, focusAxis: match[2] || null, choiceKey: row?.kind === 'choice' && row.mode === 'FIXED' ? row.choiceKey : null, choiceGroup: groupKey });
     }
     function showValidation(validation, all) {
       const problems = (validation.issues || []).filter(i => i.severity === 'ERROR');
+      if (!problems.length) problems.push({severity:'ERROR',code:'INCOMPLETE',location:'초안 검사',message:'검사 완료를 확인할 수 없습니다. 변경 내용 검토를 다시 실행해 주세요.'});
       const limited = problems.some(i => i.code === 'PRICE_VALIDATION_LIMIT' || i.code === 'VALIDATION_LIMIT');
       const box = S.$('[data-batch-error]', body); box.hidden = false;
-      box.innerHTML = `${limited ? '<div class="pm-batch-limit-guide"><strong>작성한 가격표와 조건은 그대로 보관되어 있습니다.</strong><p>현재 연결을 한 번에 검증할 수 없습니다. 아래에서 항별로 원인을 확인하고, 해당 가격표·입력 범위·적용 조건을 차례로 수정하세요. 표를 다시 업로드할 필요는 없습니다.</p><p>항별 검사를 통과해도 전체 가격식이 검증된 것은 아닙니다. 마지막 전체 검증을 통과해야 반영·저장할 수 있습니다.</p><button type="button" data-batch-check-each>항별로 원인 확인</button></div>' : ''}${problems.map((issue, i) => `<section><strong>${e(issue.location)}</strong><p>${e(issue.message)}</p>${issue.target ? `<button type="button" data-batch-fix="${i}">해당 항·설정 수정</button>` : ''}</section>`).join('') || '<p>전체 검증을 완료하지 못했습니다. 현재 프로세스와 가격 설정을 다시 확인해 주세요.</p>'}`;
+      box.innerHTML = `${limited ? '<div class="pm-batch-limit-guide"><strong>작성한 가격표와 조건은 그대로 보관되어 있습니다.</strong><p>현재 연결을 한 번에 검증할 수 없습니다. 아래에서 항별로 원인을 확인하세요. 한도에 도달한 것만으로 가격이나 조건이 잘못됐다고 판단할 수 없습니다. 표를 다시 업로드할 필요는 없습니다.</p><p>항별 검사를 통과해도 전체 가격식이 검증된 것은 아닙니다. 마지막 전체 검증을 통과해야 반영·저장할 수 있습니다.</p><button type="button" data-batch-check-each>항별로 원인 확인</button></div>' : ''}${problems.map((issue, i) => `<section><strong>${e(issue.location)}</strong><p>${e(issue.message)}</p>${issue.target ? `<button type="button" data-batch-fix="${i}">해당 항·설정 수정</button>` : ''}</section>`).join('') || '<p>전체 검증을 완료하지 못했습니다. 현재 프로세스와 가격 설정을 다시 확인해 주세요.</p>'}`;
       S.$$('[data-batch-fix]', box).forEach(button => button.onclick = () => openIssueTerm(problems[Number(button.dataset.batchFix)], all));
       S.$('[data-batch-check-each]', box)?.addEventListener('click', () => inspectEach());
       box.tabIndex = -1; box.scrollIntoView({ block: 'center' }); box.focus();
@@ -215,12 +216,12 @@
           const issues = (result.issues || []).filter(i => i.severity === 'ERROR');
           const host = S.$('[data-batch-sequential-results]', body);
           const item = document.createElement('section');
-          item.innerHTML = `<strong>${index + 1}. ${e(term.name)} · ${result.valid && result.exhaustive !== false ? '이 항 검사 통과' : '확인 필요'}</strong>${issues.map(i => `<p>${e(i.message)}</p>`).join('')}<button type="button">이 항 수정</button>`;
+          item.innerHTML = `<strong>${index + 1}. ${e(term.name)} · ${result.valid === true && result.exhaustive === true ? '개별 항 초안 검사 완료' : '확인 필요'}</strong>${issues.map(i => `<p>${e(i.message)}</p>`).join('')}<button type="button">이 항 수정</button>`;
           item.querySelector('button').onclick = () => { controller?.abort(); runId++; checking = false; S.$('[data-batch-cancel-check]', d).hidden = true; S.$('[data-batch-apply]', d).disabled = false; openIssueTerm({ target: 'terms.' + term.key }, all); };
           host.append(item);
           await new Promise(resolve => setTimeout(resolve, 0));
         }
-        S.$('[data-batch-progress]', d).textContent = `항별 검사 완료 · ${roots.length}개. 수정 후 변경 내용 검토로 전체 검증하세요.`;
+        S.$('[data-batch-progress]', d).textContent = `항별 초안 검사 종료 · ${roots.length}개. 변경 내용을 검토한 뒤 메인 화면에서 전체 검사를 진행하세요.`;
       } catch (ex) {
         if (d.open) { if (ex.name === 'AbortError') S.$('[data-batch-progress]', d).textContent = '검사를 중지했습니다. 작성한 표·조건은 유지됩니다.'; else showError(ex.message); }
       } finally { if (check) finishCheck(check.serial); }
@@ -305,18 +306,20 @@
         S.pricingFactors.validateLinks(all);
         let validationNotes = [];
         if (diagnose && all.length) {
-          const check = beginCheck('전체 연결을 검증하고 있습니다. 작성한 가격표는 유지됩니다.');
+          const check = beginCheck('초안의 항과 분기를 확인하고 있습니다. 최종 합계는 전체 검사에서 확인합니다.');
           let validation;
           try { validation = await diagnose(all, check.signal); }
           finally { finishCheck(check.serial); }
           if (check.signal.aborted || !d.open) return;
           if (signature() !== before) throw Error('검사 중 작성 내용이 변경되었습니다. 변경 내용 검토를 다시 눌러 주세요.');
-          S.$('[data-batch-progress]', d).textContent = validation.valid && validation.exhaustive !== false ? '전체 연결 검증 완료' + (Number.isFinite(validation.scenarios) ? ` · ${validation.scenarios.toLocaleString()}개 검증 사례` : '') : '전체 연결 확인이 필요합니다.';
+          const passed = validation.valid === true && validation.exhaustive === true
+            && !(validation.issues || []).some(issue => issue.severity === 'ERROR');
+          S.$('[data-batch-progress]', d).textContent = passed ? '초안 연결 검사 완료 · 최종 검증 전' + (Number.isFinite(validation.scenarios) ? ` · ${validation.scenarios.toLocaleString()}개 검증 사례` : '') : '초안 검사 결과를 확인해 주세요.';
           validationNotes = (validation.issues || []).filter(issue => issue.severity === 'INFO' || issue.severity === 'WARNING');
-          if (!validation.valid || validation.exhaustive === false) { showValidation(validation, all); return; }
+          if (!passed) { showValidation(validation, all); return; }
         }
         const overlapping = affected.filter(t => all.some(other => other.key !== t.key && B.overlap(t, other)));
-        if (!await S.priceTable.review('일괄 설정 반영 전 확인', `${validationNotes.length ? `<div class="pms-help">${validationNotes.map(issue => `<p>${e(issue.message)}</p>`).join('')}</div>` : ''}<p><strong>기존 항 수정 ${[...changes.keys()].filter(k => !removed.has(k)).length}개 · 삭제 ${removed.size}개 · 새 항 추가 ${additions.length}개</strong></p>${removed.size ? `<p>삭제할 항: ${definition.terms.filter(t => removed.has(t.key)).map(t => e(t.name)).join(', ')}</p>` : ''}<ul>${affected.map(t => `<li><strong>${e(t.name)}</strong><br>${e(summary(t))}<br><small>추가 조건 ${t.conditions.length}개</small></li>`).join('')}</ul>${overlapping.length ? `<div class="pms-alert">같은 입력·옵션을 사용하는 다른 항이 있는 변경 항 ${overlapping.length}개: ${overlapping.map(t => e(t.name)).join(', ')}. 조건이 함께 성립하면 모두 더해집니다. 기존 항 수정으로 처리해야 하는지 확인하세요.</div>` : ''}<p class="pms-help">여기서 반영해도 아직 서버에 저장되지 않습니다. 메인 화면에서 실제 입력 테스트 후 저장하세요.</p>`, '확인한 항 반영')) return;
+        if (!await S.priceTable.review('일괄 설정 반영 전 확인', `${validationNotes.length ? `<div class="pms-help">${validationNotes.map(issue => `<p>${e(issue.message)}</p>`).join('')}</div>` : ''}<p><strong>기존 항 수정 ${[...changes.keys()].filter(k => !removed.has(k)).length}개 · 삭제 ${removed.size}개 · 새 항 추가 ${additions.length}개</strong></p>${removed.size ? `<p>삭제할 항: ${definition.terms.filter(t => removed.has(t.key)).map(t => e(t.name)).join(', ')}</p>` : ''}<ul>${affected.map(t => `<li><strong>${e(t.name)}</strong><br>${e(summary(t))}<br><small>추가 조건 ${t.conditions.length}개</small></li>`).join('')}</ul>${overlapping.length ? `<div class="pms-alert">같은 입력·옵션을 사용하는 다른 항이 있는 변경 항 ${overlapping.length}개: ${overlapping.map(t => e(t.name)).join(', ')}. 조건이 함께 성립하면 모두 더해집니다. 기존 항 수정으로 처리해야 하는지 확인하세요.</div>` : ''}<p class="pms-help">초안에만 반영됩니다. 실제 입력 테스트 후 전체 검사에서 최종가격과 분기 오류를 확인하고 저장하세요.</p>`, '확인한 항 반영')) return;
         if (signature() !== before) throw Error("검토 중 작성 내용이 변경되었습니다. 변경 내용 검토를 다시 눌러 주세요.");
         apply(current.concat(additions)); d.close();
       } catch (ex) { if (!d.open) return; if (ex.name === 'AbortError') { S.$('[data-batch-progress]', d).textContent = '검사를 중지했습니다. 작성한 표·조건은 유지됩니다.'; return; } if (ex.selector && !S.$(ex.selector, body)) render(); showError(ex.message); if (ex.selector) S.focusField(S.$(ex.selector, body), ex.message); }

@@ -84,9 +84,17 @@
 
   S.pricingPage = async function (root, product) {
     let draftWarnings = [], groupSearch = "", groupFilter = "all", termSearch = "";
+    let draftRequest = 0;
     const api = async (...args) => {
+      const ticket = args[1]?.startsWith("/diagnose") ? ++draftRequest : 0;
       const response = await S.request(`/products/${args[0]}/pricing${args[1] || ""}`, args[2] || "GET", args[3], args[4], args[5]);
-      if (args[1]?.startsWith("/diagnose?draft=true") && args[3]?.definition?.schemaFingerprint === context?.schemaFingerprint) {
+      if (args[1]?.startsWith("/diagnose")) {
+        if (typeof response?.valid !== "boolean" || typeof response.exhaustive !== "boolean"
+            || !Array.isArray(response.issues))
+          throw Error("검사 결과가 불완전합니다. 작성 중인 항을 유지하고 검사를 다시 실행해 주세요.");
+        if (!response.exhaustive || response.issues.some(i => i.severity === "ERROR")) response.valid = false;
+      }
+      if (ticket === draftRequest && args[1]?.startsWith("/diagnose?draft=true") && args[3]?.definition?.schemaFingerprint === context?.schemaFingerprint) {
         draftWarnings = (response.issues || []).filter(i => ["PRICE_TERM_MONEY_LIMIT", "PRICE_TOTAL_MONEY_LIMIT", "PRICE_TABLE_GAP", "PRICE_BRANCH_GAP", "PRICE_BRANCH_OVERLAP", "PRICE_AXIS_RANGE", "PRICE_UNREACHABLE_TERM", "UNREACHABLE_QUESTION", "PRICE_CHOICE_GROUP_UNUSED", "PRICE_NUMERIC_PATH_UNUSED", "PRICE_NUMERIC_GROUP_UNUSED"].includes(i.code));
         renderDraftNotices();
       }
@@ -98,7 +106,7 @@
     const pricingGroups = () => context.groups.filter(supported);
     const group = (groupKey) => context.groups.find((g) => g.groupKey === groupKey);
     const process = () => context.process || product.process || { questions: [] };
-    const changed = () => { S.dirty = true; result = null; const diagnostics = S.$("[data-price-diagnostics]", root); if (diagnostics) diagnostics.textContent = "계산식이 변경되었습니다. 조건 검사를 다시 실행해 주세요."; updateFormula(); clearResult("계산식을 변경했습니다. 아래에서 다시 계산해 주세요."); };
+    const changed = () => { draftRequest++; S.dirty = true; result = null; const diagnostics = S.$("[data-price-diagnostics]", root); if (diagnostics) diagnostics.textContent = "계산식이 변경되었습니다. 조건 검사를 다시 실행해 주세요."; updateFormula(); clearResult("계산식을 변경했습니다. 아래에서 다시 계산해 주세요."); };
     const cancelTest = () => { clearTimeout(testTimer); sequence++; };
     async function refreshProcess() {
       const previous = context;
@@ -134,7 +142,7 @@
     }
     window.addEventListener("pagehide", () => { active = false; cancelTest(); }, { once: true });
     async function load() {
-      cancelTest(); context = await api(product.id, "/context");
+      cancelTest(); draftRequest++; draftWarnings = []; context = await api(product.id, "/context");
       definition = S.copy(context.definition || emptyDefinition(context));
       definition.terms ??= []; definition.testAnswers ??= {};
       definition.schemaFingerprint = context.schemaFingerprint;
@@ -142,12 +150,12 @@
       if (context.ready) await evaluateProcess(true);
     }
     function paint() {
-      root.innerHTML = `<div class="pm-price-page"><section class="pms-panel pm-price-hero"><header class="pms-panel-title"><div><span class="pm-price-kicker">비규격 가격계산</span><strong>${e(product.productName)}</strong><small class="pm-price-product-code">${e(product.catalogCode || product.productCode)}</small></div><div class="pms-actions">${S.badge(context.registered ? "가격계산 등록됨" : "가격계산 미등록", context.registered ? "green" : "")}${context.stale ? S.badge("프로세스 변경 · 재검증 필요", "red") : ""}<a class="pms-button" href="/admin/product-master/non-standard">비규격 목록</a><a class="pms-button" href="/admin/product-master/products/${product.id}/process${product.actualCount ? "?mode=view" : ""}">프로세스 ${product.actualCount ? "조회" : "확인·수정"}</a></div></header><div class="pms-panel-body"><p class="pm-price-next-task"><strong>${!context.ready ? "먼저 프로세스 등록을 완료해 주세요." : context.stale ? "변경한 입력과 기존 가격 항의 연결을 확인해 주세요." : context.registered ? "등록된 항을 확인하고, 바꾼 내용만 다시 테스트·저장하세요." : "계산할 입력묶음이나 옵션을 선택해 첫 항을 만드세요."}</strong></p><nav class="pm-price-workflow" aria-label="가격계산 작업 위치"><button type="button" data-price-jump="groups"><b>01</b><span>입력·옵션 찾기<small data-price-overview="groups"></small></span></button><button type="button" data-price-jump="terms"><b>02</b><span>가격 항 작성<small data-price-overview="terms"></small></span></button><button type="button" data-price-jump="test"><b>03</b><span>현재 입력 테스트<small>한 사례의 금액 확인</small></span></button><button type="button" data-price-jump="diagnostics"><b>04</b><span>전체 검사·저장<small>다른 경로·표 경계 확인</small></span></button></nav><details class="pm-price-inline-help" data-price-workflow><summary>그룹·제품·프로세스·가격계산의 등록 순서</summary><ol><li>그룹으로 비규격 제품을 생성합니다.</li><li>이 제품의 프로세스에서 옵션·숫자 입력·묶음·분기를 등록합니다.</li><li>프로세스의 ‘검증 후 등록완료’를 실행합니다.</li><li>가격영향 그룹에 금액·조건을 연결하고 테스트·저장합니다.</li></ol><p>옵션이나 입력 항목을 추가하려면 상단의 프로세스 화면을 사용하세요. 이 화면은 등록된 입력으로 가격 항을 만듭니다.</p></details>${!context.ready ? `<div class="pms-alert"><strong>가격 항은 계속 편집할 수 있습니다. 계산·저장은 다음 사항을 먼저 해결하세요.</strong>${(context.issues || []).map((x) => `<p>${e(x)}</p>`).join("")}</div>` : ""}${context.stale ? '<div class="pms-alert"><strong>저장된 가격식과 현재 프로세스가 다릅니다.</strong><p>기존 항은 유지됩니다. 연결을 수정한 뒤 실제 입력 테스트와 전체 검사를 통과해 다시 저장해 주세요.</p></div>' : ""}</div></section>
+      root.innerHTML = `<div class="pm-price-page"><section class="pms-panel pm-price-hero"><header class="pms-panel-title"><div><span class="pm-price-kicker">비규격 가격계산</span><strong>${e(product.productName)}</strong><small class="pm-price-product-code">${e(product.catalogCode || product.productCode)}</small></div><div class="pms-actions">${S.badge(context.stale ? "이전 가격식 보관 중" : context.registered ? "가격계산 등록됨" : "가격계산 미등록", context.registered && !context.stale ? "green" : "")}${context.stale ? S.badge("프로세스 변경 · 재검증 필요", "red") : ""}<a class="pms-button" href="/admin/product-master/non-standard">비규격 목록</a><a class="pms-button" href="/admin/product-master/products/${product.id}/process${product.actualCount ? "?mode=view" : ""}">프로세스 ${product.actualCount ? "조회" : "확인·수정"}</a></div></header><div class="pms-panel-body"><p class="pm-price-next-task"><strong>${!context.ready ? "먼저 프로세스 등록을 완료해 주세요." : context.stale ? "변경한 입력과 기존 가격 항의 연결을 확인해 주세요." : context.registered ? "등록된 항을 확인하고, 바꾼 내용만 다시 테스트·저장하세요." : "계산할 입력묶음이나 옵션을 선택해 첫 항을 만드세요."}</strong></p><nav class="pm-price-workflow" aria-label="가격계산 작업 위치"><button type="button" data-price-jump="groups"><b>01</b><span>입력·옵션 찾기<small data-price-overview="groups"></small></span></button><button type="button" data-price-jump="terms"><b>02</b><span>가격 항 작성<small data-price-overview="terms"></small></span></button><button type="button" data-price-jump="test"><b>03</b><span>현재 입력 테스트<small>한 사례의 금액 확인</small></span></button><button type="button" data-price-jump="diagnostics"><b>04</b><span>전체 검사·저장<small>다른 경로·표 경계 확인</small></span></button></nav><details class="pm-price-inline-help" data-price-workflow><summary>그룹·제품·프로세스·가격계산의 등록 순서</summary><ol><li>그룹으로 비규격 제품을 생성합니다.</li><li>이 제품의 프로세스에서 옵션·숫자 입력·묶음·분기를 등록합니다.</li><li>프로세스의 ‘검증 후 등록완료’를 실행합니다.</li><li>가격영향 그룹에 금액·조건을 연결하고 테스트·저장합니다.</li></ol><p>옵션이나 입력 항목을 추가하려면 상단의 프로세스 화면을 사용하세요. 이 화면은 등록된 입력으로 가격 항을 만듭니다.</p></details>${!context.ready ? `<div class="pms-alert"><strong>가격 항은 계속 편집할 수 있습니다. 계산·저장은 다음 사항을 먼저 해결하세요.</strong>${(context.issues || []).map((x) => `<p>${e(x)}</p>`).join("")}</div>` : ""}${context.stale ? '<div class="pms-alert"><strong>저장된 가격식과 현재 프로세스가 다릅니다.</strong><p>기존 항은 유지됩니다. 연결을 수정한 뒤 실제 입력 테스트와 전체 검사를 통과해 다시 저장해 주세요.</p></div>' : ""}</div></section>
         ${branchLayoutsHelp}
         <section class="pms-panel" data-price-section="groups" tabindex="-1"><header class="pms-panel-title"><div><span class="pm-price-step">1</span><strong>가격에 연결할 입력·옵션</strong></div></header><div class="pms-panel-body"><p class="pm-price-section-intro">숫자는 계산할 <strong>입력묶음</strong>을, 선택형은 금액을 더할 <strong>옵션</strong>을 선택하세요.</p><div class="pm-price-group-tools"><label class="pm-price-search"><span>그룹·옵션 찾기</span><input type="search" data-price-group-search placeholder="예: 마구리, 심리스, 손잡이" value="${e(groupSearch)}"></label><div class="pm-price-filters" role="group" aria-label="그룹 표시 범위"><button type="button" data-price-group-filter="all">전체</button><button type="button" data-price-group-filter="number">숫자 입력</button><button type="button" data-price-group-filter="choice">선택 옵션</button><button type="button" data-price-group-filter="missing">미연결 숫자</button></div><span data-price-group-count role="status"></span></div><div data-price-participation role="status" aria-live="polite"></div><div class="pm-price-groups" data-price-groups></div><p class="pms-empty" data-price-group-empty hidden>일치하는 그룹이 없습니다. 검색어나 표시 범위를 바꿔 주세요.</p><details class="pm-price-inline-help"><summary>‘금액 항’과 ‘조건 연결’은 무엇이 다른가요?</summary><p>금액 항은 최종가격에 더할 돈을 계산합니다. 조건 연결은 다른 항이 언제 적용될지 정합니다. 심리스 컬러를 마구리 표의 조건으로 사용했더라도 컬러 자체의 추가금은 자동 등록되지 않습니다.</p><p>숫자 그룹마다 최소 한 입력을 가격 항·구간 금액·숫자 조건에 연결합니다. 모든 숫자를 사용할 필요는 없지만, 분기로 다른 묶음만 표시되는 경로도 계산이 연결돼야 합니다. 다른 제품의 금액은 이 화면의 수정으로 함께 변경되지 않습니다.</p></details></div></section>
         <section class="pms-panel" data-price-section="terms" tabindex="-1"><header class="pms-panel-title"><div><span class="pm-price-step">2</span><strong>가격을 구성하는 항</strong><span data-price-term-count class="pm-price-muted"></span></div><div class="pms-actions"><button type="button" class="primary" data-price-batch ${pricingGroups().length ? "" : "disabled"}>옵션별 일괄 설정</button><button type="button" data-price-add ${pricingGroups().length ? "" : "disabled"}>＋ 항 개별 생성</button></div></header><div class="pms-panel-body"><label class="pm-price-search pm-price-term-search"><span>등록된 항 찾기</span><input type="search" data-price-term-search placeholder="항 이름 또는 연결된 그룹" value="${e(termSearch)}"></label><div data-price-draft-notices role="status"></div><div data-price-terms></div><p class="pms-empty" data-price-term-empty hidden>검색한 항이 없습니다. 검색어를 지우면 전체 항이 다시 표시됩니다.</p></div></section>
         <section class="pms-panel pm-price-formula-panel"><header class="pms-panel-title"><strong>최종가격에 더하는 항</strong></header><div class="pms-panel-body"><div class="pm-price-formula" data-price-formula></div><details class="pm-price-inline-help"><summary>숨겨진 입력·배율은 어떻게 계산하나요?</summary><p>현재 경로에서 숨겨진 입력의 항은 제외합니다. 별도 금액 항은 더하고, 연결한 수량·배율은 해당 금액에 곱합니다. 배율 전용 항을 합계에 다시 더하지 않습니다. ↑↓로 항을 옮겨도 연결 관계는 유지됩니다.</p></details></div></section>
-        <section class="pms-panel" data-price-section="test" tabindex="-1"><header class="pms-panel-title"><div><span class="pm-price-step">3</span><strong>현재 입력으로 가격 테스트</strong></div><button type="button" data-price-reset ${context.ready ? "" : "disabled"}>테스트 초기화</button></header><div class="pms-panel-body"><p class="pm-price-section-intro">고객처럼 답변을 선택한 뒤 계산하세요. 앞 답변을 바꾸면 뒤 질문과 입력 제한도 다시 적용됩니다.</p><div data-price-test></div><div data-price-test-errors role="alert"></div><div class="pms-actions pm-price-test-actions"><button type="button" class="primary" data-price-evaluate ${context.ready ? "" : "disabled"}>현재 입력으로 가격계산</button><span data-price-test-status role="status"></span></div><div data-price-result aria-live="polite"></div></div></section>
+        <section class="pms-panel" data-price-section="test" tabindex="-1"><header class="pms-panel-title"><div><span class="pm-price-step">3</span><strong>현재 입력으로 가격 테스트</strong></div><button type="button" data-price-reset ${context.ready ? "" : "disabled"}>테스트 초기화</button></header><div class="pms-panel-body"><p class="pm-price-section-intro">고객처럼 답변을 선택한 뒤 계산하세요. 앞 답변을 바꾸면 뒤 질문과 입력 제한도 다시 적용됩니다.</p><div data-price-recheck hidden class="pms-help"></div><div data-price-test></div><div data-price-test-errors role="alert"></div><div class="pms-actions pm-price-test-actions"><button type="button" class="primary" data-price-evaluate ${context.ready ? "" : "disabled"}>현재 입력으로 가격계산</button><span data-price-test-status role="status"></span></div><div data-price-result aria-live="polite"></div></div></section>
         <section class="pms-panel" data-price-section="diagnostics" tabindex="-1"><header class="pms-panel-title"><div><span class="pm-price-step">4</span><strong>모든 경로의 가격 연결 검사</strong></div><button type="button" data-price-diagnose ${context.ready ? "" : "disabled"}>누락·중복·계산 범위 검사</button></header><div class="pms-panel-body"><p class="pm-price-section-intro">현재 테스트한 사례 외에, 실제로 표시 가능한 입력·조건·표 경계를 함께 검사합니다.</p><details class="pm-price-inline-help"><summary>오류와 확인 안내의 차이</summary><p><b>오류:</b> 적용할 표가 없거나 같은 표가 겹치는 등 정확한 계산이 불가능한 경우입니다. 수정 후 저장할 수 있습니다.</p><p><b>확인 필요:</b> 선택 그룹의 직접 추가금이 없거나 여러 독립 항이 더해지는 경우 등입니다. 기본금+추가금처럼 의도된 계산이면 안내를 확인하고 저장할 수 있습니다. 검사만으로 신규 사업 단가를 대신 정하지 않습니다.</p><p>정수 간격 1에서는 600 이하 다음이 601 이상입니다. 소수를 허용하면 600 초과를 사용하세요. 600 이하와 600 이상은 겹치고, 600 이하와 602 이상 사이에는 601이 빠집니다.</p></details><div data-price-diagnostics role="status">아직 검사하지 않았습니다. 저장할 때도 자동으로 검사합니다.</div></div></section>
         <div class="pms-actions pm-price-save-bar"><span data-price-save-status role="status">${context.registered ? "등록된 가격계산식을 불러왔습니다." : "저장하기 전까지 계산식은 등록되지 않습니다."}</span><button type="button" data-price-copy ${!context.registered && context.ready ? "" : "disabled"}>가격계산 불러오기</button>${context.registered ? '<button type="button" data-price-delete class="danger">등록 계산식 삭제</button>' : ""}<button type="button" data-price-save class="primary" ${context.ready ? "" : "disabled"}>테스트 확인 후 가격계산식 저장</button></div></div>`;
       if(Object.keys(process().diagrams||{}).length)S.$('[data-price-test]',root).before((()=>{const node=document.createElement('div');node.innerHTML=S.diagram.helpCard('price');return node;})());
@@ -173,10 +181,16 @@
         if (missing.length) throw Error(missing.map(row => `${row.group.label}: ${row.fields.map(label).join(' / ')} 중 최소 1개를 가격 항·숫자 범위별 옵션 금액·숫자 적용 조건에 연결해 주세요. 모든 입력이나 묶음을 사용할 필요는 없습니다.`).join('\n'));
         const signature = JSON.stringify(definition.terms);
         if (!await calculate()) throw Error("실제 입력값과 항별 계산 오류를 수정한 뒤 저장해 주세요.");
+        const tested = JSON.stringify(answers), testedSequence = sequence, testedVersion = context.version;
         const validation = await diagnose();
-        if (!validation?.valid || !validation.exhaustive) throw Error("전체 조건 검증의 오류를 수정한 뒤 저장해 주세요. 아래 검사 결과에서 재현 입력을 확인할 수 있습니다.");
+        if (!validation) throw Error("검사 중 계산식이 변경되었습니다. 다시 검사한 뒤 저장해 주세요.");
+        if (validation.exhaustive !== true) throw Error("전체 검사가 끝나지 않아 저장하지 않았습니다. 아래 검사 결과와 중단 사유를 확인해 주세요.");
+        if (validation.valid !== true || validation.issues.some(issue => issue.severity === "ERROR"))
+          throw Error("아래 검사 결과의 재현 입력과 적용 금액을 확인한 뒤 다시 저장해 주세요.");
         if (validation.issues.some(issue => issue.severity === "WARNING") && !await S.priceTable.review("가격 조건 확인 안내", diagnosticHtml(validation, false), "안내 확인 후 저장")) return;
         if (signature !== JSON.stringify(definition.terms)) throw Error("검사 중 계산식이 변경되었습니다. 다시 검사하고 저장해 주세요.");
+        if (!active || context.version !== testedVersion || sequence !== testedSequence || tested !== JSON.stringify(answers))
+          throw Error("검사 중 테스트 답변이나 제품 정보가 변경되었습니다. 다시 계산한 뒤 저장해 주세요.");
         const saved = S.copy(definition); saved.schemaFingerprint = context.schemaFingerprint; saved.testAnswers = S.copy(answers);
         await api(product.id, "", "PUT", { version: context.version, definition: saved }); await load(); S.toast("가격계산식을 저장했습니다.");
       });
@@ -200,7 +214,7 @@
       if (groupButton && root.contains(groupButton)) openBatch(groupButton.dataset.diagnosticGroup);
 
     });
-    function diagnosticHtml(validation, actions = true) {
+    function diagnosticHtml(validation, actions = true, draftOnly = false) {
       const issueLink = issue => {
         if (!actions) return "";
         if (issue.target?.startsWith('terms.')) {
@@ -229,7 +243,7 @@
         PRICE_TABLE_GAP: ['허용 입력을 가격표가 모두 포함하지 않습니다', '재현 입력이 포함되도록 표의 경계나 프로세스 허용 범위를 맞추세요.'],
         PRICE_VALIDATION_PARTITIONED: ['실제 연결 관계를 나누어 검사했습니다', '대표 입력 수는 각 검사 묶음의 건수 합계입니다. 전체 질문 조합 수와는 다릅니다.']
       };
-      return `<div class="pm-price-check-summary"><strong>${validation.valid && validation.exhaustive ? '계산 오류 검사 완료' : issues.some(i => i.code === 'PRICE_VALIDATION_LIMIT') && !issues.some(i => i.severity === 'ERROR' && i.code !== 'PRICE_VALIDATION_LIMIT') ? '검사 미완료 · 저장 보류' : '수정이 필요한 오류가 있습니다'}</strong><div>${S.badge('오류 ' + count('ERROR'), count('ERROR') ? 'red' : '')}${S.badge('확인 필요 ' + count('WARNING'), '')}${S.badge('안내 ' + count('INFO'), '')}</div><small>검사한 상태 ${e(validation.scenarios)}개 · 검증 묶음별 합산${validation.exhaustive ? '' : ' · 검사 미완료'}</small></div>${issues.some(i => ['PRICE_TERM_MONEY_LIMIT', 'PRICE_TOTAL_MONEY_LIMIT', 'PRICE_AXIS_RANGE'].includes(i.code)) ? processRangeHelp() : ''}${issues.length ? `<ul class="pm-price-diagnostic-list">${issues.map(issue => {
+      return `<div class="pm-price-check-summary"><strong>${draftOnly ? '초안 검사 안내 · 최종 검증 전' : validation.valid === true && validation.exhaustive === true ? '계산 오류 검사 완료' : validation.exhaustive !== true && !issues.some(i => i.severity === 'ERROR' && !['PRICE_VALIDATION_LIMIT','VALIDATION_LIMIT'].includes(i.code)) ? '검사 미완료 · 저장 보류' : '수정이 필요한 오류가 있습니다'}</strong><div>${S.badge('오류 ' + count('ERROR'), count('ERROR') ? 'red' : '')}${S.badge('확인 필요 ' + count('WARNING'), '')}${S.badge('안내 ' + count('INFO'), '')}</div>${draftOnly ? '' : `<small>검사한 상태 ${e(validation.scenarios)}개 · 검증 묶음별 합산${validation.exhaustive === true ? '' : ' · 검사 미완료'}</small>`}</div>${issues.some(i => ['PRICE_TERM_MONEY_LIMIT', 'PRICE_TOTAL_MONEY_LIMIT', 'PRICE_AXIS_RANGE'].includes(i.code)) ? processRangeHelp() : ''}${issues.length ? `<ul class="pm-price-diagnostic-list">${issues.map(issue => {
         const hint = hints[issue.code], message = String(issue.message || '');
         const totalFailure = issue.code === 'PRICE_TOTAL_MONEY_LIMIT' && message.includes('\n');
         const steps = issue.code === 'PRICE_VALIDATION_LIMIT'
@@ -244,7 +258,7 @@
       const target = S.$("[data-price-diagnostics]", root);
       target.setAttribute("role","status");
       target.setAttribute("tabindex","-1");
-      target.textContent = "프로세스 분기와 가격 조건을 검사하고 있습니다…";
+      target.textContent = "분기와 최종가격을 검사하고 있습니다. 입력이 많으면 완료한 경로 다음부터 이어서 검사합니다…";
       try {
         const validation = await api(product.id, "/diagnose", "POST", { definition: draft, answers: {} });
         if (signature !== JSON.stringify(definition)) { target.textContent = "검사 중 계산식이 변경되었습니다. 다시 검사해 주세요."; return null; }
@@ -262,7 +276,7 @@
         processUrl: `/admin/product-master/products/${product.id}/process`,
         diagnose: context.ready ? (terms, signal) => api(product.id, '/diagnose?draft=true', 'POST', { definition: { ...S.copy(definition), terms, schemaFingerprint: context.schemaFingerprint }, answers: {} }, signal) : null,
         edit: (term, onDraft, scope) => editTerm(null, "", "", term, onDraft, scope),
-        apply: terms => { definition.terms = terms; changed(); renderTerms(); renderGroups(); S.toast("일괄 설정을 항에 반영했습니다. 실제 입력으로 테스트한 뒤 저장해 주세요."); }
+        apply: terms => { definition.terms = terms; changed(); renderTerms(); renderGroups(); S.toast("초안에 반영했습니다. 실제 입력 테스트와 전체 검사를 마친 뒤 저장해 주세요."); }
       });
     }
     function renderGroups() {
@@ -383,7 +397,7 @@
           const next=definition.terms.map(t=>t.key===owner.key?{...S.copy(t),adjustments:adjustmentKey?(t.adjustments || []).map(item=>item.key===adjustmentKey?a:item):[...(t.adjustments || []),a]}:t);
           const validation=await api(product.id,'/diagnose?draft=true','POST',{definition:{...S.copy(definition),terms:next,schemaFingerprint:context.schemaFingerprint},answers:{}});
           if(!d.open)return;
-          if(!validation.valid || validation.exhaustive===false)throw Error((validation.issues || []).filter(i=>i.severity==='ERROR').map(i=>i.message).join(' / ') || '전체 검증 미완료');
+          if(validation.valid!==true || validation.exhaustive!==true)throw Error((validation.issues || []).filter(i=>i.severity==='ERROR').map(i=>i.message).join(' / ') || '전체 검증 미완료');
           if(JSON.stringify(definition.terms)!==original)throw Error('검사 중 가격식이 변경되었습니다.');
           if(relatedSignature()!==checkedRelated)throw Error('검사 중 연관식 입력이 변경되었습니다. 다시 검사하세요.');
           applyTerms(next);d.close();
@@ -432,7 +446,7 @@
     }
     function renderDraftNotices() {
       const target = S.$('[data-price-draft-notices]', root); if (!target) return;
-      target.innerHTML = draftWarnings.length ? `<details class="pms-help pm-price-draft-summary"><summary><strong>초안 확인 ${draftWarnings.length}건 · 항과 조건은 계속 작성할 수 있습니다</strong></summary><p>이 안내는 최근 초안 검사 결과입니다. 수정 후 전체 검사를 다시 실행하고 실제 입력으로 테스트한 뒤 저장하세요.</p>${diagnosticHtml({valid: true, exhaustive: true, scenarios: '초안 검사', issues: draftWarnings})}</details>` : '';
+      target.innerHTML = draftWarnings.length ? `<details class="pms-help pm-price-draft-summary"><summary><strong>초안 확인 ${draftWarnings.length}건 · 항과 조건은 계속 작성할 수 있습니다</strong></summary><p>이 안내는 최근 초안 검사 결과입니다. 수정 후 전체 검사를 다시 실행하고 실제 입력으로 테스트한 뒤 저장하세요.</p>${diagnosticHtml({issues: draftWarnings}, true, true)}</details>` : '';
     }
     function renderTerms() {
       renderDraftNotices();
@@ -508,6 +522,19 @@
       const box = S.$("[data-price-test]", root); if (!box) return;
       S.$("[data-price-test-errors]", root).innerHTML = "";
       const visible = evaluation.questions.filter((s) => s.visible && !s.question.fixed);
+      const recheck = S.$("[data-price-recheck]", root);
+      const missing = visible.filter(state => state.errors?.length);
+      recheck.hidden = !context.stale;
+      if (context.stale) {
+        recheck.innerHTML = missing.length
+          ? `<strong>현재 질문 기준으로 확인할 답변 ${missing.length}개</strong><p>${missing.slice(0, 4).map(state => e(state.question.question || label(state.question))).join(' · ')}${missing.length > 4 ? ' 외 ' + (missing.length - 4) + '개' : ''}</p><button type="button" data-price-missing>첫 번째 답변 확인</button>`
+          : '<strong>표시된 질문에 입력 오류가 없습니다.</strong><p>가격계산과 전체 검사를 완료한 뒤 저장해야 현재 프로세스에 적용됩니다.</p>';
+        if (missing.length) S.$("[data-price-missing]", recheck).onclick = () => {
+          const item = Array.from(S.$$("[data-price-answer]", box)).find(el => el.dataset.priceAnswer === missing[0].question.key);
+          const card = item?.closest("article");
+          if (card) { card.tabIndex = -1; card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
+        };
+      }
       box.innerHTML = `<div class="pm-price-test-grid">${visible.map((state) => {
         const q = { ...state.question, choices: (state.question.choices || []).filter((c) => state.allowed.includes(c.key)), fields: (state.question.fields || []).filter((f) => state.allowed.includes(f.key)) }, g = group(q.key);
         return `<article class="pm-price-test-question"><header><strong>${e(q.question || label(q))}</strong>${g ? S.badge("가격 영향", "blue") : S.badge("분기·사양")}${state.required ? S.badge("필수") : ""}</header>${q.guide?.trim() ? `<p class="pms-help pm-preserve-lines">${e(q.guide)}</p>` : ""}<div data-price-answer="${e(q.key)}">${S.inputAnswer(q, answers[q.key] || state.answer, false, assetMap, true)}</div>${state.errors?.length ? `<div class="pm-price-input-errors">${state.errors.map((text) => `<p>${e(text)}</p>`).join("")}</div>` : ""}${(state.notices || []).map((text) => `<p class="pms-help">${e(text)}</p>`).join("")}</article>`;
@@ -1186,7 +1213,10 @@
           F.validateLinks(nextTerms);
           const validation = context.ready ? await api(product.id, '/diagnose?draft=true', 'POST', { definition: { ...S.copy(definition), terms: nextTerms, schemaFingerprint: context.schemaFingerprint }, answers: {} }) : { valid: true };
           if (before !== JSON.stringify(term)) return editorError('검사 중 항이 변경되었습니다. 항 반영을 다시 눌러 주세요.');
-          if (!validation.valid) return serverErrors(validation.issues);
+          if (!validation.valid) {
+            if (!validation.issues.some(i => i.severity === 'ERROR')) return editorError('초안 검사가 끝나지 않았습니다. 항 반영을 다시 시도해 주세요.');
+            return serverErrors(validation.issues);
+          }
         } catch (error) { return editorError(error.message); }
         if (index == null && !term.type.startsWith('MATRIX') && definition.terms.some(t => S.pricingBatch.overlap(t, term)) && !await S.confirm('같은 입력·옵션에 다른 금액 항이 있습니다. 기본금·추가금처럼 더할 항이 맞는지 확인하고 추가하세요.')) return;
         if (index == null && definition.terms.length + (scope.extraTerms || []).length >= 100) return editorError("금액·배율 항은 합쳐서 최대 100개까지 등록할 수 있습니다.");
