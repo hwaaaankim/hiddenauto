@@ -196,6 +196,12 @@
     let storedPresentations = await S.request('/series-presentations');
     const seriesDrafts = new Map();
     let seriesSaving=false;
+    const unsaved=m=>m.dirty||Boolean(m.pending?.trim());
+    S.seriesPending=()=>summary.isConnected&&(seriesSaving||seriesBulk.pending||[...seriesDrafts.values()].some(unsaved));
+    function omitted(pairs){
+      const keys=new Set(pairs.map(x=>x.key));
+      return [...seriesDrafts].filter(([key,m])=>!keys.has(key)&&unsaved(m));
+    }
     function seriesPairs() {
       const group = role => selected.find(row=>S.group(row.groupId)?.role===role);
       const category=group('CATEGORY'), series=group('SERIES');
@@ -205,58 +211,101 @@
     function seriesDraft(pair) {
       if (!seriesDrafts.has(pair.key)) {
         const saved=storedPresentations.find(v=>v.categoryValueId===pair.categoryValueId&&v.seriesValueId===pair.seriesValueId);
-        seriesDrafts.set(pair.key,{categoryValueId:pair.categoryValueId,seriesValueId:pair.seriesValueId,price:saved?.price??'',suffix:saved?.suffix??'부터',version:saved?.version??null,dirty:false});
+        seriesDrafts.set(pair.key,{label:pair.label,categoryValueId:pair.categoryValueId,seriesValueId:pair.seriesValueId,price:saved?.price??'',suffix:saved?.suffix??'부터',version:saved?.version??null,sizes:[...(saved?.sizes||[])],dirty:false});
       }
       return seriesDrafts.get(pair.key);
     }
-    const seriesBulk={price:'',suffix:'부터'};
+    const seriesBulk={price:'',suffix:'부터',lastPrice:'',lastSuffix:'부터',pending:false};
+    function bulkChanged(){
+      seriesBulk.pending=seriesBulk.price!==seriesBulk.lastPrice||seriesBulk.suffix!==seriesBulk.lastSuffix;
+    }
+    function sizeChips(m) {
+      return m.sizes.map((size,i)=>`<span>${S.e(size)}<button type="button" data-remove-size="${i}" aria-label="${S.e(size)} 삭제">×</button></span>`).join('');
+    }
+    function sizeEditor(pair){
+      const m=seriesDraft(pair);
+      return `<div class="pm-size-editor" data-size-key="${pair.key}"><label>가능사이즈 · 선택 입력<input type="text" maxlength="80" data-size-text placeholder="예: 600 × 800" value="${S.e(m.pending||'')}"></label><button type="button" data-add-size>추가</button><div class="pm-size-tags" aria-live="polite">${sizeChips(m)}</div></div>`;
+    }
+    function bindSizes(){
+      for(const box of summary.querySelectorAll('[data-size-key]')){
+        const m=seriesDrafts.get(box.dataset.sizeKey),input=box.querySelector('[data-size-text]');
+        function update(){
+          m.dirty=true;
+          box.querySelector('.pm-size-tags').innerHTML=sizeChips(m);
+          summary.querySelector('[data-series-price-state]').textContent='가능사이즈가 변경되었습니다. 표시정보를 저장해 주세요.';
+          input.focus();
+        }
+        function add(){
+          const value=input.value.trim();
+          if(!value||value.length>80||/[\u0000-\u001f\u007f-\u009f]/.test(value))return S.toast('가능사이즈를 1~80자로 입력해 주세요.');
+          if(m.sizes.includes(value)){input.select();return S.toast('이미 추가한 사이즈입니다.');}
+          m.sizes.push(value);input.value=m.pending='';update();
+        }
+        input.oninput=()=>{m.pending=input.value;};
+        input.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229){ev.preventDefault();ev.stopPropagation();add();}};
+        box.querySelector('[data-add-size]').onclick=add;
+        box.querySelector('.pm-size-tags').onclick=ev=>{
+          const button=ev.target.closest('[data-remove-size]');if(!button)return;
+          m.sizes.splice(Number(button.dataset.removeSize),1);update();
+        };
+      }
+    }
     function seriesRowsHtml() {
-      return seriesPairs().map(pair=>{
+      const pairs=seriesPairs();return pairs.map(pair=>{
         const m=seriesDraft(pair);
-        return `<div class="pm-series-price-row"><strong>${S.e(pair.label)}</strong><label><span>대표가격 (원)</span><input type="number" min="0" max="1000000000000" step="1" data-series-price="${pair.key}" value="${S.e(m.price)}" placeholder="예: 188000"></label><label><span>가격 뒤 문구</span><input type="text" maxlength="30" data-series-suffix="${pair.key}" value="${S.e(m.suffix)}" placeholder="예: 부터"></label><small data-series-price-preview="${pair.key}">${m.price===''?'미표시':Number(m.price).toLocaleString('ko-KR')+'원 '+S.e(m.suffix)}</small></div>`;
+        return `<div class="pm-series-price-row"><strong>${S.e(pair.label)}</strong><label><span>대표가격 (원)</span><input type="number" min="0" max="1000000000000" step="1" data-series-price="${pair.key}" value="${S.e(m.price)}" placeholder="예: 188000"></label><label><span>가격 뒤 문구</span><input type="text" maxlength="30" data-series-suffix="${pair.key}" value="${S.e(m.suffix)}" placeholder="예: 부터"></label><small data-series-price-preview="${pair.key}">${m.price===''?'미표시':Number(m.price).toLocaleString('ko-KR')+'원 '+S.e(m.suffix)}</small>${pairs.length>1?sizeEditor(pair):''}</div>`;
       }).join('');
     }
     function seriesPriceHtml() {
       if(nonStandard)return '';
       const pairs=seriesPairs();
-      return `<section class="pm-series-prices"><h3>시리즈별 대표가격</h3><p class="pms-help">현재 체크한 대분류·시리즈 ${pairs.length}개 조합의 목록 카드에 표시합니다. 실제 제품 단가와 별도로 관리합니다.</p><div class="pms-form-grid two"><label><span>체크한 시리즈에 넣을 대표가격 (원)</span><input data-series-bulk-price type="number" min="0" max="1000000000000" step="1" value="${S.e(seriesBulk.price)}" placeholder="예: 188000"></label><label><span>가격 뒤 문구</span><input data-series-bulk-suffix type="text" maxlength="30" value="${S.e(seriesBulk.suffix)}" placeholder="예: 부터"></label></div><button type="button" data-apply-series-prices ${pairs.length?'':'disabled'}>체크한 시리즈에 일괄 적용</button><p class="pms-help" data-series-price-state>입력 후 일괄 적용하세요. 가격을 비워 적용·저장하면 표시를 해제합니다. ${detail?'대표가격은 표시가격만 저장 버튼으로 저장해 주세요.':'제품 등록 시에도 함께 저장됩니다.'}</p><details data-series-individual><summary>시리즈별로 개별 설정·현재 가격 확인</summary><div class="pm-series-price-list" data-series-price-list></div></details>${pairs.length?'<button type="button" data-save-series-prices>표시가격만 저장</button>':'<p>대분류와 시리즈를 체크해 주세요.</p>'}</section>`;
+      return `<section class="pm-series-prices"><h3>시리즈별 대표가격 · 가능사이즈</h3><p class="pms-help">현재 체크한 대분류·시리즈 ${pairs.length}개 조합에 적용합니다. 대표가격은 목록에, 가능사이즈는 상세 화면에 표시됩니다. 실제 단가와 선택 조건은 바뀌지 않습니다.</p><div class="pms-form-grid two"><label><span>체크한 시리즈에 넣을 대표가격 (원)</span><input data-series-bulk-price type="number" min="0" max="1000000000000" step="1" value="${S.e(seriesBulk.price)}" placeholder="예: 188000"></label><label><span>가격 뒤 문구</span><input data-series-bulk-suffix type="text" maxlength="30" value="${S.e(seriesBulk.suffix)}" placeholder="예: 부터"></label></div><button type="button" data-apply-series-prices ${pairs.length?'':'disabled'}>대표가격만 일괄 적용</button><p class="pms-help" data-series-price-state>입력 후 일괄 적용하세요. 가격을 비워 적용·저장하면 표시를 해제합니다. ${detail?'가격·사이즈는 표시정보만 저장 버튼으로 저장해 주세요.':'제품 등록 시에도 함께 저장됩니다.'}</p>${pairs.length===1?sizeEditor(pairs[0]):''}<p class="pm-size-help">${pairs.length>1?'아래 시리즈별 편집을 열어 사이즈를 추가하세요.':'Enter 또는 추가로 등록하세요.'} 미등록 시 고객 화면에서 숨겨집니다.</p><details data-series-individual><summary>시리즈별 가격·가능사이즈 편집 (${pairs.length})</summary><div class="pm-series-price-list" data-series-price-list></div></details>${pairs.length?'<button type="button" class="pm-save-presentation" data-save-series-prices>표시정보만 저장</button>':'<p>대분류와 시리즈를 체크해 주세요.</p>'}</section>`;
     }
-    function seriesPayload(live) {
-      if(nonStandard)return [];
-      let pairs=seriesPairs();
-      if(live){
+    function seriesPayload(live,commit=false) {
+      if(!nonStandard&&seriesBulk.pending&&(live||commit)&&!window.confirm('아직 일괄 적용하지 않은 대표가격이 있습니다. 이 입력만 제외하고 제품을 저장할까요?'))throw Error('제품 저장을 취소했습니다. 대표가격을 확인해 주세요.');
+      if(nonStandard&&!live&&!commit)return [];
+      let pairs=nonStandard?[]:seriesPairs();
+      if(live&&!nonStandard){
         const cg=selected.find(r=>S.group(r.groupId)?.role==='CATEGORY')?.groupId,sg=selected.find(r=>S.group(r.groupId)?.role==='SERIES')?.groupId;
         pairs=pairs.filter(p=>live.some(row=>row.variants.some(v=>v.groupId===cg&&v.valueIds.includes(p.categoryValueId))&&row.variants.some(v=>v.groupId===sg&&v.valueIds.includes(p.seriesValueId))));
       }
+      const missing=omitted(pairs);
+      if((live||commit)&&missing.length&&!window.confirm("저장 대상에서 제외된 표시정보가 있습니다.\n"+missing.slice(0,5).map(([,m])=>m.label).join("\n")+"\n총 "+missing.length+"개 변경을 버리고 제품을 저장할까요?"))throw Error("제품 저장을 취소했습니다. 시리즈를 다시 선택하면 입력 내용이 복원됩니다.");
+      for(const pair of pairs)if(seriesDraft(pair).pending?.trim())throw Error(pair.label+'의 작성 중인 사이즈를 Enter 또는 추가로 등록하거나 입력란을 비워 주세요.');
       return pairs.map(seriesDraft).filter(m=>m.dirty).map(m=>{
         if(m.price!==''&&(!/^\d+$/.test(String(m.price))||Number(m.price)>1000000000000))throw Error('대표가격은 0~1,000,000,000,000원의 정수로 입력해 주세요.');
-        return {categoryValueId:m.categoryValueId,seriesValueId:m.seriesValueId,price:m.price===''?null:m.price,suffix:m.suffix,version:m.version};
+        return {categoryValueId:m.categoryValueId,seriesValueId:m.seriesValueId,price:m.price===''?null:m.price,suffix:m.suffix,sizes:[...m.sizes],version:m.version};
       });
     }
     function bindSeriesPrices() {
+      bindSizes();
+      const state=summary.querySelector('[data-series-price-state]');
+      const hidden=omitted(seriesPairs());
+      if(state&&hidden.length)state.textContent='선택 해제된 '+hidden.length+'개 조합의 변경 내용은 보관 중입니다. 다시 선택하면 복원됩니다.';
       const bindRows=()=>summary.querySelectorAll('[data-series-price],[data-series-suffix]').forEach(input=>input.oninput=()=>{
         const key=input.dataset.seriesPrice||input.dataset.seriesSuffix,m=seriesDrafts.get(key);
-        m[input.hasAttribute('data-series-price')?'price':'suffix']=input.value;m.dirty=true;S.dirty=true;
+        m[input.hasAttribute('data-series-price')?'price':'suffix']=input.value;m.dirty=true;
         const target=[...summary.querySelectorAll('[data-series-price-preview]')].find(n=>n.dataset.seriesPricePreview===key);
         target.textContent=m.price===''?'미표시':Number(m.price).toLocaleString('ko-KR')+'원 '+m.suffix;
       });
       const details=summary.querySelector('[data-series-individual]');
-      if(details)details.ontoggle=()=>{if(details.open&&!details.dataset.ready){details.querySelector('[data-series-price-list]').innerHTML=seriesRowsHtml();details.dataset.ready='true';bindRows();}};
+      if(details)details.ontoggle=()=>{if(details.open&&!details.dataset.ready){details.querySelector('[data-series-price-list]').innerHTML=seriesRowsHtml();bindSizes();details.dataset.ready='true';bindRows();}};
       const bulkPrice=summary.querySelector('[data-series-bulk-price]'),bulkSuffix=summary.querySelector('[data-series-bulk-suffix]');
-      if(bulkPrice)bulkPrice.oninput=()=>{seriesBulk.price=bulkPrice.value;};
-      if(bulkSuffix)bulkSuffix.oninput=()=>{seriesBulk.suffix=bulkSuffix.value;};
+      if(bulkPrice)bulkPrice.oninput=()=>{seriesBulk.price=bulkPrice.value;bulkChanged();};
+      if(bulkSuffix)bulkSuffix.oninput=()=>{seriesBulk.suffix=bulkSuffix.value;bulkChanged();};
       const apply=summary.querySelector('[data-apply-series-prices]');
       if(apply)apply.onclick=()=>{
         if(!bulkPrice.reportValidity()||!bulkSuffix.reportValidity())return;
         if(seriesBulk.price!==''&&(!/^\d+$/.test(seriesBulk.price)||Number(seriesBulk.price)>1000000000000))return S.toast('대표가격은 0~1,000,000,000,000원의 정수로 입력해 주세요.');
+        seriesBulk.lastPrice=seriesBulk.price;seriesBulk.lastSuffix=seriesBulk.suffix;bulkChanged();
         for(const pair of seriesPairs()){const m=seriesDraft(pair);m.price=seriesBulk.price;m.suffix=seriesBulk.suffix;m.dirty=true;}
-        S.dirty=true;summary.querySelector('[data-series-price-state]').textContent=seriesPairs().length+'개 조합에 적용했습니다. '+(detail?'표시가격만 저장을 눌러 주세요.':'표시가격만 저장하거나 제품 등록을 완료해 주세요.');
-        if(details?.open){details.querySelector('[data-series-price-list]').innerHTML=seriesRowsHtml();bindRows();}
+        summary.querySelector('[data-series-price-state]').textContent=seriesPairs().length+'개 조합에 적용했습니다. '+(detail?'표시정보만 저장을 눌러 주세요.':'표시정보만 저장하거나 제품 등록을 완료해 주세요.');
+        if(details?.dataset.ready){details.querySelector('[data-series-price-list]').innerHTML=seriesRowsHtml();bindRows();bindSizes();}
       };
       const save=summary.querySelector('[data-save-series-prices]');
       if(save)save.onclick=()=>S.run(save,async()=>{
         if(seriesSaving)return S.toast('대표가격을 저장하고 있습니다. 잠시 기다려 주세요.');
-        const payload=seriesPayload();if(!payload.length)return S.toast('변경한 표시가격이 없습니다.');
+        const payload=seriesPayload();if(!payload.length)return S.toast(seriesBulk.pending?'대표가격만 일괄 적용을 먼저 눌러 주세요.':'변경한 표시정보가 없습니다.');
         seriesSaving=true;
         try {
         storedPresentations=await S.request('/series-presentations','PUT',payload);
@@ -264,11 +313,11 @@
         for(const [key,m] of seriesDrafts){
           if(!savedKeys.has(key))continue;
           const saved=storedPresentations.find(v=>v.categoryValueId===m.categoryValueId&&v.seriesValueId===m.seriesValueId);
-          if(saved){const sent=payload.find(row=>row.categoryValueId===m.categoryValueId&&row.seriesValueId===m.seriesValueId);m.version=saved.version;m.dirty=String(m.price)!==String(sent.price??'')||m.suffix!==sent.suffix;}
+          if(saved){const sent=payload.find(row=>row.categoryValueId===m.categoryValueId&&row.seriesValueId===m.seriesValueId);m.version=saved.version;m.dirty=String(m.price)!==String(sent.price??'')||m.suffix!==sent.suffix||JSON.stringify(m.sizes)!==JSON.stringify(sent.sizes);}
         }
-        const pending=seriesPayload().length>0,status=summary.querySelector('[data-series-price-state]');
-        if(status)status.textContent=pending?'요청한 가격을 저장했습니다. 저장 중 추가로 수정한 가격은 다시 저장해 주세요.':'시리즈 대표가격을 저장했습니다.';
-        if(summary.isConnected)S.toast('시리즈 표시가격을 저장했습니다.');
+        const pending=[...seriesDrafts.values()].some(unsaved),status=summary.querySelector('[data-series-price-state]');
+        if(status)status.textContent=pending?'요청한 표시정보를 저장했습니다. 저장 중 추가로 수정한 내용은 다시 저장해 주세요.':'시리즈 표시정보를 저장했습니다.';
+        if(summary.isConnected)S.toast(seriesBulk.pending?'변경한 표시정보를 저장했습니다. 일괄 적용 전인 대표가격은 제외했습니다.':'시리즈 표시정보를 저장했습니다.');
         } finally {seriesSaving=false;}
       });
     }
@@ -638,7 +687,7 @@
         S.$("#pms-save-product", summary).onclick = (e) =>
           S.run(e.currentTarget, async () => {
             if (seriesSaving) throw Error("대표가격 저장이 끝난 뒤 제품 변경을 저장해 주세요.");
-            if (seriesPayload().length) throw Error("아직 저장하지 않은 대표가격이 있습니다. ‘표시가격만 저장’을 누른 뒤 제품 변경을 저장해 주세요.");
+            if (seriesSaving||seriesPayload(null,true).length) throw Error("아직 저장하지 않은 가격 또는 사이즈가 있습니다. ‘표시정보만 저장’을 누른 뒤 제품 변경을 저장해 주세요.");
             const saved = await S.request("/products/" + product.id, "PUT", {
               version: product.version,
               ...model,
@@ -656,7 +705,7 @@
               return;
             }
             product = saved;
-            S.dirty = false;
+            seriesDrafts.clear();seriesBulk.pending=false;S.dirty = false;
             S.notice(
               "제품을 저장했습니다. 동일 제품 여부를 다시 확인했습니다.",
               true,
@@ -693,6 +742,7 @@
           );
     }
     async function stockDialog() {
+      const productDirty=S.dirty;
       const state = { movementType: "INBOUND", quantityDelta: 0, reason: "" };
       const dialog = S.dialog(
         "제품 재고 관리",
@@ -712,7 +762,7 @@
           );
           product = await S.request("/products/" + product.id);
           dialog.close();
-          S.dirty = false;
+          S.dirty = productDirty;
           paintSummary();
           S.toast("재고를 반영했습니다.");
         });
@@ -913,6 +963,7 @@
               )
             )
               throw Error("제품명을 1~160자로 입력해 주세요.");
+            if(seriesSaving)throw Error("표시정보 저장을 마친 뒤 등록해 주세요.");
             const ids = await S.request("/register", "POST", {
               generation,
               definitionStamp: stamp,
@@ -928,7 +979,7 @@
                 assetIds: r.files.map((f) => f.id),
               })),
             });
-            S.dirty = false;
+            seriesDrafts.clear();seriesBulk.pending=false;S.dirty = false;
             dialog.close();
             S.notice(
               ids.length.toLocaleString() + "개 제품을 등록했습니다.",
@@ -1015,6 +1066,108 @@
       destroy() { disposed = true; cancelAnimationFrame(frame); resize?.disconnect(); mutation.disconnect(); removers.forEach(remove => remove()); }
     };
   }
+  async function openSeriesOrder(custom, reload) {
+    const path='/series-order?custom='+Boolean(custom);
+    const groups=new Map();
+    for(const row of await S.request(path)){
+      if(!groups.has(row.categoryId)) groups.set(row.categoryId,{name:row.category,items:[],before:[]});
+      const group=groups.get(row.categoryId);
+      group.items.push(row);group.before.push(row.seriesId);
+    }
+    if(!groups.size)return S.toast('등록된 시리즈가 없습니다.');
+    const dlg=S.dialog((custom?'비규격':'규격')+' 시리즈 노출순서',
+      '<p class="pms-help">검색 조건과 관계없이 전체 시리즈를 표시합니다. 같은 대분류 안에서 손잡이를 끌거나 화살표로 이동하세요.</p><div class="pm-find"><input type="search" aria-label="시리즈 또는 대분류 찾기" placeholder="대분류 또는 시리즈 찾기"><button type="button" data-next>다음 찾기</button><small aria-live="polite"></small></div><div class="pm-order-stack"></div>',
+      {foot:'<span class="pm-order-status" role="status"></span><button type="button" data-cancel>취소</button><button type="button" class="primary" data-save disabled>저장</button>'});
+    dlg.classList.add('pm-order-dialog');
+    const stack=dlg.querySelector('.pm-order-stack'),save=dlg.querySelector('[data-save]'),status=dlg.querySelector('.pm-order-status');
+    let drag=null,saving=false;
+    const find=dlg.querySelector('.pm-find input'),body=dlg.querySelector('.pms-dialog-body');
+    let hit=-1;
+    function locate(next){
+      const q=find.value.trim().toLocaleLowerCase();
+      const matches=[];
+      for(const g of groups.values())g.items.forEach((item,i)=>{
+        const row=g.list.children[i];
+        row.classList.remove('pm-hit');
+        if(q&&(g.name+' '+item.series).toLocaleLowerCase().includes(q))matches.push(row);
+      });
+      hit=matches.length?(next?(hit+1)%matches.length:0):-1;
+      dlg.querySelector('.pm-find small').textContent=q?(matches.length?(hit+1)+' / '+matches.length:'결과 없음'):'';
+      if(hit>=0){matches[hit].classList.add('pm-hit');matches[hit].scrollIntoView({block:'center'});}
+    }
+    find.oninput=()=>locate(false);
+    find.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();locate(true);}};
+    dlg.querySelector('[data-next]').onclick=()=>locate(true);
+    stack.ondragover=ev=>{
+      if(!drag)return;
+      const box=body.getBoundingClientRect();
+      if(ev.clientY<box.top+95)body.scrollTop-=20;
+      else if(ev.clientY>box.bottom-45)body.scrollTop+=20;
+    };
+    const changes=()=>Array.from(groups,([categoryId,g])=>({categoryId,before:g.before,after:g.items.map(x=>x.seriesId)}))
+      .filter(c=>c.before.some((id,i)=>id!==c.after[i]));
+    const refresh=()=>{
+      const n=changes().length;save.disabled=!n||saving;
+      status.textContent=n?'변경된 대분류 '+n+'개':'변경사항 없음';
+    };
+    function paint(g){
+      g.list.innerHTML=g.items.map((item,i)=>`<li data-pos="${i}" class="${g.before[i]!==item.seriesId?'pm-changed':''}"><span class="pm-grip" draggable="true" title="드래그하여 이동" aria-hidden="true">⠿</span><span class="pm-rank">${i+1}</span><strong>${S.e(item.series)}</strong><small>${item.count}개 제품</small><button type="button" data-edge="first" title="맨 위로" aria-label="${S.e(item.series)} 맨 위로" ${i?'':'disabled'}>⇈</button><button type="button" data-move="-1" aria-label="${S.e(item.series)} 위로" ${i?'':'disabled'}>↑</button><button type="button" data-move="1" aria-label="${S.e(item.series)} 아래로" ${i+1===g.items.length?'disabled':''}>↓</button><button type="button" data-edge="last" title="맨 아래로" aria-label="${S.e(item.series)} 맨 아래로" ${i+1===g.items.length?'disabled':''}>⇊</button></li>`).join('');
+      refresh();
+    }
+    function move(g,from,to,delta){
+      if(saving||from===to||to<0||to>=g.items.length)return;
+      g.items.splice(to,0,g.items.splice(from,1)[0]);paint(g);
+      if(find.value){find.value='';locate(false);}
+      const row=g.list.children[to];
+      if(delta)(row.querySelector('[data-move="'+delta+'"]:enabled')||row.querySelector('button:enabled'))?.focus({preventScroll:true});
+      row.scrollIntoView({block:'nearest'});row.classList.add('pm-moved');
+    }
+    const clean=()=>{drag=null;stack.querySelectorAll('.pm-over,.pm-drag').forEach(n=>n.classList.remove('pm-over','pm-drag'));};
+    for(const g of groups.values()){
+      const section=document.createElement('section');
+      section.innerHTML=`<h3>${S.e(g.name)} <small>${g.items.length}개 시리즈</small></h3><ol aria-label="${S.e(g.name)}"></ol>`;
+      stack.append(section);g.list=section.querySelector('ol');paint(g);
+      g.list.onclick=ev=>{
+        const edge=ev.target.closest('[data-edge]');
+        if(edge)return move(g,Number(edge.closest('li').dataset.pos),edge.dataset.edge==='first'?0:g.items.length-1);
+        const btn=ev.target.closest('[data-move]');if(!btn)return;
+        const pos=Number(btn.closest('li').dataset.pos),delta=Number(btn.dataset.move);move(g,pos,pos+delta,delta);
+      };
+      g.list.ondragstart=ev=>{
+        if(saving||!ev.target.matches('.pm-grip'))return ev.preventDefault();
+        const row=ev.target.closest('li');drag={g,from:Number(row.dataset.pos)};
+        ev.dataTransfer.setData('text/plain',row.dataset.pos);ev.dataTransfer.effectAllowed='move';
+        ev.dataTransfer.setDragImage(row,16,20);row.classList.add('pm-drag');
+      };
+      g.list.ondragover=ev=>{
+        const row=ev.target.closest('li');if(!row||drag?.g!==g)return;
+        ev.preventDefault();ev.dataTransfer.dropEffect='move';
+        stack.querySelector('.pm-over')?.classList.remove('pm-over');row.dataset.drop=drag.from<Number(row.dataset.pos)?'below':'above';row.classList.add('pm-over');
+      };
+      g.list.ondrop=ev=>{
+        const row=ev.target.closest('li');if(!row||drag?.g!==g)return;
+        ev.preventDefault();const from=drag.from;clean();move(g,from,Number(row.dataset.pos));
+      };
+      g.list.ondragend=clean;
+    }
+    const cancel=()=>{if(!saving&&(!changes().length||window.confirm('저장하지 않은 순서 변경을 취소할까요?')))dlg.close();};
+    dlg.querySelector('[data-close]').onclick=dlg.querySelector('[data-cancel]').onclick=cancel;
+    dlg.oncancel=ev=>{ev.preventDefault();cancel();};
+    save.onclick=()=>S.run(save,async()=>{
+      const body=changes();if(!body.length||saving)return;
+      saving=true;
+      try{
+        await S.request(path,'PUT',body);
+        dlg.close();S.toast('노출순서를 저장했습니다.');await reload();
+      }catch(err){
+        if(dlg.open&&/구성이나 순서가 변경|다시 열어/.test(err.message)&&window.confirm(err.message+'\n내 변경을 버리고 최신 순서를 불러올까요?')){
+          dlg.close();return openSeriesOrder(custom,reload);
+        }
+        throw err;
+      }finally{saving=false;}
+    });
+  }
+
   S.listPage = async function (root, custom, categoriesChanged) {
     root._pmProductListScroll?.destroy();
     root._pmProductListScroll = null;
@@ -1029,7 +1182,7 @@
       page: 0,
       size: 50,
     };
-    root.innerHTML = `<section class="pms-panel"><div class="pms-panel-title"><div><h2>${custom ? "비규격" : "규격"} 제품 목록</h2><small>같은 그룹의 선택은 OR, 서로 다른 그룹은 AND 조건입니다.</small></div><div class="pms-actions">${!custom ? '<a class="pms-button primary" href="/admin/product-master/standard-test" target="_blank" rel="noopener">규격 전용 고객 테스트</a>' : ""}<a class="pms-button" href="/admin/product-master/products/new?kind=${custom ? "custom" : "standard"}">+ 제품 생성</a></div></div><div class="pms-panel-body"><p class="pms-help">${custom ? "도면은 각 실 제품에 등록합니다. 실 제품·재고에서 실제 사양별 도면을 확인·등록해 주세요." : "도면보기·도면등록에서 도형을 편집하고 여러 도면을 관리할 수 있습니다. 도면 등록 버튼을 눌러야 변경 내용이 제품에 저장됩니다."}</p><div class="pms-search-grid ${custom ? "has-count" : ""}"><label><span>제품명 검색</span><input id="pms-keyword" maxlength="160" placeholder="제품명 일부"></label><label><span>상태</span><select id="pms-status"><option value="">전체</option>${Object.entries(
+    root.innerHTML = `<section class="pms-panel"><div class="pms-panel-title"><div><h2>${custom ? "비규격" : "규격"} 제품 목록</h2><small>같은 그룹의 선택은 OR, 서로 다른 그룹은 AND 조건입니다.</small></div><div class="pms-actions"><button type="button" data-series-order>↕ 노출순서 변경</button>${!custom ? '<a class="pms-button primary" href="/admin/product-master/standard-test" target="_blank" rel="noopener">규격 전용 고객 테스트</a>' : ""}<a class="pms-button" href="/admin/product-master/products/new?kind=${custom ? "custom" : "standard"}">+ 제품 생성</a></div></div><div class="pms-panel-body"><p class="pms-help">${custom ? "도면은 각 실 제품에 등록합니다. 실 제품·재고에서 실제 사양별 도면을 확인·등록해 주세요." : "도면보기·도면등록에서 도형을 편집하고 여러 도면을 관리할 수 있습니다. 도면 등록 버튼을 눌러야 변경 내용이 제품에 저장됩니다."}</p><div class="pms-search-grid ${custom ? "has-count" : ""}"><label><span>제품명 검색</span><input id="pms-keyword" maxlength="160" placeholder="제품명 일부"></label><label><span>상태</span><select id="pms-status"><option value="">전체</option>${Object.entries(
       S.status,
     )
       .filter(([k]) => custom || k !== "DRAFT")
@@ -1142,8 +1295,13 @@
         )
         .join("");
     }
-    async function load() {
+    let lastQuery=null;
+    const orderButton=root.querySelector('[data-series-order]');
+    orderButton.onclick=()=>S.run(orderButton,()=>openSeriesOrder(custom,async()=>{if(!await load(true))S.notice("노출순서는 저장했지만 목록을 새로 불러오지 못했습니다. 다시 조회해 주세요.");}));
+    async function load(replay=false) {
       S.closeSpecPeek?.();
+      const restore=replay===true&&lastQuery;
+      if(!restore){
       if (custom) {
         filter.minActualCount = S.$("#pm-count-min", root).value
           ? Number(S.$("#pm-count-min", root).value)
@@ -1173,12 +1331,15 @@
       filter.keyword = S.$("#pms-keyword", root).value;
       filter.status = S.$("#pms-status", root).value;
       filter.size = Number(S.$("#pms-page-size", root).value);
+      }
+      const query=JSON.parse(JSON.stringify(restore?{...lastQuery,page:0}:filter));
       horizontalLeft = root._pmProductListScroll?.left ?? horizontalLeft;
       root._pmProductListScroll?.destroy();
       root._pmProductListScroll = null;
       content.innerHTML = '<div class="pms-progress"></div>';
       try {
-        const data = await S.request("/products/search", "POST", filter);
+        const data = await S.request("/products/search", "POST", query);
+        lastQuery=query;
         filter.page = data.page;
         let priceStatuses = new Map();
         if (custom && data.content.length) {

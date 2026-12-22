@@ -34,6 +34,8 @@ import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.ss.usermodel.PageMargin;
+import org.apache.poi.ss.usermodel.PrintSetup;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -301,7 +303,7 @@ public class DeliveryStatementExcelService {
             for (StatementTaskGroup taskGroup : taskGroups) {
                 byte[] workbookBytes = TYPE_SITE.equals(statementType)
                         ? buildSingleSiteStatementWorkbook(taskGroup, loginMember)
-                        : buildSingleParcelStatementWorkbook(taskGroup, loginMember);
+                        : buildSingleParcelStatementWorkbook(taskGroup, index);
 
                 String entryName = buildEntryFilename(prefix, index, taskGroup.representative());
                 zipOutputStream.putNextEntry(new ZipEntry(entryName));
@@ -365,7 +367,7 @@ public class DeliveryStatementExcelService {
         }
     }
 
-    private byte[] buildSingleParcelStatementWorkbook(StatementTaskGroup taskGroup, Member loginMember) throws IOException {
+    private byte[] buildSingleParcelStatementWorkbook(StatementTaskGroup taskGroup, int sequence) throws IOException {
         try (InputStream inputStream = new ClassPathResource(PARCEL_TEMPLATE_PATH).getInputStream();
              XSSFWorkbook workbook = new XSSFWorkbook(inputStream);
              ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
@@ -373,11 +375,14 @@ public class DeliveryStatementExcelService {
             XSSFSheet sheet = keepOnlySheet(workbook, PARCEL_SHEET_NAME);
             clearAllFormulaCells(sheet);
             clearParcelTemplateDynamicCells(sheet);
-            fillParcelSheet(sheet, taskGroup, loginMember);
-
-            workbook.setPrintArea(workbook.getSheetIndex(sheet), 1, 6, 0, 16);
             removeFormulaAndCalculationArtifacts(workbook);
-            sheet.setForceFormulaRecalculation(false);
+            List<ParcelPage> pages = parcelPages(taskGroup.orders());
+            fillParcelSheet(sheet,taskGroup,sequence,"");
+            configureParcelPrint(sheet);
+            renderParcelPages(sheet,pages);
+            workbook.setActiveSheet(0);
+            workbook.setSelectedTab(0);
+            workbook.setForceFormulaRecalculation(true);
             workbook.write(outputStream);
             return outputStream.toByteArray();
         }
@@ -574,23 +579,27 @@ public class DeliveryStatementExcelService {
     }
 
     /**
-     * 택배명세서: 한 파일 안에 보관용/출고용을 같은 값으로 채웁니다. 운송장번호와 오더ID/NO 영역은 빈칸입니다.
+     * 택배명세서: 한 파일 안에 보관용/출고용을 같은 값으로 채웁니다. 운송장번호는 비워 두고 파일 순번을 양쪽에 표시합니다.
      */
-    private void fillParcelSheet(Sheet sheet, StatementTaskGroup group, Member loginMember) {
+    private void fillParcelSheet(Sheet sheet, StatementTaskGroup group, int sequence, String itemText) {
         Order representative = group.representativeForHeader();
 
         String dateText = resolveDeliveryDate(representative).format(YMD);
         String deliveryMethodName = resolveDeliveryMethodName(representative);
-        String packingText = group.packingNeedsReview ? "확인 필요" : String.valueOf(group.packingCost);
+        String packingText = ""; // Manual material entry only. Monetary settlement is independent.
         String receiverName = resolveReceiverName(representative);
         String receiverPhone = resolveReceiverPhone(representative);
         String address = resolveDeliveryAddress(representative);
-        String itemText = buildSelectedItemText(group.orders());
         String companyName = resolveCompanyName(representative);
 
         // 가장 상단 날짜
         setCellText(sheet, 0, 2, dateText);             // C1 날짜
 
+        for(int row:new int[]{3,11}){
+            setCellText(sheet,row,1,Integer.toString(sequence));
+            applyWrappedTextStyle(sheet,row,1,Integer.toString(sequence),18,true,8,39);
+            getOrCreateCell(sheet,row,1).getCellStyle().setAlignment(HorizontalAlignment.CENTER);
+        }
         // 보관용
         setCellText(sheet, 4, 2, dateText);             // C5 발송일
         setCellText(sheet, 4, 5, "");                  // F5 운송장번호 빈칸
@@ -601,7 +610,10 @@ public class DeliveryStatementExcelService {
         setCellText(sheet, 7, 2, address);              // C8 주소
         setCellText(sheet, 8, 2, itemText);             // C9 품명
         setCellText(sheet, 9, 3, companyName);          // D10 거래처
-        setCellText(sheet, 9, 5, "");                  // F10 담당자: 출력하지 않음
+        String managers = group.orders().stream().map(Order::getTask).filter(java.util.Objects::nonNull)
+                .map(Task::getManagedBy).filter(java.util.Objects::nonNull).map(m -> text(m.getName()))
+                .filter(StringUtils::hasText).distinct().collect(java.util.stream.Collectors.joining(" / "));
+        setCellText(sheet, 9, 5, managers);            // F10 보관용에만 발주 담당자
 
         // 출고용
         setCellText(sheet, 12, 2, dateText);            // C13 발송일
@@ -614,6 +626,16 @@ public class DeliveryStatementExcelService {
         setCellText(sheet, 16, 2, itemText);            // C17 품명
 
         applyParcelOutputStyles(sheet, itemText, address);
+        for(int i:new int[]{0,8}){
+            setCellText(sheet,5+i,4,"포장재");
+            for(int r:new int[]{4+i,5+i}){
+                Cell cell=getOrCreateCell(sheet,r,5);
+                CellStyle style=cloneCellStyle(sheet.getWorkbook(),cell);
+                style.setDataFormat(sheet.getWorkbook().createDataFormat().getFormat("@"));
+                style.setLocked(false);
+                cell.setCellStyle(style);
+            }
+        }
     }
 
     private void applySiteOutputStyles(Sheet sheet, String itemText, String address, String receiverContact, String note) {
@@ -633,10 +655,188 @@ public class DeliveryStatementExcelService {
         applyWrappedTextStyle(sheet, 12, 9, note, 10, false, 34, 24.0f);            // J13 비고
     }
 
+    private record ParcelPage(String left,String right,int points) {}
+    private static final int PAGE_ROWS=14, MAX_LINES=10;
+
+    // Conservative widths in half-em units. Never split a surrogate pair.
+    private List<String> parcelLines(String value,int units){
+        List<String> lines=new ArrayList<>();
+        for(String line:value.split("\\R",-1)){
+            StringBuilder buffer=new StringBuilder();
+            int width=0;
+            for(int i=0;i<line.length();){
+                int cp=line.codePointAt(i);
+                i+=Character.charCount(cp);
+                int advance=cp==' '?6:cp>127||"WMwm@%".indexOf(cp)>=0?20:
+                        cp>='A'&&cp<='Z'?15:12;
+                if(width+advance>units*10 && width>0){
+                    lines.add(buffer.toString());
+                    buffer.setLength(0);
+                    width=0;
+                }
+                buffer.appendCodePoint(cp);
+                width+=advance;
+            }
+            lines.add(buffer.toString());
+        }
+        return lines;
+    }
+
+    // A part is normally one complete order. Only a single oversized line item
+    // may continue on another page. Preserve order even when descriptions repeat.
+    private List<ParcelPage> parcelPages(List<Order> orders){
+        List<String> parts=new ArrayList<>();
+        for(Order order:orders){
+            String value=buildSelectedItemLine(order);
+            if(!StringUtils.hasText(value))continue;
+            List<String> wide=parcelLines(value,72);
+            if(wide.size()<=MAX_LINES)parts.add(value);
+            else for(int i=0;i<wide.size();i+=MAX_LINES)
+                parts.add(String.join("\n",wide.subList(i,Math.min(i+MAX_LINES,wide.size()))));
+        }
+        if(parts.isEmpty())throw new IllegalArgumentException("택배명세서에 출력할 품목이 없습니다.");
+        List<ParcelPage> pages=new ArrayList<>();
+        for(int start=0;start<parts.size();){
+            int best=0;
+            ParcelPage chosen=null;
+            // Select the longest prefix. Ties prefer larger type and a single column.
+            for(int pt:new int[]{14,12,10}){
+                int capacity=pt==14?7:pt==12?8:MAX_LINES;
+                for(int columns=1;columns<=2;columns++){
+                    List<String> left=new ArrayList<>(),right=new ArrayList<>();
+                    int end=start;
+                    while(end<parts.size()){
+                        List<String> lines=parcelLines(parts.get(end),(columns==1?720:340)/pt);
+                        if(right.isEmpty()&&left.size()+lines.size()<=capacity)left.addAll(lines);
+                        else if(columns==2&&!left.isEmpty()&&right.size()+lines.size()<=capacity)right.addAll(lines);
+                        else break;
+                        end++;
+                    }
+                    if(end-start>best){
+                        chosen=new ParcelPage(String.join("\n",left),String.join("\n",right),pt);
+                        best=end-start;
+                    }
+                }
+            }
+            if(chosen==null)throw new IllegalStateException("택배명세서 "+(start+1)+"번째 품목의 줄바꿈을 확인해 주세요.");
+            pages.add(chosen);
+            start+=best;
+        }
+        return pages;
+    }
+
+    private CellStyle parcelStyle(Sheet sheet,Cell base,int pt,boolean bold,boolean wrap){
+        CellStyle style=cloneCellStyle(sheet.getWorkbook(),base);
+        Font font=sheet.getWorkbook().createFont();
+        font.setFontName("맑은 고딕");
+        font.setFontHeightInPoints((short)pt);
+        font.setBold(bold);
+        style.setFont(font);
+        style.setWrapText(wrap);
+        style.setShrinkToFit(!wrap);
+        style.setIndention((short)1);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        style.setAlignment(HorizontalAlignment.LEFT);
+        return style;
+    }
+
+    private void renderParcelPages(XSSFSheet sheet,List<ParcelPage> pages){
+        XSSFWorkbook book=sheet.getWorkbook();
+        // Excel's Fit To mode can override manual breaks. Use fixed scaling with
+        // one continuous active print area and an explicit break after each pair.
+        book.setPrintArea(0,1,6,3,2+PAGE_ROWS*pages.size());
+        for(int off:new int[]{0,8}){
+            sheet.getRow(6+off).setHeightInPoints(52);
+            sheet.getRow(7+off).setHeightInPoints(53);
+            sheet.getRow(8+off).setHeightInPoints(191);
+            for(int r:new int[]{4,5,6}){
+                Cell cell=getOrCreateCell(sheet,r+off,2);
+                cell.setCellStyle(parcelStyle(sheet,cell,r==6?20:11,r==6,false));
+                Cell other=getOrCreateCell(sheet,r+off,5);
+                other.setCellStyle(parcelStyle(sheet,other,11,false,false));
+            }
+            Cell addr=getOrCreateCell(sheet,7+off,2);
+            String value=addr.getStringCellValue();
+            List<String> lines=parcelLines(value,70);
+            if(lines.size()<=3)addr.setCellValue(String.join("\n",lines));
+            addr.setCellStyle(parcelStyle(sheet,addr,10,false,lines.size()<=3));
+        }
+        for(int col:new int[]{2,5}){
+            Cell cell=getOrCreateCell(sheet,9,col);
+            cell.setCellStyle(parcelStyle(sheet,cell,10,false,false));
+        }
+        sheet.getRow(9).setHeightInPoints(31);
+        sheet.getRow(10).setHeightInPoints(16);
+        // Clone the clean header before writing any item text or links.
+        for(int i=sheet.getNumMergedRegions()-1;i>=0;i--){
+            var m=sheet.getMergedRegion(i);
+            if((m.getFirstRow()==8||m.getFirstRow()==16)&&m.getFirstColumn()==2)sheet.removeMergedRegion(i);
+        }
+        var header=sheet.getMergedRegions();
+        for(int i=1;i<pages.size();i++){
+            int shift=i*PAGE_ROWS;
+            sheet.setRowBreak(shift+2);
+            for(int row=3;row<=16;row++){
+                Row original=sheet.getRow(row);
+                Row copy=sheet.createRow(row+shift);
+                copy.setHeight(original.getHeight());
+                for(int col=1;col<=6;col++){
+                    Cell source=original.getCell(col);
+                    if(source==null)continue;
+                    Cell target=copy.createCell(col);
+                    target.setCellStyle(source.getCellStyle());
+                    if(source.getCellType()==CellType.STRING)target.setCellValue(source.getStringCellValue());
+                    if(source.getCellType()==CellType.NUMERIC)target.setCellValue(source.getNumericCellValue());
+                }
+            }
+            for(var m:header)if(m.getFirstRow()>=3&&m.getLastRow()<=16)
+                sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(
+                    shift+m.getFirstRow(),shift+m.getLastRow(),m.getFirstColumn(),m.getLastColumn()));
+        }
+        Map<Integer,CellStyle> styles=new LinkedHashMap<>();
+        CellStyle input=cloneCellStyle(book,getOrCreateCell(sheet,4,5));
+        input.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LEMON_CHIFFON.getIndex());
+        input.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+        for(int i=0;i<pages.size();i++){
+            ParcelPage page=pages.get(i);
+            boolean two=!page.right().isEmpty();
+            for(int off:new int[]{i*PAGE_ROWS,i*PAGE_ROWS+8}){
+                if(pages.size()>1)setCellText(sheet,3+off,2,"택배 출고 명세서  ("+(i+1)+"/"+pages.size()+")");
+                for(int r:new int[]{4,5}){
+                    Cell cell=getOrCreateCell(sheet,r+off,5);
+                    if(off==0)cell.setCellStyle(input);
+                    else{
+                        String ref="$F$"+(r+1);
+                        cell.setCellFormula("IF("+ref+"=\"\",\"\","+ref+")");
+                    }
+                }
+                int row=8+off;
+                for(int col:new int[]{2,4}){
+                    if(col==4&&!two)continue;
+                    int last=col==2&&two?3:6;
+                    sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(row,row,col,last));
+                    Cell cell=getOrCreateCell(sheet,row,col);
+                    CellStyle style=styles.computeIfAbsent(page.points(),pt->{
+                        CellStyle result=parcelStyle(sheet,cell,pt,pt>=12,true);
+                        result.setBorderTop(BorderStyle.THIN);
+                        result.setBorderBottom(BorderStyle.THIN);
+                        result.setBorderLeft(BorderStyle.THIN);
+                        result.setBorderRight(BorderStyle.THIN);
+                        return result;
+                    });
+                    cell.setCellStyle(style);
+                    cell.setCellValue(col==2?page.left():page.right());
+                }
+            }
+        }
+        sheet.setActiveCell(new org.apache.poi.ss.util.CellAddress("F5"));
+        book.getCreationHelper().createFormulaEvaluator().evaluateAll();
+    }
+
     private void applyParcelOutputStyles(Sheet sheet, String itemText, String address) {
         prepareParcelSheetLayout(sheet);
         applyBorderToRange(sheet, 0, 1, 0, 2);           // 상단 날짜 영역
-        applyBorderToRange(sheet, 3, 1, 9, 6);           // 보관용 B4:G10
+        applyBorderToRange(sheet, 3, 1, 8, 6);           // 보관용 B4:G10
         applyBorderToRange(sheet, 11, 1, 16, 6);         // 출고용 B12:G17
 
         applyWrappedTextStyle(sheet, 7, 2, address, 10, false, 44, 32.0f);          // C8 주소
@@ -660,13 +860,70 @@ public class DeliveryStatementExcelService {
         setColumnWidth(sheet, 11, 20);  // L
     }
 
+    private void configureParcelPrint(Sheet sheet) {
+        // B4:G10 archive, row 11 cut line, B12:G17 shipping. Exclude the old date header.
+
+        sheet.setFitToPage(false);
+        sheet.setAutobreaks(true);
+        sheet.setHorizontallyCenter(true);
+        sheet.setVerticallyCenter(true);
+        sheet.setPrintGridlines(false);
+        sheet.setDisplayGridlines(false);
+        for (int row : sheet.getRowBreaks()) sheet.removeRowBreak(row);
+        for (int col : sheet.getColumnBreaks()) sheet.removeColumnBreak(col);
+        PrintSetup ps=sheet.getPrintSetup();
+        ps.setPaperSize(PrintSetup.A4_PAPERSIZE);
+        ps.setLandscape(false);
+        ps.setFitWidth((short)1);
+        ps.setFitHeight((short)0);
+        ps.setScale((short)82);
+        for (PageMargin margin : new PageMargin[]{PageMargin.LEFT,PageMargin.RIGHT,PageMargin.TOP,PageMargin.BOTTOM})
+            sheet.setMargin(margin,0.24);
+        sheet.setMargin(PageMargin.HEADER,0);
+        sheet.setMargin(PageMargin.FOOTER,0);
+        for(int offset:new int[]{0,8}){
+            sheet.getRow(3+offset).setHeightInPoints(39);
+            sheet.getRow(4+offset).setHeightInPoints(30);
+            sheet.getRow(5+offset).setHeightInPoints(30);
+            String name=getOrCreateCell(sheet,6+offset,2).getStringCellValue();
+            applyWrappedTextStyle(sheet,6+offset,2,name,20,true,8,46);
+            Row items=sheet.getRow(8+offset);
+            items.setHeightInPoints(Math.max(158,items.getHeightInPoints()));
+            Cell badge=getOrCreateCell(sheet,3+offset,6);
+            badge.setCellValue(offset==0?"보관용":"출고용");
+            CellStyle style=cloneCellStyle(sheet.getWorkbook(),badge);
+            style.setAlignment(HorizontalAlignment.CENTER);
+            style.setVerticalAlignment(VerticalAlignment.CENTER);
+            style.setFillForegroundColor((offset==0?org.apache.poi.ss.usermodel.IndexedColors.LIGHT_GREEN:
+                    org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW).getIndex());
+            style.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+            badge.setCellStyle(style);
+        }
+        // A single private line above the cut. Avoid printing any metadata on the lower copy.
+        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(9,9,2,3));
+        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(9,9,5,6));
+        String company=getOrCreateCell(sheet,9,3).getStringCellValue();
+        String manager=getOrCreateCell(sheet,9,5).getStringCellValue();
+        setCellText(sheet,9,3,"");
+        setCellText(sheet,9,2,"거래처 : "+company);
+        setCellText(sheet,9,4,"");
+        setCellText(sheet,9,5,"담당자 : "+manager);
+        for(int col:new int[]{2,5}){
+            Cell value=getOrCreateCell(sheet,9,col);
+            applyWrappedTextStyle(sheet,9,col,value.getStringCellValue(),10,false,16,26);
+        }
+        getOrCreateCell(sheet,10,1).getRow().setHeightInPoints(16);
+        for(int col=1;col<=6;col++){
+            Cell cut=getOrCreateCell(sheet,10,col);
+            CellStyle style=cloneCellStyle(sheet.getWorkbook(),cut);
+            style.setBorderTop(BorderStyle.DASHED);
+            cut.setCellStyle(style);
+        }
+    }
+
     private void prepareParcelSheetLayout(Sheet sheet) {
-        setColumnWidth(sheet, 1, 14);   // B: 라벨
-        setColumnWidth(sheet, 2, 42);   // C: 받는분/주소/품명
-        setColumnWidth(sheet, 3, 22);   // D: 거래처
-        setColumnWidth(sheet, 4, 14);   // E: 라벨
-        setColumnWidth(sheet, 5, 22);   // F: 전화번호/포장
-        setColumnWidth(sheet, 6, 13);   // G: 보관용/출고용
+        int[] widths={14,23,17,15,17,12};
+        for(int i=0;i<widths.length;i++)setColumnWidth(sheet,i+1,widths[i]);
     }
 
     private void setColumnWidth(Sheet sheet, int columnIndex, int widthCharacters) {

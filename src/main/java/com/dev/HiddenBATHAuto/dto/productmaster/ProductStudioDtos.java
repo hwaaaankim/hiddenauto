@@ -725,7 +725,14 @@ public final class ProductStudioDtos {
       List<String> errors,
       boolean complete) {}
 
-  public record Issue(String severity, String code, String location, String message, String target) {
+  public record BranchDetail(long occurrences, String example, List<String> ruleKeys, String sourceKey) {}
+
+  public record Issue(String severity, String code, String location, String message, String target,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+      BranchDetail detail) {
+    public Issue(String severity, String code, String location, String message, String target) {
+      this(severity, code, location, message, target, null);
+    }
     public Issue(String severity, String code, String location, String message) {
       this(severity, code, location, message, null);
     }

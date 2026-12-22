@@ -19,8 +19,9 @@ public class ProductSeriesPresentationService {
   private final ProductSeriesPresentationRepository repository;
   private final ProductAttributeValueRepository values;
   private final jakarta.persistence.EntityManager entityManager;
-  public record Edit(Long categoryValueId, Long seriesValueId, BigDecimal price, String suffix, Long version) {}
-  public record View(Long categoryValueId, Long seriesValueId, String categoryKey, String seriesKey, BigDecimal price, String suffix, long version) {}
+  private final ProductStudioJson json;
+  public record Edit(Long categoryValueId, Long seriesValueId, BigDecimal price, String suffix, Long version, List<String> sizes) {}
+  public record View(Long categoryValueId, Long seriesValueId, String categoryKey, String seriesKey, BigDecimal price, String suffix, long version, List<String> sizes) {}
   public List<View> all() {
     var rows = repository.findAll();
     Set<Long> ids = new HashSet<>();
@@ -28,7 +29,7 @@ public class ProductSeriesPresentationService {
     if (ids.isEmpty()) return List.of();
     Map<Long,ProductAttributeValue> options = values.findAllWithGroupByIdIn(ids).stream().collect(Collectors.toMap(ProductAttributeValue::getId,v->v));
     return rows.stream().filter(row -> options.containsKey(row.getCategoryValueId()) && options.containsKey(row.getSeriesValueId()))
-        .map(row -> new View(row.getCategoryValueId(),row.getSeriesValueId(),options.get(row.getCategoryValueId()).getValueCode(),options.get(row.getSeriesValueId()).getValueCode(),row.getPrice(),row.getSuffix(),row.getRowVersion())).toList();
+        .map(row -> new View(row.getCategoryValueId(),row.getSeriesValueId(),options.get(row.getCategoryValueId()).getValueCode(),options.get(row.getSeriesValueId()).getValueCode(),row.getPrice(),row.getSuffix(),row.getRowVersion(),json.list(row.getAvailableSizesJson(),String.class))).toList();
   }
   public Map<String,View> index() {
     // Showroom paths use numeric option IDs, including in the series detail response.
@@ -60,6 +61,17 @@ public class ProductSeriesPresentationService {
         throw new IllegalStateException("다른 관리자가 대표가격을 변경했습니다. 화면을 새로 열어 확인해 주세요.");
       ProductSeriesPresentation row = existing.orElseGet(ProductSeriesPresentation::new);
       row.setCategoryValueId(edit.categoryValueId()); row.setSeriesValueId(edit.seriesValueId());
+      // Missing on older price-only requests. An explicit empty array clears the sizes.
+      if(edit.sizes()!=null) {
+        Set<String> sizes=new LinkedHashSet<>();
+        for(String raw:edit.sizes()){
+          String size=raw==null?"":raw.strip();
+          if(size.isBlank() || size.codePointCount(0,size.length())>80 || size.codePoints().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException(category.getCustomerLabel()+" / "+series.getCustomerLabel()+" 가능사이즈는 줄바꿈 없이 1~80자로 입력해 주세요.");
+          if(!sizes.add(size))throw new IllegalArgumentException(series.getCustomerLabel()+"의 가능사이즈 ["+size+"]가 중복되었습니다.");
+        }
+        row.setAvailableSizesJson(sizes.isEmpty()?null:json.write(sizes));
+      }
       row.setPrice(edit.price()); row.setSuffix(suffix); row.setUpdatedBy(actor); row.setUpdatedAt(LocalDateTime.now());
       repository.save(row);
     }

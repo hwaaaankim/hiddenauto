@@ -21,7 +21,8 @@ public final class ProductDiagramEngine {
     if (p.diagrams().size() > 100) return List.of(new Issue("ERROR", "DIAGRAM", "도면 응답", "도면 질문은 최대 100개입니다."));
     for (var e : p.diagrams().entrySet()) {
       try { config(p, e.getKey(), e.getValue()); }
-      catch (IllegalArgumentException ex) { issues.add(new Issue("ERROR", "DIAGRAM", "도면 응답", ex.getMessage(), e.getKey())); }
+      catch (IllegalArgumentException ex) { issues.add(new Issue("ERROR", "DIAGRAM", p.questions().stream().filter(q -> q.key().equals(e.getKey()))
+          .map(ProductStudioEngine::label).findFirst().orElse("도면 응답"), ex.getMessage(), e.getKey())); }
     }
     return issues;
   }
@@ -108,7 +109,7 @@ public final class ProductDiagramEngine {
   public static int max(Dimension d) { return d.max() - (d.maxInclusive()?0:1); }
   public static int min(Dimension d,int step) { return ((min(d)+step-1)/step)*step; }
   public static int max(Dimension d,int step) { return (max(d)/step)*step; }
-  private static int value(Ref r,Map<String,Answer> answers) {
+  static int value(Ref r,Map<String,Answer> answers) {
     Answer a=answers.get(r.questionKey()); Object n=a==null || a.fields()==null?null:a.fields().get(r.fieldKey());
     require(n!=null,"도면 크기에 필요한 앞 질문의 숫자 답변이 없습니다. 분기와 입력값을 확인해 주세요.");
     try { int i=new BigDecimal(n.toString()).intValueExact();size(i);long adjusted=(long)i+r.offset();require(adjusted>0 && adjusted<=MAX_SIZE,"도면 가감 후 치수는 1~1,000,000mm여야 합니다. 기준 "+i+"mm / 가감 "+r.offset()+"mm");return (int)adjusted; }
@@ -166,6 +167,15 @@ public final class ProductDiagramEngine {
     return refs;
   }
   public static List<String> path(Config c,List<Field> shown,Map<String,Answer> preceding,Set<String> hiddenFields) {
+    try {return path(c,shown,preceding,hiddenFields,new ArrayList<>());}
+    catch(FillCoverage.Pending ex){return List.of(ex.getMessage());}
+  }
+  static List<String> path(Config c,List<Field> shown,Map<String,Answer> preceding,Set<String> hiddenFields,
+      List<String> oversizedAxes) {
+    return path(c,shown,preceding,hiddenFields,oversizedAxes,List.of());
+  }
+  static List<String> path(Config c,List<Field> shown,Map<String,Answer> preceding,Set<String> hiddenFields,
+      List<String> oversizedAxes,List<ProductStudioConstraints.Bound> sums) {
     try {
       int w=value(c.width(),preceding),h=value(c.height(),preceding);
       Set<String> allowed=shown.stream().map(Field::key).collect(Collectors.toSet());
@@ -173,16 +183,101 @@ public final class ProductDiagramEngine {
           && list(v.conditions()).stream().noneMatch(k -> hiddenFields.contains(k.groupKey()+":"+k.fieldKey()))).toList();
       if(active.isEmpty())return List.of("현재 경로에서 생성할 도형이 없습니다. 도형 표시 조건과 입력묶음 분기를 확인해 주세요.");
       boolean possible=false;List<String> oversized=new ArrayList<>();
+      // A horizontal/vertical line through an exact rectangular tiling must be
+      // covered by a sum of legal edge lengths. Only reject a proven impossibility.
+      boolean fill=oversizedAxes!=null && "FILL".equals(c.mode());
+      // Constructive certificate: every row is one full-height rectangle.
+      // Only skip the solver if the exact count satisfies all displayed bounds.
+      boolean strip=fill&&sums.isEmpty();
+      if(strip)for(Field f:shown)if(f.min()!=null&&f.min().signum()>0){strip=false;break;}
+      if(strip)for(Variant v:active){
+        if(!"REFERENCE".equals(v.height().mode())||!c.height().equals(v.height().source())
+            ||"REFERENCE".equals(v.width().mode())){strip=false;break;}
+      }
+      if(strip)for(Variant v:active){
+        int unit="FIXED".equals(v.width().mode())?v.width().value():v.sizeStep();
+        int lo="FIXED".equals(v.width().mode())?unit:min(v.width(),unit);
+        int hi="FIXED".equals(v.width().mode())?unit:max(v.width(),unit);
+        int count=(w+hi-1)/hi;
+        if(w%unit==0&&count<=MAX_ITEMS&&count<=w/lo){
+          for(Field f:shown)if(f.key().equals(v.fieldKey())&&
+              (f.max()==null||f.max().compareTo(BigDecimal.valueOf(count))>=0))return List.of();
+        }
+      }
+      List<Edge> widths=fill?new ArrayList<>():null, heights=fill?new ArrayList<>():null;
+      List<FillCoverage.Tile> tiles=fill?new ArrayList<>():null;
       for(Variant v:active) {
         int vw="RANGE".equals(v.width().mode())?min(v.width(),v.sizeStep()):"FIXED".equals(v.width().mode())?v.width().value():value(v.width().source(),preceding);
         int vh="RANGE".equals(v.height().mode())?min(v.height(),v.sizeStep()):"FIXED".equals(v.height().mode())?v.height().value():value(v.height().source(),preceding);
-        if(vw<=w && vh<=h)possible=true;
-        else oversized.add("["+v.name()+"] 최소 허용 "+vw+" × "+vh+"mm");
+        if(vw<=w && vh<=h) {
+          possible=true;
+          if(fill) {
+            tiles.add(new FillCoverage.Tile(FillCoverage.side(v.width(),v.sizeStep(),vw),FillCoverage.side(v.height(),v.sizeStep(),vh),v.fieldKey()));
+            widths.add(edge(v.width(),vw,v.sizeStep()));
+            heights.add(edge(v.height(),vh,v.sizeStep()));
+          }
+        }
+        else {
+          if (oversizedAxes != null) oversizedAxes.add(v.key()+":"+(vw>w?"W":"")+(vh>h?"H":""));
+          oversized.add("["+v.name()+"] 최소 허용 "+vw+" × "+vh+"mm");
+        }
       }
       if(!possible)return List.of("배치 영역 "+w+" × "+h+"mm에 들어가는 도형이 없습니다. "+String.join(" / ",oversized)+". 도형의 가로·높이 제한 또는 앞 질문의 치수와 가감값을 확인해 주세요.");
+      if(fill) {
+        List<String> failures=new ArrayList<>();
+        checkSpan("가로",w,widths,failures);
+        checkSpan("높이",h,heights,failures);
+        if(failures.isEmpty()){
+          String failure=FillCoverage.check(w,h,tiles);
+          if(failure==null)failure=FillCoverage.quantities(w,h,tiles,shown,sums);
+          if(failure!=null)failures.add(failure);
+        }
+        return failures;
+      }
       return List.of();
     } catch(IllegalArgumentException ex){return List.of(ex.getMessage());}
   }
+  private record Edge(int min,int max,int step) {}
+  private static Edge edge(Dimension dimension,int lo,int step) {
+    return "RANGE".equals(dimension.mode())?new Edge(lo,max(dimension,step),step):new Edge(lo,lo,lo);
+  }
+  private static int gcd(int a,int b){while(b!=0){int r=a%b;a=b;b=r;}return a;}
+  private static void checkSpan(String axis,int span,List<Edge> edges,List<String> errors){
+    int divisor=0,largest=0;
+    for(Edge e:edges){
+      int first=(span+e.max()-1)/e.max();
+      if(span%e.step()==0 && first<=MAX_ITEMS && first<=span/e.min())return;
+      divisor=gcd(divisor,e.step());
+      largest=Math.max(largest,e.max());
+    }
+    boolean impossible=span%divisor!=0 || (long)largest*MAX_ITEMS<span;
+    // Sliding window per residue class. Minimum number of tiles to attain each length.
+    if(!impossible && (long)edges.size()*span/divisor<=200_000){
+      int end=span/divisor;
+      int[] cost=new int[end+1];
+      Arrays.fill(cost,MAX_ITEMS+1);cost[0]=0;
+      int[] queue=new int[end+1];
+      for(Edge e:edges) {
+        int step=e.step()/divisor,lo=e.min()/divisor,hi=e.max()/divisor;
+        for(int residue=0;residue<step && residue+lo<=end;residue++){
+          int head=0,tail=0;
+          for(int x=residue+lo;x<=end;x+=step){
+            int start=x-lo;
+            while(head<tail && queue[head]<x-hi)head++;
+            while(head<tail && cost[queue[tail-1]]>=cost[start])tail--;
+            queue[tail++]=start;
+            cost[x]=Math.min(cost[x],1+cost[queue[head]]);
+          }
+        }
+        if(cost[end]<=MAX_ITEMS)return;
+      }
+      impossible=true;
+    }
+    if(impossible)errors.add("꽉 채우기 · "+axis+" "+span+"mm를 현재 도형의 허용 치수 합으로 만들 수 없습니다. "
+        +"공통 단위 "+divisor+"mm, 한 도형 최대 "+largest+"mm, 배치 최대 "+MAX_ITEMS+"개입니다. "
+        +"원본 "+axis+"의 간격·가감값 또는 도형별 최소·최대와 조정 단위를 확인하세요.");
+  }
+
   /** Actual layout is authoritative. Submitted counts and submitted definition snapshots are ignored. */
   public static Answer answer(Process p,Question q,List<Field> shown,Map<String,Answer> preceding,Answer raw,Set<String> hiddenFields) {
     Config c=p.diagrams().get(q.key());

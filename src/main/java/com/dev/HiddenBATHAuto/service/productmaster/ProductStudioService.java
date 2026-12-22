@@ -32,6 +32,7 @@ public class ProductStudioService {
   private final ProductFaqTopicRepository faqTopics;
   private final ProductMasterRepository products;
   private final ProductComponentRepository components;
+  private final SeriesOrderService seriesOrder;
   private final ProductAttributeValueRepository values;
   private final ProductStudioAttributeService attributes;
   private final ProductStudioAssetService assets;
@@ -357,7 +358,7 @@ public class ProductStudioService {
     return result;
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public List<Long> register(RegisterRequest request, String actor) {
     if (request == null || list(request.rows()).isEmpty() || request.rows().size() > MAX_GENERATE)
       throw new IllegalArgumentException("등록할 미리보기 항목을 선택해 주세요.");
@@ -456,6 +457,7 @@ public class ProductStudioService {
       ids.add(p.getId());
     }
     products.flush();
+    seriesOrder.synchronize(plan.custom());
     return ids;
   }
 
@@ -598,24 +600,24 @@ public class ProductStudioService {
         dependencies.removedRules(), dependencies.removedNumberCases(), dependencies.removedLimits(), dependencies.removedNotices());
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView copyProduct(Long id, String name, List<Variant> fixed, String actor) {
     return copyProduct(id, name, fixed, null, null, false, actor);
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView copyProduct(Long id, String name, List<Variant> fixed,
       List<Long> includedGroupIds, Long sourceVersion, String actor) {
     return copyProduct(id, name, fixed, includedGroupIds, sourceVersion, false, actor);
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView copyProduct(Long id, String name, List<Variant> fixed,
       List<Long> includedGroupIds, Long sourceVersion, boolean copyPricing, String actor) {
     return copyProduct(id, name, fixed, includedGroupIds, sourceVersion, true, true, copyPricing, true, actor);
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView copyProduct(Long id, String name, List<Variant> fixed,
       List<Long> includedGroupIds, Long sourceVersion, boolean copyOptions, boolean copyBranches,
       boolean copyPricing, boolean copyTestAnswers, String actor) {
@@ -623,7 +625,7 @@ public class ProductStudioService {
         copyPricing, copyTestAnswers, null, actor);
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView copyProduct(Long id, String name, List<Variant> fixed,
       List<Long> includedGroupIds, Long sourceVersion, boolean copyOptions, boolean copyBranches,
       boolean copyPricing, boolean copyTestAnswers, Map<Long,List<Long>> members, String actor) {
@@ -697,6 +699,7 @@ public class ProductStudioService {
     }
     if (copyPricing) pricing.getObject().copySelectedPricingToNewProduct(source, p, retainedProcess, copyTestAnswers, actor);
     products.flush();
+    seriesOrder.synchronize(true);
     return view(p, true);
   }
 
@@ -909,6 +912,12 @@ public class ProductStudioService {
         (root, query, b) -> {
           List<jakarta.persistence.criteria.Predicate> where = new ArrayList<>();
           where.add(b.equal(root.get("nonStandard"), filter.nonStandard()));
+          if (ProductMaster.class.equals(query.getResultType())) {
+            var ordered=query.from(ProductDisplayOrder.class);
+            where.add(b.equal(root.get("id"),ordered.get("id")));
+            query.orderBy(b.asc(ordered.get("categorySort")),b.asc(ordered.get("categoryId")),
+                b.asc(ordered.get("position")),b.desc(root.get("id")));
+          }
           if (filter.minActualCount() != null || filter.maxActualCount() != null) {
             var count = query.subquery(Long.class);
             var child = count.from(ProductActual.class);
@@ -1010,11 +1019,11 @@ public class ProductStudioService {
         };
     int page = Math.max(0, filter.page());
     var result =
-        products.findAll(spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
+        products.findAll(spec, PageRequest.of(page, size));
     if (page > 0 && result.getTotalPages() <= page) {
       page = Math.max(0, result.getTotalPages() - 1);
       result =
-          products.findAll(spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
+          products.findAll(spec, PageRequest.of(page, size));
     }
     return new ProductPage(
         result.getContent().stream().map(p -> view(p, false)).toList(),
@@ -1024,7 +1033,7 @@ public class ProductStudioService {
         size);
   }
 
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ProductView update(Long id, ProductEdit edit, String actor) {
     if (edit == null) throw new IllegalArgumentException("제품 수정 정보가 필요합니다.");
     ProductMaster p =
@@ -1167,6 +1176,7 @@ public class ProductStudioService {
     p.setUpdatedAt(LocalDateTime.now());
     assets.attach("PRODUCT", id, edit.assetIds(), actor);
     products.flush();
+    seriesOrder.synchronize(p.isNonStandard());
     categoryMembers.save(id,edit.categoryMembers() == null ? categoryMembers.assigned(id) : edit.categoryMembers());
     if (compositionReview != null && p.getStatus() == ProductMasterStatus.DRAFT && processChanged
         && !compositionReview.processRequired())

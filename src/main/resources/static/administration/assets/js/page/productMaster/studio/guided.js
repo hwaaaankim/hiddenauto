@@ -1,17 +1,8 @@
 (function (S) {
   "use strict";
   const nm = (q) => q?.labels?.customer || "삭제된 질문",
-    err = (v) =>
-      v.issues
-        .filter((i) => i.severity === "ERROR")
-        .map(
-          (i) =>
-            i.location +
-            ": " +
-            i.message +
-            (S.errorAdvice(i.message, i.code, i.location) ? "\n" + S.errorAdvice(i.message, i.code, i.location) : ""),
-        )
-        .join("\n");
+    err = (v) => S.branchErrorText(v, displayed.has(v)),
+    displayed = new WeakSet();
   const checks = (xs, sel, tag) =>
     xs
       .map(
@@ -144,21 +135,23 @@
       );
       const el = S.$("#pm-validation", root);
       if (el && !S.$$("dialog[open]").length) {
-        el.innerHTML = `<p class="pms-help" role="status">${v.valid && v.exhaustive ? "검증 통과" : "수정 필요"} · ${v.scenarios}개 경로</p>${v.issues
+        displayed.add(v);
+        el.innerHTML = `<p class="pms-help" role="status">${v.valid && v.exhaustive ? "검증 통과" : "수정 필요"} · 완료된 대표 경로 ${v.scenarios}개 · 표시 항목 ${v.issues.length}개</p>${v.issues
           .map((i, index) => {
             const question = test.questions.find(
-              (q) => (q.key === i.target || nm(q) === i.location || q.key === i.location) && !S.isBase(S.group(q.groupId)),
+              (q) => (i.target ? q.key === i.target : nm(q) === i.location || q.key === i.location) && !S.isBase(S.group(q.groupId) || {}),
             );
+            const source = test.questions.find(q => q.key === i.detail?.sourceKey && !q.fixed);
             const relatedLimits = (test.inputLimits || []).filter((l) => l.name === i.location || i.message.includes("[" + l.name + "]"));
             const relatedNotices = i.code === "INPUT_NOTICE" ? test.questions.filter((q) => q.key === i.location) : [];
             const rules = test.rules.filter(
-              (r) =>
+              (r) => i.detail?.ruleKeys?.length ? i.detail.ruleKeys.includes(r.key) :
                 r.name === i.location ||
                 i.message.includes("[" + r.name) ||
                 i.message.includes(r.name + "]") ||
                 i.message.includes(" / " + r.name),
             );
-            return `<article class="pm-validation-issue ${i.severity === "ERROR" ? "pms-error" : ""}"><strong>${S.e(i.location)} · ${i.severity === "ERROR" ? "수정 필요" : "확인"}</strong><p>${S.e(i.message)}</p>${S.errorAdvice(i.message, i.code, i.location) ? `<p class="pm-fix-example">${S.e(S.errorAdvice(i.message, i.code, i.location))}</p>` : ""}<div class="pms-actions">${question ? `<button data-fix-question="${S.e(question.key)}">${S.e(nm(question))} 답변 수정</button>` : ""}${question && i.code === "UNREACHABLE_QUESTION" ? `<button data-fix-visibility="${S.e(question.key)}">이 질문의 표시 분기 확인</button>` : ""}${rules.map((r) => `<button data-fix-rule="${S.e(r.key)}">${S.e(r.name)} 연결 ${readOnly ? "조회" : "수정"}</button>`).join("")}${relatedLimits.map((l) => `<button data-fix-limit="${S.e(l.targetKey)}">${S.e(l.name)} 입력제한 ${readOnly ? "조회" : "수정"}</button>`).join("")}${relatedNotices.map((q) => `<button data-fix-notice="${S.e(q.key)}">조건별 안내 ${readOnly ? "조회" : "수정"}</button>`).join("")}</div></article>`;
+            return `<article class="pm-validation-issue ${i.severity === "ERROR" ? "pms-error" : ""}"><strong>${S.e(i.location)} · ${i.severity === "ERROR" ? "수정 필요" : "확인"}</strong>${S.branchIssueHtml(i)}<div class="pms-actions">${source && !readOnly ? `<button type="button" data-fix-question="${S.e(source.key)}">${S.e(nm(source))} 원본 수정</button>` : ""}${question ? `<button data-fix-question="${S.e(question.key)}">${S.e(nm(question))} 답변 수정</button>` : ""}${question && i.code === "UNREACHABLE_QUESTION" ? `<button data-fix-visibility="${S.e(question.key)}">이 질문의 표시 분기 확인</button>` : ""}${rules.map((r) => `<button data-fix-rule="${S.e(r.key)}">${S.e(r.name)} 연결 ${readOnly ? "조회" : "수정"}</button>`).join("")}${relatedLimits.map((l) => `<button data-fix-limit="${S.e(l.targetKey)}">${S.e(l.name)} 입력제한 ${readOnly ? "조회" : "수정"}</button>`).join("")}${relatedNotices.map((q) => `<button data-fix-notice="${S.e(q.key)}">조건별 안내 ${readOnly ? "조회" : "수정"}</button>`).join("")}</div></article>`;
           })
           .join("")}`;
         S.$$("[data-fix-visibility]", el).forEach(button => button.onclick = () => visibility(process.questions.find(q => q.key === button.dataset.fixVisibility)));
@@ -191,8 +184,8 @@
     async function validateStructure(test = process, allowIncomplete = false) {
       const result = await S.request("/products/" + p.id + "/validate-structure", "POST", test);
       if (!allowIncomplete) return result;
-      const remaining = result.issues.filter((issue) => !(issue.code === "QUESTION" && test.questions.some((q) => nm(q) === issue.location && !ready(q))));
-      return { ...result, issues: remaining, valid: remaining.every((issue) => issue.severity !== "ERROR") };
+      const remaining = result.issues.filter((issue) => !(issue.code === "QUESTION" && test.questions.some((q) => (issue.target ? q.key === issue.target : nm(q) === issue.location) && !ready(q))));
+      return { ...result, issues: remaining, valid: result.exhaustive && remaining.every((issue) => issue.severity !== "ERROR" && issue.code !== "ISSUE_LIMIT") };
     }
     async function save(publish) {
       if (readOnly) throw Error(lockMessage);
@@ -379,8 +372,8 @@
       S.$("#pm-validate", root)?.addEventListener("click", (e) =>
         S.run(e.currentTarget, async () => {
           const v = await validate();
-          if (!v.valid)
-            S.$("#pm-validation", root).scrollIntoView({ block: "center" });
+          if (!v.valid || !v.exhaustive)
+            S.$("#pm-validation", root).scrollIntoView({ block: "start" });
         }),
       );
       S.$("#pm-publish", root)?.addEventListener("click", (e) =>
@@ -1131,7 +1124,7 @@
               test.rules = test.rules.filter((x) => x.key !== r.key);
               test.rules.push(r);
               const v = await validateStructure(test);
-              if (!v.valid) throw Error(err(v));
+              if (!v.valid || !v.exhaustive) throw Error(err(v));
               process = test;
               dirty();
               d.close();

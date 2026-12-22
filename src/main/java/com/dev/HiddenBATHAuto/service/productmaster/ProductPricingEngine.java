@@ -659,16 +659,18 @@ public final class ProductPricingEngine {
   }
 
   private static int matchingIndex(Axis axis, BigDecimal value) {
-    if (lowerAxis(axis)) {
-      for (int i = axis.headers().size() - 1; i >= 0; i--) {
-        int compare = value.compareTo(axis.headers().get(i));
-        if (compare > 0 || compare == 0 && axis.operatorAt(i) == Threshold.GE) return i;
-      }
-    } else for (int i = 0; i < axis.headers().size(); i++) {
-      int compare = value.compareTo(axis.headers().get(i));
-      if (compare < 0 || compare == 0 && axis.operatorAt(i) == Threshold.LE) return i;
+    // validateAxis requires strictly increasing headers and a single direction.
+    // Only the equal header can change sides when a column overrides inclusion.
+    boolean lower = lowerAxis(axis);
+    int lo=0, hi=axis.headers().size();
+    while (lo<hi) {
+      int mid=(lo+hi)>>>1;
+      int cmp=value.compareTo(axis.headers().get(mid));
+      boolean right=cmp>0 || (cmp==0 && (lower ? axis.operatorAt(mid)==Threshold.GE
+                                                 : axis.operatorAt(mid)!=Threshold.LE));
+      if (right) lo=mid+1; else hi=mid;
     }
-    return -1;
+    return lower ? lo-1 : lo==axis.headers().size() ? -1 : lo;
   }
 
   public static int index(Axis axis, BigDecimal value) {

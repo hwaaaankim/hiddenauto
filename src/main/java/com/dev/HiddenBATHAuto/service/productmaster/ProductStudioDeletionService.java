@@ -33,6 +33,7 @@ public class ProductStudioDeletionService {
       Pattern.compile("\"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\"");
 
   private final ProductMasterRepository products;
+  private final SeriesOrderService seriesOrder;
   private final ProductActualRepository actuals;
   private final ProductStudioAssetService assets;
   private final EntityManager entityManager;
@@ -152,6 +153,7 @@ public class ProductStudioDeletionService {
       products.delete(product);
     }
     products.flush();
+    locked.stream().map(p->p.isNonStandard()).distinct().sorted().forEach(seriesOrder::synchronize);
     assets.deleteUnusedInputs(inputIds);
     return new DeleteResult(locked.size(), deletedActuals, deletedStock);
   }

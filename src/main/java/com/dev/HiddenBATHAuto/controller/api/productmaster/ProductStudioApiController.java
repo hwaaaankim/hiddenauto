@@ -27,6 +27,16 @@ public class ProductStudioApiController {
   private final ProductOrderCompanyService orderCompanies;
   private final ProductStorefrontService storefront;
   private final ProductSeriesPresentationService seriesPresentations;
+  private final SeriesOrderService seriesOrder;
+  @GetMapping("/series-order")
+  public ApiResponse<?> seriesOrder(@RequestParam("custom") boolean custom) {
+    return ApiResponse.ok(seriesOrder.list(custom));
+  }
+  @PutMapping("/series-order")
+  public ApiResponse<?> saveSeriesOrder(@RequestParam("custom") boolean custom,
+      @RequestBody List<SeriesOrderService.Change> changes) {
+    return ApiResponse.ok(seriesOrder.save(custom,changes));
+  }
   @GetMapping("/series-presentations")
   public ApiResponse<?> seriesPresentations() { return ApiResponse.ok(seriesPresentations.all()); }
   @PutMapping("/series-presentations")

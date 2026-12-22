@@ -16,6 +16,7 @@ public class ProductSeriesPresentation {
   @Column(name = "series_value_id", nullable = false) private Long seriesValueId;
   @Column(name = "display_price", precision = 15, scale = 0) private BigDecimal price;
   @Column(name = "price_suffix", length = 30) private String suffix;
+  @Column(name = "available_sizes_json", columnDefinition="LONGTEXT") private String availableSizesJson;
   @Column(name = "updated_by", nullable = false, length = 100) private String updatedBy;
   @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt;
   @Version @Column(name = "row_version", nullable = false) private long rowVersion;

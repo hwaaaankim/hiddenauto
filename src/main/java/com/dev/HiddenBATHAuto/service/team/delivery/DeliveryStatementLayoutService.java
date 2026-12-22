@@ -1615,7 +1615,7 @@ public class DeliveryStatementLayoutService {
                 startRow,
                 startColumn,
                 page,
-                copyLabel,
+                "보관용".equals(copyLabel) ? copyLabel : "출고용",
                 styles,
                 layoutType
         );
@@ -1663,16 +1663,21 @@ public class DeliveryStatementLayoutService {
                 layoutType
         );
 
-        rowIndex = writeMetaPair(
-                sheet,
-                rowIndex,
-                startColumn,
-                "거래처명",
-                safeTextOrDash(page.getCompanyName()),
-                "담당자",
-                safeText(page.getManagerName()),
-                styles
-        );
+        if ("보관용".equals(copyLabel)) {
+            rowIndex = writeMetaPair(
+                    sheet,
+                    rowIndex,
+                    startColumn,
+                    "거래처명",
+                    safeTextOrDash(page.getCompanyName()),
+                    "담당자",
+                    safeText(page.getManagerName()),
+                    styles
+            );
+
+        } else {
+            getOrCreateRow(sheet,rowIndex++).setHeightInPoints(22);
+        }
 
         rowIndex = writeParcelItemTable(
                 sheet,
@@ -1782,7 +1787,9 @@ public class DeliveryStatementLayoutService {
         row.setHeightInPoints(22);
 
         setMergedValue(sheet, rowIndex, startColumn, startColumn, leftLabel, styles.get("label"));
-        setMergedValue(sheet, rowIndex, startColumn + 1, startColumn + 3, leftValue, styles.get("body"));
+        boolean recipient="받는분".equals(leftLabel);
+        if(recipient)row.setHeightInPoints(30);
+        setMergedValue(sheet, rowIndex, startColumn + 1, startColumn + 3, leftValue, styles.get(recipient?"parcelName":"body"));
         setMergedValue(sheet, rowIndex, startColumn + 4, startColumn + 4, rightLabel, styles.get("label"));
         setMergedValue(sheet, rowIndex, startColumn + 5, startColumn + 7, rightValue, rightValueStyle);
 
@@ -2073,6 +2080,16 @@ public class DeliveryStatementLayoutService {
         parcelFooter.setVerticalAlignment(VerticalAlignment.CENTER);
         parcelFooter.setBorderTop(BorderStyle.THIN);
         styles.put("parcelFooter", parcelFooter);
+        CellStyle nameStyle=workbook.createCellStyle();
+        nameStyle.cloneStyleFrom(styles.get("body"));
+        Font nameFont=workbook.createFont();
+        nameFont.setFontName("맑은 고딕");
+        nameFont.setBold(true);
+        nameFont.setFontHeightInPoints((short)14);
+        nameStyle.setFont(nameFont);
+        nameStyle.setShrinkToFit(true);
+        nameStyle.setWrapText(false);
+        styles.put("parcelName",nameStyle);
 
         CellStyle cutVertical = workbook.createCellStyle();
         cutVertical.setBorderLeft(BorderStyle.DASHED);

@@ -3346,3 +3346,65 @@
 .pms.pm-generation-preview .pm-preview-price>span { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
 .pms.pm-generation-preview .pm-preview-table tbody>tr>td>button { min-height:36px; }
 .pms .pm-answer-choices:has(.pm-option-badge)>.pm-answer-choice>.pms-check { min-height:72px;padding:36px 10px 10px; }
+
+/* Series presentation and category order */
+.pms .pm-size-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;grid-column:1/-1;min-width:0;margin-top:10px}
+.pms .pm-size-editor label{display:grid;gap:6px;min-width:0;font-weight:600}
+.pms .pm-size-editor input,.pms .pm-size-editor>button{height:38px;box-sizing:border-box;min-width:0}
+.pms .pm-size-tags{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;min-width:0}
+.pms .pm-size-tags:empty{display:none}
+.pms .pm-size-tags>span{display:flex;align-items:center;max-width:100%;box-sizing:border-box;background:#eff5ff;color:#224e96;border:1px solid #d6e4fa;border-radius:8px;padding:4px 4px 4px 10px;overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+.pms .pm-size-tags button{background:none;border:0;color:inherit;min-height:26px;height:26px;width:26px;flex:none;padding:0;margin-left:4px;font-size:18px}
+.pms .pm-size-tags button:hover{background:#dbeafe}
+.pms .pm-size-help{color:#57677e;font-size:12px;line-height:1.55;margin:6px 0 10px;word-break:keep-all}
+dialog.pms.pm-order-dialog{width:min(680px,calc(100vw - 24px));max-width:100%;max-height:90dvh;box-sizing:border-box}
+.pm-order-dialog .pms-dialog-body{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.pm-order-stack section{margin:18px 0 0}
+.pm-order-stack h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px;line-height:1.5;margin:0 0 8px;overflow-wrap:anywhere}
+.pm-order-stack small,.pm-order-status{color:#53647b;font-size:12px;font-weight:400}
+.pm-order-stack ol{margin:0;padding:0;list-style:none}
+.pm-order-stack li{display:grid;grid-template-columns:24px 32px minmax(0,1fr) auto 36px 36px;gap:7px;align-items:center;padding:8px;margin:5px 0;border:1px solid #dee5ee;border-radius:9px;background:white;line-height:1.4}
+.pm-order-stack strong{font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
+.pms .pm-order-stack button{padding:0;min-height:36px;height:36px;font-size:17px}
+.pm-order-stack button:disabled{opacity:.36;cursor:default}
+.pm-order-stack .pm-grip{text-align:center;color:#66768b;font-size:22px;cursor:grab;user-select:none}
+.pm-order-stack .pm-rank{background:#edf3ff;color:#2455ac;border-radius:7px;text-align:center;font-weight:700;padding:5px 0;font-size:13px}
+.pm-order-stack .pm-drag{opacity:.45}
+.pm-order-stack .pm-over,.pm-order-stack .pm-moved{background:#eff6ff;border-color:#739fee}
+.pm-order-status{margin-right:auto}
+@media(max-width:540px){
+ .pms.pm-order-dialog>.pms-dialog-body{padding:12px}
+ .pm-order-stack li{grid-template-columns:18px 27px minmax(0,1fr) 36px 36px;column-gap:5px;row-gap:2px}
+ .pm-order-stack small:not(h3 small){grid-column:3;grid-row:2}
+ .pm-order-stack li>:not(strong,small){grid-row:1/3}
+ .pm-order-stack strong{grid-row:1;grid-column:3}
+ .pm-order-dialog .pms-dialog-foot{flex-wrap:wrap;gap:6px}
+ .pms .pm-series-price-row{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Keep all ranks visible when finding a series. */
+.pms.pm-order-dialog .pm-find{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;background:white;position:sticky;top:0;z-index:3;padding:6px 0}
+.pm-find small{grid-column:1/-1;font-size:12px;color:#485e7b}
+.pm-find small:not(:empty){margin-top:4px}
+.pm-find input{min-width:0;width:100%;height:38px}
+.pm-order-stack h3{position:sticky;top:70px;background:#f5f8fc;padding:9px 10px;border-radius:6px;z-index:2}
+.pm-order-stack li{grid-template-columns:22px 38px minmax(0,1fr) auto repeat(4,36px);scroll-margin:125px 0 15px}
+.pm-order-stack .pm-changed .pm-rank{background:#d9e8ff;color:#164390}
+.pm-order-stack .pm-changed{background:#f5f9ff}
+.pm-order-stack .pm-hit{outline:2px solid #336bdd;outline-offset:-2px}
+.pm-order-stack .pm-over[data-drop="above"]{box-shadow:inset 0 3px #2864d5}
+.pm-order-stack .pm-over[data-drop="below"]{box-shadow:inset 0 -3px #2864d5}
+.pms .pm-series-prices details>summary{border-block:1px solid #e0e7f1;font-size:13px;color:#2453a2;line-height:1.55;word-break:keep-all}
+.pms .pm-series-prices .pm-save-presentation{width:100%;min-height:40px;border-color:#b5cef6;color:#1c4c95;background:#f1f6ff;font-weight:600}
+.pm-size-editor{border-top:1px solid #e0e7f1;padding-top:12px}
+@media(max-width:580px){
+ .pm-order-stack li{grid-template-columns:20px 32px minmax(0,1fr) 36px 36px;gap:4px}
+ .pm-order-stack li>[data-edge]{display:none}
+ .pm-order-stack li>[data-move="-1"]{grid-column:4}
+ .pm-order-stack li>[data-move="1"]{grid-column:5}
+ .pm-order-stack strong{grid-column:3;grid-row:1}
+ .pm-order-stack li>small{grid-column:3;grid-row:2}
+ .pm-order-stack li>:not(strong,small){grid-row:1/3}
+ .pm-order-dialog .pms-dialog-foot{flex-wrap:wrap;gap:6px}
+ .pm-order-status{flex-basis:100%}
+}

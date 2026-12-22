@@ -161,18 +161,43 @@ public final class ProductStudioArithmetic {
     catch (IllegalArgumentException uncertain) { return MAX; } // Runtime rejects larger results; never writes a field maximum.
 
   }
+  static Range boxRange(List<ArithmeticToken> tokens,Function<ArithmeticToken,Range> bounds) {
+    RangeParser parser=new RangeParser(null,tokens);
+    parser.bounds=bounds;
+    return parser.read();
+  }
   private static final class RangeParser {
+    Function<ArithmeticToken,Range> bounds;
     final Process process; final List<ArithmeticToken> tokens; int index;
     RangeParser(Process p, List<ArithmeticToken> tokens) { process = p; this.tokens = tokens; }
     Range read() { Range r = sum(); if(index != tokens.size()) throw new IllegalArgumentException("계산식 순서를 확인해 주세요."); return r; }
     boolean take(String kind) { if(index < tokens.size() && kind.equals(tokens.get(index).kind())) {index++; return true;} return false; }
     Range sum() {
-      Range a = product();
-      while(true) {
-        if(take("ADD")) {Range b = product(); a = new Range(a.min().add(b.min()), a.max().add(b.max()));}
-        else if(take("SUB")) {Range b = product(); a = new Range(a.min().subtract(b.max()), a.max().subtract(b.min()));}
-        else return a;
+      // Parse every product first. Equal token sequences have identical results,
+      // including division rounding. Never cancel an undefined subexpression.
+      int begin=index;
+      Range first=product();
+      if(index>=tokens.size()||"RPAREN".equals(tokens.get(index).kind()))return first;
+      Map<List<ArithmeticToken>,Integer> weights=new LinkedHashMap<>();
+      Map<List<ArithmeticToken>,Range> ranges=new HashMap<>();
+      var initial=tokens.subList(begin,index);
+      weights.put(initial,1);ranges.put(initial,first);
+      while(true){
+        int sign;
+        if(take("ADD"))sign=1;else if(take("SUB"))sign=-1;else break;
+        int from=index;
+        Range term=product();
+        var key=tokens.subList(from,index);
+        ranges.put(key,term);weights.merge(key,sign,Integer::sum);
       }
+      BigDecimal lo=BigDecimal.ZERO,hi=BigDecimal.ZERO;
+      for(var entry:weights.entrySet()){
+        Range r=ranges.get(entry.getKey());
+        BigDecimal n=BigDecimal.valueOf(entry.getValue());
+        lo=lo.add((n.signum()<0?r.max():r.min()).multiply(n));
+        hi=hi.add((n.signum()<0?r.min():r.max()).multiply(n));
+      }
+      return new Range(lo,hi);
     }
     Range product() {
       Range a = atom();
@@ -195,6 +220,7 @@ public final class ProductStudioArithmetic {
       if(take("LPAREN")) {Range a=sum(); if(!take("RPAREN")) throw new IllegalArgumentException("닫는 괄호가 필요합니다."); return a;}
       ArithmeticToken t = tokens.get(index++);
       if("NUMBER".equals(t.kind())) return new Range(t.value(),t.value());
+      if (bounds!=null) return bounds.apply(t);
       Question q = process.questions().stream().filter(x -> x.key().equals(t.groupKey())).findFirst().orElseThrow();
       Field f = q.fields().stream().filter(x -> x.key().equals(t.fieldKey())).findFirst().orElseThrow();
       if(q.fixed() && q.preset()!=null && map(q.preset().fields()).containsKey(f.key())) {

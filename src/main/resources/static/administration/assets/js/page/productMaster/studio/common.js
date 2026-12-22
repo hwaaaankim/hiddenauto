@@ -123,7 +123,7 @@
   // Native modal dialog stays above other modal editors and blocks duplicate input.
   // Reference counting keeps the overlay visible until every overlapping request finishes.
   let busyCount = 0, busyDialog = null, busyTimer = null;
-  S.busyStart = (label = "요청을 처리하고 있습니다.", elapsed = false) => {
+  S.busyStart = (label = "요청을 처리하고 있습니다.", elapsed = false, progress = null) => {
     clearTimeout(busyTimer);
     busyCount++;
     if (!busyDialog) {
@@ -145,7 +145,12 @@
     labelNode.textContent = label;
     const started = performance.now();
     const tick = () => {
-      if (detail._owner === owner) detail.textContent = "서버 응답 대기 · " + Math.floor((performance.now() - started) / 1000) + "초 경과";
+      if (detail._owner !== owner) return;
+      const info = progress?.status;
+      const part = info?.part > 0 && info.part <= info.total ? " · 묶음 " + info.part + "/" + info.total : "";
+      const count = info?.inspected > 0 ? " · 검사 상태 " + Number(info.inspected).toLocaleString("ko-KR") + "건" : "";
+      detail.textContent = (info?.stage || "서버 응답 대기") + part + count + " · " +
+          Math.floor((performance.now() - started) / 1000) + "초 경과";
     };
     detail.setAttribute("aria-live", "off");
     detail.textContent = "완료될 때까지 잠시 기다려 주세요.";
@@ -188,13 +193,34 @@
     const pricingCheck = /\/pricing\/diagnose(?:\?|$)/.test(path);
     const pricingSave = method === "PUT" && path.endsWith("/pricing");
     const processCheck = /\/products\/\d+\/validate(?:\?|$)/.test(path);
+    const processSave = method === "PUT" && path.endsWith("/process") && body?.publish;
+    const track = !options.quiet && (pricingCheck || pricingSave || processCheck || processSave);
+    const progress = {};
+    let poll = null, polling = false;
+    if (track && window.crypto?.getRandomValues) {
+      const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2,"0")).join("");
+      headers["X-Studio-Validation"] = ticket;
+      poll = setInterval(async () => {
+        if (polling) return;
+        polling = true;
+        try {
+          const r = await fetch(S.base + "/validation-progress?ticket=" + ticket,
+              {credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}});
+          if (r.ok) {
+            const raw = await r.text();
+            progress.status = raw ? JSON.parse(raw) : null;
+          }
+        } catch { /* Polling must never decide whether to publish. */ }
+        finally { polling = false; }
+      }, 1300);
+    }
     const finish = options.quiet ? () => {} : S.busyStart(pricingCheck ? (options.validationStep || "주문 경로·가격표 범위·최종 금액을 검증하고 있습니다.")
       : pricingSave ? "최종 가격식을 다시 검증하고 저장하고 있습니다."
-      : processCheck ? "질문 분기·입력제한·도면 연결의 전체 경로를 검증하고 있습니다. 조건이 많으면 시간이 걸릴 수 있습니다."
+      : processCheck || processSave ? "질문 분기·입력제한·도면 연결의 전체 경로를 검증하고 있습니다. 조건이 많으면 시간이 걸릴 수 있습니다."
       : body instanceof FormData ? "파일을 업로드하고 있습니다."
       : /copy-plan$/.test(path) ? "복사할 구성의 의존성을 확인하고 있습니다."
       : /\/copy$/.test(path) ? "제품의 구성과 연결 설정을 복사하고 있습니다."
-      : method === "GET" ? "정보를 불러오고 있습니다." : "변경사항을 처리하고 있습니다.", pricingCheck || pricingSave || processCheck);
+      : method === "GET" ? "정보를 불러오고 있습니다." : "변경사항을 처리하고 있습니다.", track, progress);
     try {
     const response = await fetch(
       path.startsWith("/") ? path : S.base + path,
@@ -217,7 +243,7 @@
       throw error;
     }
     return data.data === undefined ? data : data.data;
-    } finally { finish(); }
+    } finally { clearInterval(poll); finish(); }
   };
   // API suffixes begin with '/'; pass them through this scoped helper.
   S.request = (path, method = "GET", body, signal, options) =>
@@ -923,7 +949,7 @@
     });
   };
   window.addEventListener("beforeunload", (e) => {
-    if (S.dirty) {
+    if (S.dirty || S.seriesPending?.()) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -984,16 +1010,55 @@
     };
     return advice[issue.code] ? [advice[issue.code]] : [];
   };
+  // Only render server findings. Display grouping must never determine publication status.
+  S.branchIssueHtml = (i) => {
+    const d = i.detail;
+    const advice = S.errorAdvice(i.message, i.code, i.location);
+    const count = d?.occurrences > 1 ? '<strong class="pms-help">동일 원인 ' +
+        S.e(Number(d.occurrences).toLocaleString("ko-KR")) + '회 · 대표 사례 표시</strong>' : '';
+    const witness = d?.example ? '<details><summary style="cursor:pointer">재현 입력 보기</summary><p>' +
+        S.e(d.example) + '</p></details>' : '';
+    return '<div style="overflow-wrap:anywhere">' + count + '<p>' + S.e(i.message) + '</p>' +
+        (advice ? '<p class="pm-fix-example"><b>수정 방법</b> · ' + S.e(advice) + '</p>' : '') +
+        witness + '</div>';
+  };
+  S.branchErrorText = (v, hasDetails = false) => {
+    const errors = (v.issues || []).filter(i => i.severity === "ERROR");
+    const lines = (hasDetails ? errors.slice(0, 4) : errors).map(i => {
+      const advice = S.errorAdvice(i.message, i.code, i.location);
+      const count = i.detail?.occurrences > 1 ? " (" + i.detail.occurrences + "회)" : "";
+      return i.location + count + " · " + i.message + (advice ? "\n" + advice : "");
+    });
+    if (hasDetails && errors.length > 4) lines.push("외 " + (errors.length - 4) + "개 원인이 있습니다. 검증 결과에서 전체 내용을 확인하세요.");
+    return lines.length ? "분기 검증 · 수정 필요\n" + lines.join("\n\n") : "검증이 완료되지 않았습니다. 전체 검증을 다시 실행하세요.";
+  };
   S.errorAdvice = (message, code = "", location = "") => {
     const m = String(message || "");
+    if (!code && m.includes("분기 검증 · 수정 필요")) return "";
+    if (code === "DIAGRAM_AXIS" || code === "BRANCH_OVERFLOW") return "";
+    if (code === "DIAGRAM_PATH" || code === "DIAGRAM") return "해당 도면의 설정에서 치수 원본과 가감값, 도형별 최소 크기·조정 단위 및 표시 조건을 확인하세요.";
+    if (code === "ISSUE_LIMIT") return "표시된 항목을 수정하고 전체 검증을 다시 실행하세요.";
+    if (code === "LIMIT") return "검사 미완료 상태에서는 등록할 수 없습니다. 임시저장 후 안내된 조건을 확인하고 전체 검증을 다시 실행하세요.";
+    if (code === "NUMBER_CASE" && m.includes("범위 중복")) return "";
+    if (code === "DEFAULT" || code === "DEFAULT_SUM") return "숫자 답변의 실제 기본값을 이 경로의 개별 범위와 합계에 맞추거나 기본값 사용을 해제하세요.";
+    if (code === "NUMERIC_CHOICE_PATH" && m.includes("0으로 나눌")) return "위 보기의 계산용 숫자 식에서 해당 입력으로 분모가 0이 됩니다. 분모 식을 바꾸거나 이 값에서 해당 보기를 선택할 수 없도록 분기하세요.";
+    if (code === "NUMERIC_CHOICE_PATH" || code === "NUMERIC_CHOICE") return "선택지의 계산용 숫자 설정에서 참조한 앞 질문의 표시 조건과 허용 범위, 계산 결과를 확인하세요.";
+    if (code === "LIMIT_COVERAGE" && m.includes("한도")) return "해당 입력제한의 조건이 참조하는 숫자 경계와 선택지 조합 수를 확인하고 전체 검증을 다시 실행하세요.";
+    if (code === "LIMIT_COVERAGE") return "입력제한에서 앞 질문의 각 선택지와 숫자 경계에 정확히 한 조건만 적용되도록 수정하세요.";
+    if (code === "EMPTY_DOMAIN" && !/합계|입력제한/.test(m)) return "답변 수정에서 필수 입력 형식, 허용 범위와 선택 가능한 보기를 확인하세요.";
+    if (code === "INPUT_LIMIT" || code === "EMPTY_DOMAIN" || /합계 제한|입력제한/.test(m)) return "해당 숫자 질문의 최소·최대와 간격을 확인하고 입력제한에서 같은 경로의 개별값과 합계가 함께 성립하도록 조정하세요.";
+    if (code === "PATH" && /충돌: (표시|필수|서로 다른)/.test(m)) return "적용 분기에서 같은 질문에 상반된 동작이 동시에 적용되는 구간을 분리하세요. 동시에 맞아야 하는 조건은 같은 동작으로 통일하세요.";
+    if (code === "PATH" && /경우의 수|보기가 없습니다/.test(m)) return "이 질문으로 연결되는 앞 답변과 보기 제한을 확인하고 빠진 선택지나 숫자 구간을 연결하세요.";
+    if (code === "INPUT_NOTICE") return "이 질문의 안내메시지 설정에서 참조하는 답변과 표시 조건을 확인하세요.";
+    if (code === "RULE") return "해당 연결에서 조건 원본이 대상보다 앞에 있는지, 조건과 동작이 현재 질문·보기를 참조하는지 확인하세요.";
+    if (code === "QUESTION") return "해당 질문의 답변 수정에서 표시된 항목과 입력 형식을 확인하세요.";
+    if (code === "FIXED") return "제품의 고정 사양과 현재 연결된 선택지를 대조하고 누락된 값을 다시 지정하세요.";
     if (m.includes("수정 예시:")) return "";
     if (/계산 결과는 ±10억/.test(m)) return "선택지의 값·식 설정에서 참조한 숫자 필드를 확인하세요. 재현값이 제작 범위를 넘으면 원본 필드의 최대값을 지정하고, 실제로 허용하는 치수라면 계산식의 단위와 연산을 확인하세요.";
     if (code === "UNREACHABLE_RULE") return "연관관계 설정에서 ‘" + location + "’ 연결을 열고, 조건을 만족하는 보기가 앞 단계에서 허용되는지, 숫자 경계가 입력 범위 안인지 확인하세요.";
     if (code === "UNREACHABLE_QUESTION") return "‘" + location + "’을 항상 물으면 기본 흐름에서 표시하고, 특정 답변에서만 물으면 그 답변에서 이 질문으로 ‘질문 표시’를 연결하세요.";
     if (/의존성|선행.*(생략|건너)|앞 질문.*(생략|건너)/.test(m))
       return "재현 경로의 원본 질문과 영향을 받는 질문을 확인하세요. 그 값을 사용해야 하면 원본 질문을 먼저 표시하고, 그 경로에서 입력을 받지 않으면 값을 사용하는 질문도 같은 조건에서 생략하세요.";
-    if (/합계.*(충돌|범위|제한)|입력제한.*(충돌|모순)/.test(m))
-      return "수정 예시: 혼합 수량의 합계 최대값이 4이면 여닫이 2 + 서랍 2는 가능하고 3 + 2는 불가능합니다. 개별 최대·최소와 합계 제한이 함께 충족되는지, 앞 답변의 모든 조건에 허용값을 등록했는지 확인해 주세요.";
     if (/범위 중복/.test(m))
       return "수정 예시: ‘W 300 이하’와 ‘W 500 이하’는 겹칩니다. 두 번째를 ‘W 300 초과 AND W 500 이하’로 나누세요. W 조건과 H 조건도 동시에 성립할 수 있으므로 함께 확인해 주세요.";
     if (/충돌|동시에 (적용|일치|성립)/.test(m))

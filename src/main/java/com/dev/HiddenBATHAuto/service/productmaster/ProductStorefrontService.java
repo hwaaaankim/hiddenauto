@@ -38,7 +38,7 @@ public class ProductStorefrontService {
   }
 
   public record SeriesCard(String key, String categoryKey, String category, String series,
-      boolean nonStandard, Long productId, long total, List<AssetView> assets, BigDecimal representativePrice, String priceText) {}
+      boolean nonStandard, Long productId, long total, List<AssetView> assets, BigDecimal representativePrice, String priceText, List<String> sizes) {}
   public record Collection(String key, String category, List<SeriesCard> series) {}
   public record SeriesDetail(SeriesCard series,ProductView representative,List<ProductCard> products,
       Configuration initialConfiguration) {
@@ -109,7 +109,7 @@ public class ProductStorefrontService {
     return new SeriesCard(entry.getKey(), category.getKey() + ":" + category.getValue(),
         names.get("CATEGORY"), names.get("SERIES"), nonStandard, first.getId(),
         entry.getValue().size(), cover.stream()
-            .filter(AssetView::image).limit(1).toList(), display == null ? null : display.price(), display == null ? "" : display.suffix());
+            .filter(AssetView::image).limit(1).toList(), display == null ? null : display.price(), display == null ? "" : display.suffix(), display==null?List.of():display.sizes());
   }
 
   private Map.Entry<String, List<ProductMaster>> bucket(

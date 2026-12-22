@@ -738,11 +738,11 @@
       const errors = result.issues.filter((i) => i.severity === "ERROR"),
         warnings = result.issues.filter((i) => i.severity === "WARNING");
       S.$("#pms-process-health", root).innerHTML =
-        `${S.badge(result.valid ? "검증 통과" : "확인 필요", result.valid ? "green" : "red")}${S.badge(result.exhaustive ? "조건 경계 검증 완료" : "검증 범위 미완료", result.exhaustive ? "blue" : "amber")}<span>검사 경로 ${result.scenarios.toLocaleString()} · 오류 ${errors.length} · 안내 ${warnings.length}</span>`;
+        `${S.badge(result.valid && result.exhaustive ? "검증 통과" : "확인 필요", result.valid && result.exhaustive ? "green" : "red")}${S.badge(result.exhaustive ? "조건 경계 검증 완료" : "검증 범위 미완료", result.exhaustive ? "blue" : "amber")}<span>완료된 대표 경로 ${result.scenarios.toLocaleString()} · 오류 항목 ${errors.length} · 안내 ${warnings.length}</span>`;
       if (show) {
         const dialog = S.dialog(
           "프로세스 검증 결과",
-          `<div class="pms-help">숫자 범위는 입력 간격과 조건 경계별 대표값을 검사하고 선택형은 가능한 선택 상태를 검사합니다. 조건에 참조되지 않는 값은 같은 동작을 만드는 대표값으로 묶습니다.</div><p><strong>${result.valid ? "등록완료 가능한 상태입니다." : "표시된 오류를 수정해 주세요."}</strong></p>${result.issues.length ? `<table><thead><tr><th>구분</th><th>위치</th><th>내용</th></tr></thead><tbody>${result.issues.map((i) => `<tr><td>${S.badge(i.severity === "ERROR" ? "오류" : "안내", i.severity === "ERROR" ? "red" : "amber")}</td><td>${S.e(i.location)}</td><td>${S.e(i.message)}</td></tr>`).join("")}</tbody></table>` : '<div class="pms-alert ok">누락·충돌·잘못된 연결이 발견되지 않았습니다.</div>'}`,
+          `<div class="pms-help">숫자 범위는 입력 간격과 조건 경계별 대표값을 검사하고 선택형은 가능한 선택 상태를 검사합니다. 조건에 참조되지 않는 값은 같은 동작을 만드는 대표값으로 묶습니다.</div><p><strong>${result.valid && result.exhaustive ? "등록완료 가능한 상태입니다." : "표시된 오류를 수정해 주세요."}</strong></p>${result.issues.length ? `<table><thead><tr><th>구분</th><th>위치</th><th>내용</th></tr></thead><tbody>${result.issues.map((i) => `<tr><td>${S.badge(i.severity === "ERROR" ? "오류" : "안내", i.severity === "ERROR" ? "red" : "amber")}</td><td>${S.e(i.location)}</td><td>${S.branchIssueHtml(i)}</td></tr>`).join("")}</tbody></table>` : '<div class="pms-alert ok">누락·충돌·잘못된 연결이 발견되지 않았습니다.</div>'}`,
         );
       }
       return result;

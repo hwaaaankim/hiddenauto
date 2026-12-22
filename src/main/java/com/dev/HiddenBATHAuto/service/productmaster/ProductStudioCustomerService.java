@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProductStudioCustomerService {
   private final ProductMasterRepository products;
+  private final SeriesOrderService seriesOrder;
   private final ProductStudioService studio;
   private final ProductStudioAttributeService attributes;
   private final ProductStudioAssetService assets;
@@ -133,8 +134,16 @@ public class ProductStudioCustomerService {
       definitions.put(p.getId(), variants);
       buckets.computeIfAbsent(key, x -> new ArrayList<>()).add(p);
     }
+    Map<String,Integer> display=new HashMap<>();
+    for(var item:seriesOrder.list(nonStandard))display.put(item.categoryId()+"|"+item.seriesId(),display.size());
+    Map<String,Integer> ranks=new HashMap<>();
+    paths.forEach((key,path)->ranks.put(key,display.getOrDefault(path.get(basics.get(0).id())+"|"+path.get(basics.get(1).id()),Integer.MAX_VALUE)));
     List<Map.Entry<String, List<ProductMaster>>> ordered = buckets.entrySet().stream().sorted((a, b) -> {
       for (GroupView g : basics) {
+        if ("SERIES".equals(g.role())) {
+          int rank=Integer.compare(ranks.get(a.getKey()),ranks.get(b.getKey()));
+          if(rank!=0)return rank;
+        }
         List<String> valueOrder = g.values().stream().map(v -> v.id().toString()).toList();
         int compared = Integer.compare(valueOrder.indexOf(paths.get(a.getKey()).get(g.id())),
             valueOrder.indexOf(paths.get(b.getKey()).get(g.id())));

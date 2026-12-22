@@ -52,12 +52,12 @@ public final class ProductStudioEngine {
         : q.labels().customer();
   }
 
-  private static void issue(
+  static void issue(
       List<Issue> issues, String severity, String code, String at, String message) {
     issue(issues, severity, code, at, message, null);
   }
 
-  private static void issue(
+  static void issue(
       List<Issue> issues, String severity, String code, String at, String message, String target) {
     if (issues.size() >= 200) {
       if ("ERROR".equals(severity) && issues.stream().noneMatch(i -> "ERROR".equals(i.severity())))
@@ -259,7 +259,7 @@ public final class ProductStudioEngine {
           }
         } else require(list(q.choices()).isEmpty(), "입력형에는 선택 보기를 등록할 수 없습니다.");
       } catch (IllegalArgumentException e) {
-        issue(issues, "ERROR", "QUESTION", label(q), e.getMessage());
+        issue(issues, "ERROR", "QUESTION", label(q), e.getMessage(), q.key());
       }
     }
     Set<String> ruleKeys = new HashSet<>();
@@ -393,27 +393,46 @@ public final class ProductStudioEngine {
   }
 
   private static Evaluation evaluatePrefix(Process process, Map<String, Answer> submitted, int count, boolean verifyDiagrams) {
-    return evaluateRange(process, submitted, count, verifyDiagrams, null);
+    return evaluateRange(process, submitted, count, verifyDiagrams, null, null, new RuleIndex(process));
   }
 
   // Only for depth-first validation. The caller owns the prefix for this
   // exact process and never changes earlier answers while enumerating siblings.
   static Evaluation appendValidationQuestion(Process process, Map<String,Answer> submitted, Evaluation before) {
-    return evaluateRange(process, submitted, before.questions().size()+1, false, before);
+    return evaluateRange(process, submitted, before.questions().size()+1, false, before, null, new RuleIndex(process));
+  }
+
+  // Owned by one exact process and one invocation. Never cache outcomes or answers here.
+  static final class RuleIndex {
+    final Map<String,List<Rule>> rulesByTarget = new HashMap<>();
+    final Set<String> numericBranches = new HashSet<>();
+    RuleIndex(Process process) {
+      for (Rule rule : list(process.rules())) {
+        Set<String> targets = new HashSet<>();
+        for (Action action : rule.actions()) {
+          if (targets.add(action.targetKey()))
+            rulesByTarget.computeIfAbsent(action.targetKey(), ignored -> new ArrayList<>()).add(rule);
+          if (action.effect()==Effect.ALLOW) numericBranches.add(action.targetKey());
+        }
+      }
+    }
+  }
+  static Evaluation appendIndexed(Process process, Map<String,Answer> submitted, Evaluation before, RuleIndex plan) {
+    return evaluateRange(process,submitted,before.questions().size()+1,false,before,null,plan);
+  }
+
+  private static final class ProbeErrors {
+    final List<String> configuration = new ArrayList<>();
+    String arithmetic;
   }
 
   private static Evaluation evaluateRange(Process process, Map<String, Answer> submitted, int count,
-      boolean verifyDiagrams, Evaluation before) {
+      boolean verifyDiagrams, Evaluation before, ProbeErrors probeErrors, RuleIndex plan) {
     Map<String, Answer> normalized = new LinkedHashMap<>();
     List<QuestionState> states = new ArrayList<>();
     List<String> allErrors = new ArrayList<>();
     Set<String> visited = new HashSet<>(), hidden = new HashSet<>(), hiddenFields = new HashSet<>();
-    Map<String,List<Rule>> rulesByTarget = new HashMap<>();
-    for (Rule rule : list(process.rules())) {
-      Set<String> targets = new HashSet<>();
-      for (Action action : rule.actions()) if (targets.add(action.targetKey()))
-        rulesByTarget.computeIfAbsent(action.targetKey(),ignored -> new ArrayList<>()).add(rule);
-    }
+    var rulesByTarget = plan.rulesByTarget;
     if (before != null) {
       normalized.putAll(before.answers());
       visited.addAll(normalized.keySet());
@@ -459,8 +478,7 @@ public final class ProductStudioEngine {
         errors.add("충돌: 서로 다른 질문변경 규칙이 동시에 적용됩니다. 조건 범위를 분리해 주세요.");
       if (visible && q.requireRule() && matched.isEmpty())
         errors.add("일치하는 경우의 수가 없습니다. 조건 범위 또는 기본 동작을 확인해 주세요.");
-      boolean hasNumericBranch = q.control() == Control.NUMBER && list(process.rules()).stream()
-          .flatMap(r -> r.actions().stream()).anyMatch(a -> a.targetKey().equals(q.key()) && a.effect() == Effect.ALLOW);
+      boolean hasNumericBranch = q.control() == Control.NUMBER && plan.numericBranches.contains(q.key());
       if (visible && hasNumericBranch && !effects.contains(Effect.ALLOW)) {
         String sources = list(process.rules()).stream()
             .filter(r -> r.actions().stream().anyMatch(a -> q.key().equals(a.targetKey()) && a.effect() == Effect.ALLOW))
@@ -489,11 +507,25 @@ public final class ProductStudioEngine {
           projection.fields(), q.assetIds(), q.numberCases(), q.preset(), q.helpDisplay());
       Answer submittedDiagram = map(submitted).get(q.key());
       boolean skippedDiagram = !required && blank(submittedDiagram) && (submittedDiagram == null || submittedDiagram.diagram() == null);
-      if (visible && !skippedDiagram && process.diagrams().containsKey(q.key())) errors.addAll(ProductDiagramEngine.path(
-          process.diagrams().get(q.key()), projection.fields(), normalized, hiddenFields));
+      // Capture constraints before answer-required errors. A blank probe is not a rejected answer.
+      if (probeErrors != null) probeErrors.configuration.addAll(errors);
+      if (visible && !skippedDiagram && process.diagrams().containsKey(q.key())) {
+        var config=process.diagrams().get(q.key());
+        // Probe diagnostics perform the full check with the original answer path.
+        // At actual submission a valid placement is itself proof of feasibility.
+        try {
+          boolean provenOrChecking=probeErrors!=null || submittedDiagram!=null&&submittedDiagram.diagram()!=null;
+          errors.addAll(ProductDiagramEngine.path(config,projection.fields(),normalized,hiddenFields,
+              provenOrChecking?null:new ArrayList<>(),projection.sums()));
+        } catch(FillCoverage.Pending ex){errors.add(ex.getMessage());}
+      }
       Answer clean = empty();
       if (visible || q.fixed()) {
-        if (choice(q.control()) && allowed.isEmpty()) errors.add("선택 가능한 보기가 없습니다.");
+        if (choice(q.control()) && allowed.isEmpty()) {
+          String reason = "선택 가능한 보기가 없습니다.";
+          errors.add(reason);
+          if (probeErrors != null) probeErrors.configuration.add(reason);
+        }
         Answer raw = q.preset() != null && q.fixed() ? q.preset() : map(submitted).getOrDefault(q.key(), empty());
         if (raw == null) raw = empty();
         if (choice(q.control())) {
@@ -513,7 +545,11 @@ public final class ProductStudioEngine {
               if (value.signum() < 0) throw new IllegalArgumentException("계산용 숫자값은 0 이상이어야 합니다.");
               clean = new Answer(selected, Map.of(ProductStudioArithmetic.VALUE, value));
               allowed.add(ProductStudioArithmetic.VALUE);
-            } catch (IllegalArgumentException ex) { errors.add("의존성 충돌: " + ex.getMessage()); }
+            } catch (IllegalArgumentException ex) {
+              String reason = "의존성 충돌: " + ex.getMessage();
+              errors.add(reason);
+              if (probeErrors != null) probeErrors.arithmetic = reason;
+            }
           }
           if (required && selected.isEmpty()) errors.add("보기를 선택해 주세요.");
         } else {
@@ -705,19 +741,34 @@ public final class ProductStudioEngine {
     issues.addAll(validateNumberCases(process));
     issues.addAll(ProductStudioConstraints.coverage(process));
     if (!issues.isEmpty()) return new Validation(false, false, 0, issues);
-    issues.addAll(ProductStudioArithmetic.advisories(process));
-    Probe probe = new Probe(process, fixed, issues, pending, observer);
-    probe.walk(0, new LinkedHashMap<>(map(fixed)));
+    // Expression ranges are refined below instead of treating interval overestimates as user errors.
+    Probe probe;
+    try { probe = new Probe(process, fixed, issues, pending, observer); }
+    catch(FillCoverage.Pending ex){
+      issues.add(new Issue("ERROR","LIMIT","도면",ex.getMessage()));
+      return new Validation(false,false,0,List.copyOf(issues));
+    }
+    catch (ValidationRefinement.Incomplete e) {
+      issues.add(0,e.issue);
+      return new Validation(false,false,0,List.copyOf(issues));
+    }
+    try { probe.walk(0, new LinkedHashMap<>(map(fixed))); }
+    catch(FillCoverage.Pending incomplete){probe.stop(process.questions().size(),incomplete.getMessage());}
+    // Validity never depends on display capacity or grouping.
+    if (Thread.currentThread().isInterrupted() && probe.exhaustive) probe.stop(process.questions().size(),"검사 요청이 중단되었습니다.");
+    if (probe.exhaustive && probe.leaves==0 && !probe.diagnostics.failed())
+      probe.stop(process.questions().size(),"마지막 질문까지 완료된 경로가 없습니다.");
+    boolean failed = !probe.exhaustive || probe.diagnostics.failed();
     if (!probe.exhaustive)
-      issue(
-          issues,
-          "ERROR",
-          "LIMIT",
-          "검증 범위",
-          probe.limitMessage);
+      issues.add(0, new Issue("ERROR", "LIMIT", "검증 범위", probe.limitMessage));
+    probe.diagnostics.appendTo(issues);
+    // Preserve range reviews when refinement still left suspect regions without a reachable witness.
+    if (!failed && probe.sampling != process) issues.addAll(ProductStudioArithmetic.advisories(process));
     for (Rule r : list(process.rules()))
       if (probe.exhaustive && !probe.hitRules.contains(r.key()))
-        issue(issues, "ERROR", "UNREACHABLE_RULE", r.name(), "허용된 입력 범위에서 이 규칙에 도달하지 못했습니다.",
+        issue(issues, "ERROR", "UNREACHABLE_RULE", r.name(), "허용된 입력 범위에서 이 규칙에 도달하지 못했습니다. 조건 질문 "
+            +r.conditions().stream().map(c -> label(probe.originals.get(c.groupKey()))).distinct().collect(Collectors.joining(", "))
+            +" · 대상 "+r.actions().stream().map(a -> label(probe.originals.get(a.targetKey()))).distinct().collect(Collectors.joining(", ")),
             r.actions().isEmpty() ? null : r.actions().get(0).targetKey());
     for (Question q : process.questions())
       if (probe.exhaustive && !q.fixed() && !probe.visibleQuestions.contains(q.key()))
@@ -727,7 +778,7 @@ public final class ProductStudioEngine {
                     ? "이 질문을 표시하는 분기가 없습니다. 앞 질문을 표시하는 연결만으로 뒤의 숫자 입력이 자동 표시되지는 않습니다."
                     : "표시 분기의 앞 답변과 추가 조건을 실제로 만족할 수 있는지 확인해 주세요."), q.key());
     return new Validation(
-        issues.stream().noneMatch(i -> i.severity().equals("ERROR")),
+        !failed && issues.stream().noneMatch(i -> i.severity().equals("ERROR")),
         probe.exhaustive,
         probe.leaves,
         List.copyOf(issues));
@@ -739,7 +790,12 @@ public final class ProductStudioEngine {
     final List<Issue> issues;
     final Set<String> hitRules = new HashSet<>(), visibleQuestions = new HashSet<>();
     final Set<String> pending;
-    final Set<List<String>> arithmeticFailures = new HashSet<>();
+    final BranchDiagnostics diagnostics;
+    final RuleIndex plan;
+    final Process sampling;
+    record SampleKey(Question question, boolean required, List<String> allowed) {}
+    final Map<SampleKey,List<Answer>> samplesByState = new HashMap<>();
+    int cachedAnswers;
     final java.util.function.BiConsumer<QuestionState, Map<String, Answer>> observer;
     // A later question can distinguish earlier histories only through its rule,
     // input-limit or arithmetic sources. Binding diagnostics need one witness per visible bundle.
@@ -756,6 +812,9 @@ public final class ProductStudioEngine {
     Probe(Process p, Map<String, Answer> f, List<Issue> issueList, Set<String> pending,
         java.util.function.BiConsumer<QuestionState, Map<String, Answer>> observer) {
       process = p;
+      diagnostics = new BranchDiagnostics(p);
+      plan = new RuleIndex(p);
+      sampling = ValidationRefinement.sampling(p,diagnostics.gaps);
       p.questions().forEach(q -> originals.put(q.key(),q));
       fixed = map(f);
       issues = issueList;
@@ -802,9 +861,8 @@ public final class ProductStudioEngine {
         leaves++;
         return;
       }
-      Evaluation evaluation = appendValidationQuestion(process, answers, before);
       {
-        List<SourceState> relevant = evaluation.questions().subList(0, index).stream()
+        List<SourceState> relevant = before.questions().stream()
             .filter(row -> lastUse.getOrDefault(row.question().key(), -1) >= index)
             .map(row -> new SourceState(row.question().key(),row.visible(),row.errors().isEmpty(),
                 row.question().fields().stream().map(Field::key).toList(),row.answer())).toList();
@@ -813,16 +871,18 @@ public final class ProductStudioEngine {
       if (++visits > MAX_VALIDATION_VISITS) {
         stop(index,"서로 다른 검증 상태 "+String.format("%,d",MAX_VALIDATION_VISITS)+"개 한도에 도달했습니다.");return;
       }
+      if ((visits & 511) == 1) ValidationProgress.update("질문 분기 검사", visits, 0, 0);
+      ProbeErrors probeErrors = new ProbeErrors();
+      Evaluation evaluation = evaluateRange(process, answers, index+1, false, before, probeErrors, plan);
+      List<String> configErrors = probeErrors.configuration;
       QuestionState state = evaluation.questions().get(index);
       Question q = state.question();
       hitRules.addAll(state.matchedRules());
-      // Input-required errors are expected until this question receives its sample answer.
-      for (String e : state.errors())
-        if (!(pending.contains(q.key()) && "선택 가능한 보기가 없습니다.".equals(e))
-            && (e.contains("충돌") || e.contains("동시에") || e.contains("경우의 수") || e.contains("보기가 없습니다") || e.contains("의존성 충돌")))
-          issue(issues, "ERROR", "PATH", label(q), e + " 예시: " + example(process, answers), q.key());
+      for (String error : new LinkedHashSet<>(configErrors))
+        if (!(pending.contains(q.key()) && "선택 가능한 보기가 없습니다.".equals(error)))
+          diagnostics.record(state, "PATH", error, answers);
       if (q.fixed() && !state.errors().isEmpty())
-        issue(issues, "ERROR", "FIXED", label(q), "고정 사양을 입력해 주세요: " + state.errors());
+        diagnostics.record(state, "FIXED", "고정 사양을 확인해 주세요. " + state.errors(), answers);
       if (!state.visible()) {
         walk(index + 1, answers, evaluation);
         return;
@@ -835,7 +895,6 @@ public final class ProductStudioEngine {
         return;
       }
       if (q.fixed()) {
-        if (!state.errors().isEmpty()) issue(issues, "ERROR", "FIXED", label(q), "고정 사양을 확인해 주세요.");
         walk(index + 1, answers, evaluation);
         return;
       }
@@ -850,34 +909,50 @@ public final class ProductStudioEngine {
       }
       ProductStudioConstraints.Projection limits = ProductStudioConstraints.project(process, q,
           q.fields(), evaluation.answers(), evaluation.answers().keySet(), state.visible(), hidden, hiddenFields);
+      boolean diagramFailed = diagnostics.diagram(state, before.answers(), hiddenFields, answers,limits.sums());
       if (q.control() == Control.NUMBER && q.fields().stream().anyMatch(Field::useDefault)) {
         Map<String,Object> defaults = new LinkedHashMap<>();
         for (Field f : q.fields()) if (f.useDefault()) defaults.put(f.key(),f.placeholder());
         var filled = ProductStudioConstraints.completePair(limits.sums(),new Answer(List.of(),defaults));
         for (Field f : q.fields()) if (filled.fields().containsKey(f.key())) {
           String error = valueError(Control.NUMBER,f,filled.fields().get(f.key()));
-          if (error != null) issue(issues,"ERROR","DEFAULT",label(q), f.labels().customer()+" 기본값: "+error+" / "+example(process,answers),q.key());
+          if (error != null) diagnostics.record(state,"DEFAULT", f.labels().customer()+" 기본값 "+f.placeholder()+" · "+error, answers);
         }
         for (var bound : limits.sums()) if (filled.fields().keySet().containsAll(bound.limit().fieldKeys()))
           for (String error : ProductStudioConstraints.sumErrors(List.of(bound),filled,false))
-            issue(issues,"ERROR","DEFAULT_SUM",label(q),"기본값: "+error+" / "+example(process,answers),q.key());
+            diagnostics.record(state,"DEFAULT_SUM","기본값 · "+error,answers);
       }
-      List<Answer> samples = limits.sums().isEmpty() ? samples(q, state.required(), state.allowed(), process)
-          : ProductStudioConstraints.sumSamples(q, state.required(), process, limits.sums());
+      List<Answer> samples;
+      if (!limits.sums().isEmpty()) {
+        samples = ProductStudioConstraints.sumSamples(q,state.required(),sampling,limits.sums());
+      } else {
+        SampleKey key = new SampleKey(q,state.required(),state.allowed());
+        samples = samplesByState.get(key);
+        if (samples == null) {
+          samples = samples(q,state.required(),state.allowed(),sampling);
+          if (samplesByState.size()<256 && samples.size()+cachedAnswers<=8192) {
+            samplesByState.put(key,List.copyOf(samples));
+            cachedAnswers += samples.size();
+          }
+        }
+      }
       if (samples.size() > MAX_SCENARIOS) {
         stop(index,"이 질문의 대표 입력 조합이 "+String.format("%,d",MAX_SCENARIOS)+"개를 초과했습니다. 선택지 조건·제외 조합 또는 함께 묶인 숫자 필드를 확인해 주세요.");return;
       }
-      if (samples.isEmpty())
-        issue(issues, "ERROR", "EMPTY_DOMAIN", label(q), "검증 조건을 만족하는 입력값이 없습니다.", q.key());
       boolean hasValid = false;
+      Set<String> rejected = new LinkedHashSet<>();
+      boolean numericFailure = false;
       for (Answer a : samples) {
         Map<String, Answer> next = new LinkedHashMap<>(answers);
         next.put(q.key(), a);
-        Evaluation branch = appendValidationQuestion(process, next, before);
+        ProbeErrors sampleErrors = ProductStudioArithmetic.numeric(q) ? new ProbeErrors() : null;
+        Evaluation branch = evaluateRange(process,next,index+1,false,before,sampleErrors,plan);
         QuestionState tested = branch.questions().get(index);
-        if (ProductStudioArithmetic.numeric(q)) for(String error : tested.errors())
-          if(error.contains("의존성 충돌") && arithmeticFailures.add(List.of(q.key(), String.valueOf(a.choices()), error))) issue(issues,"ERROR","NUMERIC_CHOICE_PATH",label(q),
-              error + " 선택: " + answerExample(q, a) + " / " + example(process, answers) + " 참조한 숫자 필드의 허용 범위와 선택지 계산식을 확인해 주세요.",q.key());
+        if (sampleErrors != null && sampleErrors.arithmetic != null) {
+          numericFailure = true;
+          diagnostics.numeric(state, a, sampleErrors.arithmetic, next);
+        }
+        if (!tested.errors().isEmpty()) rejected.addAll(tested.errors());
         if (tested.errors().isEmpty()) {
           hasValid = true;
           if (observer != null) observer.accept(tested, next);
@@ -885,12 +960,16 @@ public final class ProductStudioEngine {
         }
         if (!exhaustive) return;
       }
-      if (!hasValid && !samples.isEmpty()) issue(issues, "ERROR", "EMPTY_DOMAIN", label(q),
-          "현재 경로의 필드별 제한과 합계 제한을 동시에 만족하는 값이 없습니다. 예시: " + example(process, answers), q.key());
+      if (!hasValid && !diagramFailed && configErrors.isEmpty() && !numericFailure) {
+        String reason = rejected.isEmpty() ? "검증 가능한 입력 조합이 없습니다." : String.join(" / ", rejected);
+        if (!limits.sums().isEmpty()) reason += " · 적용 합계 " + limits.sums().stream()
+            .map(x -> "["+x.limit().name()+"] "+x.min()+"~"+x.max()).collect(Collectors.joining(", "));
+        diagnostics.record(state, "EMPTY_DOMAIN", reason, answers);
+      }
     }
   }
 
-  private static String example(Process process, Map<String, Answer> answers) {
+  static String example(Process process, Map<String, Answer> answers) {
     List<String> parts = new ArrayList<>();
     for (Question q : process.questions())
       if (answers.containsKey(q.key())) {
@@ -972,8 +1051,14 @@ public final class ProductStudioEngine {
           }
         }
         List<Answer> samples = samples(q, true, List.of(), process);
-        require(samples.size() <= MAX_SCENARIOS, "숫자조건 검증 한도를 초과했습니다. 범위를 단순화해주세요.");
+        if (samples.size() > MAX_SCENARIOS) {
+          issue(issues,"ERROR","LIMIT",label(q),"숫자 범위의 대표 조합이 "+MAX_SCENARIOS+
+              "개를 초과해 검사를 완료하지 못했습니다. 같은 필드의 중복 경계와 서로 다른 필드를 함께 참조하는 조건을 확인하세요.",q.key());
+          continue;
+        }
         Set<String> hit = new HashSet<>();
+        Map<List<String>,Integer> overlaps = new LinkedHashMap<>();
+        Map<List<String>,String> witnesses = new HashMap<>();
         for (Answer answer : samples) {
           List<NumberCase> matches =
               q.numberCases().stream()
@@ -982,18 +1067,26 @@ public final class ProductStudioEngine {
           matches.forEach(row -> hit.add(row.key()));
           Map<Set<String>, List<NumberCase>> dimensions = matches.stream().collect(Collectors.groupingBy(
               row -> row.conditions().stream().map(Condition::fieldKey).collect(Collectors.toSet())));
-          for (List<NumberCase> overlap : dimensions.values()) require(
-              overlap.size() < 2,
-              "범위 중복: ["
-                  + overlap.stream().map(NumberCase::name).collect(Collectors.joining(" / "))
-                  + "] 값 "
-                  + answerExample(q, answer)
-                  + " 에서 같은 입력필드의 범위가 동시에 성립합니다. 경계값의 이상/초과, 이하/미만을 분리해주세요.");
+          for (List<NumberCase> overlap : dimensions.values()) if (overlap.size() > 1) {
+            var overlapKeys = overlap.stream().map(NumberCase::key).toList();
+            overlaps.merge(overlapKeys,1,Integer::sum);
+            witnesses.computeIfAbsent(overlapKeys,k -> answerExample(q,answer));
+          }
+        }
+        for (var entry : overlaps.entrySet()) {
+          String names = q.numberCases().stream().filter(row -> entry.getKey().contains(row.key()))
+              .map(NumberCase::name).collect(Collectors.joining(" / "));
+          String message = "범위 중복 · [" + names + "]에 동시에 일치합니다. 대표 입력 " + witnesses.get(entry.getKey())
+              + ". 같은 필드의 이상·초과, 이하·미만 조건을 분리하세요.";
+          if (issues.size() >= 200) issue(issues,"ERROR","NUMBER_CASE",label(q),message,q.key());
+          else issues.add(new Issue("ERROR","NUMBER_CASE",label(q),message,q.key(),
+              new BranchDetail(entry.getValue(),null,List.of(),null)));
         }
         for (NumberCase row : q.numberCases())
-          require(hit.contains(row.key()), "조건 [" + row.name() + "]을 만족하는 값이 입력 범위에 없습니다.");
+          if (!hit.contains(row.key())) issue(issues,"ERROR","NUMBER_CASE",label(q),
+              "조건 [" + row.name() + "]을 만족하는 값이 입력 범위에 없습니다.",q.key());
       } catch (IllegalArgumentException ex) {
-        issue(issues, "ERROR", "NUMBER_CASE", label(q), ex.getMessage());
+        issue(issues, "ERROR", "NUMBER_CASE", label(q), ex.getMessage(), q.key());
       }
     }
     return issues;

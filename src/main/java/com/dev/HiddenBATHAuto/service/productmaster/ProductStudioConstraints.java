@@ -20,7 +20,7 @@ final class ProductStudioConstraints {
   }
   private static void error(List<Issue> issues, String code, String at, String message) {
     Issue value = new Issue("ERROR", code, at, message);
-    if (issues.size() < 200 && !issues.contains(value)) issues.add(value);
+    ProductStudioEngine.issue(issues, value.severity(), code, at, message, null);
   }
   private static boolean key(String value) {
     return value != null && value.matches("[A-Za-z0-9_-]{1,80}");
@@ -176,15 +176,24 @@ final class ProductStudioConstraints {
         error(issues, "LIMIT_COVERAGE", l.name(), "조건 범위 검증 한도를 초과했습니다. 범위를 단순화해 주세요."); continue;
       }
       Set<String> hit = new HashSet<>();
+      Map<List<String>, Integer> counts = new LinkedHashMap<>();
+      Map<List<String>, String> first = new HashMap<>();
       for (Answer a : samples) {
         List<LimitCase> rows = l.cases().stream().filter(c -> c.conditions().stream().allMatch(x -> matches(x, a))).toList();
         rows.forEach(c -> hit.add(c.key()));
-        if (rows.size() != 1) error(issues, "LIMIT_COVERAGE", l.name(),
-            (rows.isEmpty() ? "입력제한의 빈 구간" : "입력제한 조건 중복") + ": " + label(source)
-                + " 값 " + answerExample(source, a)
-                + (rows.isEmpty() ? "에 적용할 최소/최대값이 없습니다. 모든 구간/선택지를 빠짐없이 연결해 주세요. 예: 600 이하 다음을 602 이상으로 정하면 601이 빠집니다."
-                : "에서 " + rows.stream().map(LimitCase::name).collect(Collectors.joining(" / "))
-                + " 조건이 동시에 적용됩니다. 경계 포함 또는 선택지 묶음을 분리해 주세요. 예: 600 이하 다음은 600 초과이며, 정수 간격 1일 때는 601 이상입니다."));
+        if (rows.size() == 1) continue;
+        List<String> keys = rows.stream().map(LimitCase::key).toList();
+        counts.merge(keys,1,Integer::sum);
+        if (!first.containsKey(keys)) first.put(keys, label(source)+" · "+answerExample(source,a));
+      }
+      for (var entry : counts.entrySet()) {
+        var keys = entry.getKey();
+        String reason = keys.isEmpty() ? "조건 누락 · 이 입력에 적용할 최소·최대값이 없습니다. 누락된 구간이나 선택지를 추가하세요."
+            : "조건 중복 · " + l.cases().stream().filter(c -> keys.contains(c.key())).map(LimitCase::name)
+                .collect(Collectors.joining(" / ")) + " 조건이 동시에 적용됩니다. 경계 포함 여부나 선택지 묶음을 분리하세요.";
+        if (issues.size() >= 200) error(issues,"LIMIT_COVERAGE",l.name(),reason);
+        else issues.add(new Issue("ERROR","LIMIT_COVERAGE",l.name(),reason+" 대표 입력 · "+first.get(keys),
+            l.targetKey(),new BranchDetail(entry.getValue(),null,List.of(),l.sourceKey())));
       }
       for (LimitCase c : l.cases()) if (!hit.contains(c.key()))
         error(issues, "LIMIT_COVERAGE", l.name(), "[" + c.name() + "] 조건은 앞 질문의 입력 범위에서 성립하지 않습니다.");
@@ -261,7 +270,10 @@ final class ProductStudioConstraints {
     }
     for (Field f : fields.values()) {
       if (f.min() != null && f.max() != null && f.min().compareTo(f.max()) > 0)
-        errors.add("의존성 충돌: [" + f.labels().customer() + "]의 기본 범위와 입력제한이 겹치지 않습니다. 최소/최대값을 수정해 주세요.");
+        errors.add("의존성 충돌: [" + f.labels().customer() + "] 적용 최소 "+f.min()+" > 최대 "+f.max()
+            +" · 입력 간격 "+f.step()+" · 기본 범위와 다음 입력제한을 확인하세요. "+
+            list(p.inputLimits()).stream().filter(l -> q.key().equals(l.targetKey()) && l.fieldKeys().contains(f.key())
+                && "EACH".equals(l.aggregation())).map(l -> "["+l.name()+"]").collect(Collectors.joining(", ")));
       else if (q.control() == Control.NUMBER) {
         BigDecimal lo = f.min() == null ? f.allowNegative() ? new BigDecimal("-1000000000") : BigDecimal.ZERO : f.min();
         BigDecimal hi = f.max() == null ? new BigDecimal("1000000000") : f.max();
@@ -280,7 +292,8 @@ final class ProductStudioConstraints {
         max = max.add(f.max() == null ? new BigDecimal("1000000000") : f.max());
       }
       if (b.min() != null && max.compareTo(b.min()) < 0 || b.max() != null && min.compareTo(b.max()) > 0)
-        errors.add("의존성 충돌: 합계 제한 [" + b.limit().name() + "]을 만족하는 값이 없습니다. 개별 필드 범위와 합계 범위를 확인해 주세요.");
+        errors.add("의존성 충돌: 합계 제한 [" + b.limit().name() + "]과 개별 범위가 겹치지 않습니다. "
+            + "필드 합산 범위 "+min+"~"+max+" · 요구 범위 "+(b.min()==null?"하한 없음":b.min())+"~"+(b.max()==null?"상한 없음":b.max()));
     }
     return new Projection(List.copyOf(fields.values()), sums, errors);
   }
@@ -305,8 +318,24 @@ final class ProductStudioConstraints {
 
   /** One feasible witness per scalar predicate cell proves all branch truth vectors under SUM. */
   static List<Answer> sumSamples(Question q, boolean required, Process p, List<Bound> sums) {
+    return sumSamples(q,required,p,sums,Set.of());
+  }
+  static List<Answer> sumSamples(Question q, boolean required, Process p, List<Bound> sums, Set<String> exactFields) {
     List<List<Cell>> dimensions = new ArrayList<>();
     for (Field f : q.fields()) {
+      if (exactFields.contains(q.key()+":"+f.key())) {
+        BigDecimal step=f.step()==null?BigDecimal.ONE:f.step();
+        BigDecimal max=f.max()==null?BigDecimal.valueOf(1_000_000_000L):f.max();
+        BigDecimal start=f.min()!=null?f.min():f.allowNegative()
+            ?BigDecimal.valueOf(-1_000_000_000L).divideToIntegralValue(step).multiply(step):BigDecimal.ZERO;
+        if(max.subtract(start).compareTo(step.multiply(BigDecimal.valueOf(MAX_SCENARIOS)))>=0)
+          return Collections.nCopies(MAX_SCENARIOS+1,empty());
+        List<Cell> points=new ArrayList<>();
+        for(BigDecimal n=start;n.compareTo(max)<=0;n=n.add(step)) points.add(new Cell(f,n,n));
+        if(!required || !f.required())points.add(new Cell(f,null,null));
+        dimensions.add(points);
+        continue;
+      }
       List<Condition> predicates = ProductStudioEngine.predicates(p).stream()
           .filter(c -> q.key().equals(c.groupKey()) && f.key().equals(c.fieldKey())).toList();
       List<BigDecimal> points = ProductStudioEngine.domain(q, f, p).stream()
