@@ -86,3 +86,7 @@ dialog.gi:has(.gi-stage){height:min(94dvh,820px)}
 .gi .gi-stage{grid-template-columns:minmax(0,1fr) minmax(230px,43%)}
 }
 @media(max-width:359px){.gi footer button,.gi footer button.gi-primary{font-size:11px;padding-inline:4px}.gi footer{gap:4px}}
+
+.gi .gi-grid img,.gi .gi-preview {
+  background: repeating-conic-gradient(#dce2ea 0 25%,white 0 50%) 0 0 / 20px 20px;
+}

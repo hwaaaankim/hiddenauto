@@ -708,7 +708,8 @@
   function updateSlide() {
     main.querySelector('.hb-gallery-track').style.transform = `translateX(-${slide * 100}%)`;
     main.querySelector('.hb-gallery-count').textContent = `${String(slide + 1).padStart(2, '0')} / ${String(album.length).padStart(2, '0')}`;
-    main.querySelector('.hb-gallery-tools').style.display=album.length===1?'none':'';
+    main.querySelector('.hb-gallery-tools').hidden = false;
+    main.querySelector('.hb-gallery-thumbs').hidden = false;
     main.querySelector('#hb-prev').disabled = slide === 0;
     main.querySelector('#hb-next').disabled = slide === album.length - 1;
     main.querySelectorAll('[data-slide]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.slide) === slide)));

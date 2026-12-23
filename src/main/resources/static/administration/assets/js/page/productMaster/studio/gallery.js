@@ -3,7 +3,7 @@
   'use strict';
   const esc=S.e, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const button=(id,label,primary=false)=>`<button type="button" data-act="${id}" class="${primary?'gi-primary':''}">${label}</button>`;
-  const guide='권장 제작 규격 1000 × 1000 px · 1:1 정사각형 · JPG 저장';
+  const guide='권장 제작 규격 1000 × 1000 px · 1:1 정사각형 · PNG 저장 · 투명도 유지';
   function frame(title,wide=false){
     const d=document.createElement('dialog');
     d.className='gi'+(wide?' gi-wide':'');
@@ -27,7 +27,7 @@
     const d=frame(`${custom?'비규격':'규격'} · 시리즈 대표이미지`,true);
     const q=s=>d.querySelector(s);
     q('main').innerHTML=`<div class="gi-picker"><label>대분류<select id="gi-cat"></select></label><label>시리즈<select id="gi-series"></select></label></div>
-      <div class="gi-help"><b>${guide}</b><br>JPG · PNG · WebP / 장당 20 MB 이하. 편집 없이 등록하면 비율을 유지하고 빈 곳은 흰색으로 채웁니다.</div>
+      <div class="gi-help"><b>${guide}</b><br>JPG · PNG · WebP / 장당 20 MB 이하. 편집 없이 등록하면 비율을 유지하고 여백은 투명하게 둡니다. 체크무늬는 투명 영역이며 저장되지 않습니다.</div>
       <input hidden multiple type="file" accept="image/jpeg,image/png,image/webp">
       <div class="gi-bar"><strong id="gi-total"></strong>${button('add','＋ 이미지 선택')}</div>
       <div class="gi-grid"></div><p role="status"></p>`;
@@ -111,7 +111,8 @@
           }
           const response=await fetch(items[i].url);
           if(!response.ok)throw Error('이미지를 불러오지 못했습니다.');
-          await process([new File([await response.blob()],'이미지 '+(i+1),{type:'image/jpeg'})],i);
+          const saved=await response.blob();
+          await process([new File([saved],'이미지 '+(i+1),{type:saved.type})],i);
         }finally{setBusy(false);}
       },
       async save(){
@@ -121,7 +122,7 @@
         body.append('before',before.join(','));
         body.append('order',items.map(item=>{
           if(item.id)return item.id;
-          body.append('files',item.blob,'series.jpg');return 'new:'+n++;
+          body.append('files',item.blob,'series.png');return 'new:'+n++;
         }).join(','));
         setBusy(true);status.textContent='저장 중…';
         try{fromIds(await S.request(path(),'POST',body));render('저장했습니다.');}
@@ -183,7 +184,7 @@
         pos.x=clamp(pos.x,1-pos.w,999);pos.y=clamp(pos.y,1-pos.h,999);
       }
       function output(ctx){
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,1000,1000);
+        // Draw on a fresh transparent export canvas. Preview guides stay on screen only.
         ctx.imageSmoothingQuality='high';
         ctx.drawImage(img,crop.x,crop.y,crop.w,crop.h,pos.x,pos.y,pos.w,pos.h);
       }
@@ -197,19 +198,22 @@
         const ctx=out.getContext('2d');
         output(ctx);
         const rgba=ctx.getImageData(0,0,1000,1000).data;
-        let ink=0;
-        for(let i=0;i<rgba.length&&ink<64;i+=4)
-          if(Math.min(rgba[i],rgba[i+1],rgba[i+2])<255)ink++;
-        if(ink<64){
+        let visible=0,ink=0;
+        for(let i=0;i<rgba.length;i+=4){
+          if(!rgba[i+3])continue;
+          visible++;
+          if(Math.min(rgba[i],rgba[i+1],rgba[i+2])<255&&++ink>=64)break;
+        }
+        if(visible<64||(visible===1000000&&ink<64)){
           if(!place)stage(true);
-          warn('거의 흰색으로만 보입니다. 이전으로 돌아가 자르기 영역을 확인해 주세요.');
+          warn('이미지가 비어 있거나 흰색으로만 채워져 있습니다. 자르기와 배치를 확인해 주세요.');
           return;
         }
         if(overlap()<20000&&!confirm('이미지가 전체 면적의 2% 미만입니다. 이대로 적용하시겠습니까?'))return;
         d.inert=true;
         out.toBlob(blob=>{
           if(blob)done(blob);else{d.close();reject(Error('저장 이미지를 생성하지 못했습니다.'));}
-        },'image/jpeg',0.96);
+        },'image/png');
       }
       function stage(isPlace){
         d.classList.add('gi-wide');
@@ -274,9 +278,9 @@
         if(place)q('[type=checkbox]').onchange=draw;
         observer.disconnect();observer.observe(canvas);draw();
       }
-      const observer=new ResizeObserver(()=>{if(d.open)draw();});
+      const observer=new ResizeObserver(()=>{if(d.open)draw(true);});
       d.addEventListener('close',()=>observer.disconnect());
-      function draw(){
+      function draw(resizing=false){
         q('[data-act=undo]').disabled=!history.length;
         const w=canvas.clientWidth,h=canvas.clientHeight;
         const a=place?1000:W,b=place?1000:H,k=Math.min((w-70)/a,(h-66)/b);
@@ -289,6 +293,13 @@
         const guides=!place||q('[type=checkbox]').checked;
         const box=place?pos:crop;
         const L=x+box.x*k,T=y+box.y*k,R=L+box.w*k,B=T+box.h*k;
+        c.save();
+        c.beginPath();c.rect(x,y,a*k,b*k);c.clip();
+        c.fillStyle='#fff';c.fillRect(x,y,a*k,b*k);
+        c.fillStyle='#dce2ea';
+        for(let row=0;row*10<b*k;row++)
+          for(let col=row%2;col*10<a*k;col+=2)c.fillRect(x+col*10,y+row*10,10,10);
+        c.restore();
         c.save();c.translate(x,y);c.scale(k,k);
         c.beginPath();c.rect(0,0,a,b);c.clip();
         if(place)output(c);else c.drawImage(img,0,0,W,H);
@@ -327,7 +338,7 @@
             });
           }
         }
-        main.querySelectorAll('[data-key]').forEach(i=>i.value=i.dataset.key==='zoom'?+(100*pos.w/crop.w).toFixed(2):box[i.dataset.key]);
+        main.querySelectorAll('[data-key]').forEach(i=>{if(resizing===true&&i===document.activeElement)return;i.value=i.dataset.key==='zoom'?+(100*pos.w/crop.w).toFixed(2):box[i.dataset.key];});
         if(place)q('.gi-edges').innerHTML=margins().map(([l,v])=>`<span class="${v>0?'gap':''}">${l} ${v===0?'맞닿음':Math.abs(v)+'px '+(v>0?'여백':'잘림')}</span>`).join('');
         q('.gi-note').textContent=place?`출력 1000 × 1000 px${pos.w>crop.w?' · 확대 시 선명도가 낮아질 수 있습니다.':''}`:`선택 영역 ${crop.w} × ${crop.h} px`;
       }

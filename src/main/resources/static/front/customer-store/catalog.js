@@ -909,7 +909,7 @@
     const previous = main.querySelector('#hb-prev'), next = main.querySelector('#hb-next');
     const stage = main.querySelector('.hb-gallery-stage'), focused = document.activeElement;
     const multiple = album.length > 1;
-    main.querySelector('.hb-gallery-tools').hidden = !multiple;
+    main.querySelector('.hb-gallery-tools').hidden = false;
     main.querySelector('.hb-gallery-thumbs').hidden = false;
     stage.setAttribute('aria-label', multiple ? '제품 이미지 슬라이드' : '제품 이미지');
     previous.disabled = slide === 0;
