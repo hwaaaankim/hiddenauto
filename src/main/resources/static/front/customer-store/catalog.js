@@ -402,7 +402,8 @@
     gallerySequence++;
     galleryAnimation?.cancel();
     albumOwner = owner.id;
-    const registered = list(owner.assets).filter(asset => asset.image && safeUrl(asset.url));
+    const photos=list(seriesContext?.series?.assets).filter(a=>a.id?.startsWith('series-'));
+    const registered = (photos.length?photos:list(owner.assets)).filter(asset => asset.image && safeUrl(asset.url));
     album = registered.length ? registered.map(asset => ({...asset})) :
       [0,7,14].map(offset => ({url:sample(owner.id + offset), name:'예시 이미지', sample:true}));
     slide = 0;
@@ -415,7 +416,7 @@
     return album.map((asset, index) => `<button type="button" data-slide="${index}" aria-label="${index + 1}번 이미지" aria-pressed="${index === 0}"><img src="${e(safeUrl(asset.url))}" alt="" data-fallback="${e(sample(albumOwner))}"></button>`).join('');
   }
   function showProductGallery(owner) {
-    if (albumOwner === owner.id) return;
+    if (albumOwner === owner.id || album[0]?.id?.startsWith('series-')) return;
     chooseAlbum(owner);
     main.querySelector('.hb-gallery-track').innerHTML = gallerySlides(owner.productName);
     main.querySelector('.hb-gallery-thumbs').innerHTML = galleryThumbs();
@@ -497,6 +498,8 @@
     if (saved && (!next.nonStandard || next.status === 'DISCONTINUED')) await blockChangedRestore(saved);
     if (next.status === 'DISCONTINUED') throw Error('단종된 제품은 이 화면에서 선택할 수 없습니다.');
     if (!next.nonStandard) return openSeries(id, replace);
+    if (!context) context = await entryRequest(saved, `/customer-series/${id}`);
+    if (pendingRoute) return;
     seriesContext = context; standardState = null; standardProduct = null; standardSelections = {};
     orderQuantity = {value:saved?.row?.quantity ?? 1};
     setupProduct(next);
@@ -907,15 +910,22 @@
     const stage = main.querySelector('.hb-gallery-stage'), focused = document.activeElement;
     const multiple = album.length > 1;
     main.querySelector('.hb-gallery-tools').hidden = !multiple;
-    main.querySelector('.hb-gallery-thumbs').hidden = !multiple;
+    main.querySelector('.hb-gallery-thumbs').hidden = false;
     stage.setAttribute('aria-label', multiple ? '제품 이미지 슬라이드' : '제품 이미지');
     previous.disabled = slide === 0;
     next.disabled = slide === album.length - 1;
     if ((focused === previous || focused === next) && focused.disabled) stage.focus({preventScroll:true});
     main.querySelectorAll('[data-slide]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.slide) === slide)));
+    const rail = main.querySelector('.hb-gallery-thumbs');
+    const active = rail.querySelector('[aria-pressed=true]');
+    if (active) {
+      const outer=rail.getBoundingClientRect(), inner=active.getBoundingClientRect();
+      if (inner.left < outer.left || inner.right > outer.right)
+        rail.scrollLeft += inner.left-outer.left-(outer.width-inner.width)/2;
+    }
     main.querySelectorAll('.hb-gallery-slide').forEach((el, i) => el.setAttribute('aria-hidden', String(i !== slide)));
     const a = album[slide];
-    main.querySelector('.hb-gallery-caption').textContent = a.sample ? '예시 이미지 · 실제 제품과 다를 수 있습니다.' : '등록된 제품 이미지';
+    main.querySelector('.hb-gallery-caption').textContent = a.sample ? '예시 이미지 · 실제 제품과 다를 수 있습니다.' : a.id?.startsWith('series-') ? '시리즈 대표이미지' : '등록된 제품 이미지';
   }
   function prunedFrom(key) {
     const order = list(product.process?.questions), index = order.findIndex(q => q.key === key);

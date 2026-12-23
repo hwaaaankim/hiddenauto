@@ -20,9 +20,19 @@ import org.springframework.web.multipart.MultipartFile;
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/customer/store-preview")
-@PreAuthorize("hasAnyRole('CUSTOMER_REPRESENTATIVE','CUSTOMER_EMPLOYEE')")
+@PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 public class StorePreviewController {
     private final StorePreviewAccess access;
+    private final SeriesImages images;
+
+    @GetMapping("/api/assets/series/{product}/{image}") @ResponseBody
+    public ResponseEntity<byte[]> seriesImage(@AuthenticationPrincipal PrincipalDetails principal,
+            @PathVariable long product,@PathVariable String image){
+        long company=access.company(principal);
+        if(product<=0) throw new NoSuchElementException();
+        storefront.requireVisibleProduct(product,company);
+        return images.file(product,image);
+    }
     private final StorePreviewService preview;
     private final ProductStorefrontService storefront;
     private final ProductStudioService studio;

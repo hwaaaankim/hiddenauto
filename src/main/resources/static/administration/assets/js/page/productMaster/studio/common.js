@@ -184,7 +184,10 @@
       header = S.$('meta[name="_csrf_header"]')?.content;
     if (token && header) headers[header] = token;
     if (body !== undefined) {
-      if (body instanceof FormData) opts.body = body;
+      if (body instanceof FormData) {
+        opts.body = body;
+        if (path.startsWith(S.base + "/series-images/")) headers["X-Series-Editor"] = "1";
+      }
       else {
         headers["Content-Type"] = "application/json";
         opts.body = JSON.stringify(body);

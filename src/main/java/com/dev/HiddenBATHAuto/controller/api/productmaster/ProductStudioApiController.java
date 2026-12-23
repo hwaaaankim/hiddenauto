@@ -28,6 +28,21 @@ public class ProductStudioApiController {
   private final ProductStorefrontService storefront;
   private final ProductSeriesPresentationService seriesPresentations;
   private final SeriesOrderService seriesOrder;
+  private final SeriesImages images;
+
+  @GetMapping("/series-images/{custom}/{category}/{series}")
+  public ApiResponse<?> gallery(@PathVariable boolean custom,@PathVariable long category,@PathVariable long series){
+    return ApiResponse.ok(images.list(custom,category,series));
+  }
+  @PostMapping(value="/series-images/{custom}/{category}/{series}", headers="X-Series-Editor=1", consumes="multipart/form-data")
+  public ApiResponse<?> gallerySave(@PathVariable boolean custom,@PathVariable long category,@PathVariable long series,
+      @RequestParam String before,@RequestParam String order,@RequestParam(required=false) List<MultipartFile> files){
+    return ApiResponse.ok(images.save(custom,category,series,before,order,files==null?List.of():files));
+  }
+  @GetMapping("/assets/series/{product}/{image}")
+  public ResponseEntity<byte[]> seriesImage(@PathVariable long product,@PathVariable String image){
+    return images.file(product,image);
+  }
   @GetMapping("/series-order")
   public ApiResponse<?> seriesOrder(@RequestParam("custom") boolean custom) {
     return ApiResponse.ok(seriesOrder.list(custom));

@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/order")
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 public class OrderAPIController {
 
     private final OrderProcessingService orderProcessingService;

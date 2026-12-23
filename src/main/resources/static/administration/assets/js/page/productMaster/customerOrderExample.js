@@ -355,7 +355,8 @@
     product = next; product._isAdminTest = true; kind = next.nonStandard;
     answers = {}; completed = []; evaluation = null; currentQuestion = null;
     assets = new Map([...list(product.processAssets), ...list(product.assets), ...list(product.groups).flatMap(g => [...list(g.assets), ...list(g.values).flatMap(v => list(v.assets))])].map(a => [a.id, a]));
-    const registered = list(product.assets).filter(a => a.image && safeUrl(a.url));
+    const photos=list(seriesContext?.series?.assets).filter(a=>a.id?.startsWith('series-'));
+    const registered = (photos.length?photos:list(product.assets)).filter(a => a.image && safeUrl(a.url));
     album = registered.length ? [...registered] : [0,7,14].map(offset => ({ url:sample(product.id + offset), name:'예시 이미지', sample:true }));
     slide = 0; galleryRequested = 0;
   }
@@ -377,6 +378,8 @@
     if (pendingRoute) return;
     if (next.status === 'DISCONTINUED') throw Error('단종된 제품은 이 화면에서 선택할 수 없습니다.');
     if (!next.nonStandard) return openSeries(id, replace);
+    if (!context) context = await request(`/customer-series/${id}`);
+    if (pendingRoute) return;
     seriesContext = context; standardState = null; standardProduct = null; standardSelections = {};
     setupProduct(next);
     evaluation = await request(`/products/${id}/customer-evaluate`, 'POST', answers);
@@ -705,12 +708,20 @@
   function updateSlide() {
     main.querySelector('.hb-gallery-track').style.transform = `translateX(-${slide * 100}%)`;
     main.querySelector('.hb-gallery-count').textContent = `${String(slide + 1).padStart(2, '0')} / ${String(album.length).padStart(2, '0')}`;
+    main.querySelector('.hb-gallery-tools').style.display=album.length===1?'none':'';
     main.querySelector('#hb-prev').disabled = slide === 0;
     main.querySelector('#hb-next').disabled = slide === album.length - 1;
     main.querySelectorAll('[data-slide]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.slide) === slide)));
+    const rail = main.querySelector('.hb-gallery-thumbs');
+    const active = rail.querySelector('[aria-pressed=true]');
+    if (active) {
+      const outer=rail.getBoundingClientRect(), inner=active.getBoundingClientRect();
+      if (inner.left < outer.left || inner.right > outer.right)
+        rail.scrollLeft += inner.left-outer.left-(outer.width-inner.width)/2;
+    }
     main.querySelectorAll('.hb-gallery-slide').forEach((el, i) => el.setAttribute('aria-hidden', String(i !== slide)));
     const a = album[slide];
-    main.querySelector('.hb-gallery-caption').textContent = a.sample ? '예시 이미지 · 실제 제품과 다를 수 있습니다.' : '등록된 제품 이미지';
+    main.querySelector('.hb-gallery-caption').textContent = a.sample ? '예시 이미지 · 실제 제품과 다를 수 있습니다.' : a.id?.startsWith('series-') ? '시리즈 대표이미지' : '등록된 제품 이미지';
   }
   function prunedFrom(key) {
     const order = list(product.process?.questions), index = order.findIndex(q => q.key === key);

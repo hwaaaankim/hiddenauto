@@ -242,8 +242,9 @@ public class StorePreviewService {
         var stampData = Arrays.asList(comparableSelection(clean), path, p.nonStandard(), optionLabels, priceKey, category, series,
                 widths.stream().sorted().map(BigDecimal::toPlainString).toList());
         String stamp = "configuration:v2:" + hash(encode(stampData));
-        String image = customerImage(p.id(), p.assets().stream().filter(asset -> asset.image())
-                .map(asset -> asset.id()).findFirst().orElse(null));
+        var mainImages=db.queryForList("SELECT i.image_id FROM tb_pm_series_image i JOIN v_pm_series_member m USING(non_standard,category_id,series_id) WHERE m.product_id=? AND i.seq=0",String.class,p.id());
+        String image = mainImages.isEmpty()?customerImage(p.id(), p.assets().stream().filter(asset -> asset.image())
+                .map(asset -> asset.id()).findFirst().orElse(null)):seriesUrl(p.id(),mainImages.get(0));
         List<String> compact = new ArrayList<>();
         for (var setting : p.summaryOptions()) if ("customer".equals(setting.role())) {
             List<String> lines = byGroup.remove(setting.groupId());
@@ -256,6 +257,9 @@ public class StorePreviewService {
                 p.nonStandard(), series, summary, compact, Objects.toString(category, ""), widths.size() == 1 ? widths.iterator().next() : null);
     }
 
+    private static String seriesUrl(long id,String image) {
+        return "/customer/store-preview/api/assets/series/"+id+"/"+image;
+    }
     private static String customerImage(long id, String assetId) {
         return assetId == null ? String.format(Locale.ROOT, "/administration/assets/images/customer-order-example/%02d.webp", id % 22 + 1)
                 : "/customer/store-preview/api/assets/" + assetId;
@@ -400,6 +404,8 @@ public class StorePreviewService {
         });
         String sql = """
             SELECT p.id, p.production_hours, p.non_standard, p.studio_definition_json,
+                   (SELECT i.image_id FROM tb_pm_series_image i JOIN v_pm_series_member m USING(non_standard,category_id,series_id)
+                    WHERE m.product_id=p.id AND i.seq=0 LIMIT 1) AS series_image,
                    (SELECT a.id FROM tb_pm_studio_asset a WHERE a.owner_type='PRODUCT' AND a.owner_id=p.id
                      AND a.content_type LIKE 'image/%' ORDER BY a.created_at, a.id LIMIT 1) AS image_id
               FROM tb_pm_product p
@@ -425,7 +431,7 @@ public class StorePreviewService {
             long id = rs.getLong("id");
             BigDecimal days = StoreCheckoutPolicy.validProductionDays(rs.getBigDecimal("production_hours"));
             byId.put(id, new CardMetadata(names.get("CATEGORY"), names.get("SERIES"), days,
-                    StoreCheckoutPolicy.earliestDate(base, days, holidays::contains, calendarThrough), customerImage(id, rs.getString("image_id"))));
+                    StoreCheckoutPolicy.earliestDate(base, days, holidays::contains, calendarThrough), rs.getString("series_image")==null ? customerImage(id, rs.getString("image_id")) : seriesUrl(id,rs.getString("series_image"))));
             if (rs.getBoolean("non_standard")) customIds.add(id);
         });
         if (!customIds.isEmpty()) {

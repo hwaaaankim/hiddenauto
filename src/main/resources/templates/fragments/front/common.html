@@ -74,7 +74,7 @@
 	<script type="text/javascript" src="/front/scripts/custom.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 	<script src="/front/scripts/script.js"></script>
-	<script src="/front/cart.js"></script>
+	<script th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" src="/front/cart.js"></script>
 </th:block>
 
 <th:block th:fragment="autoCartScript">
@@ -82,7 +82,7 @@
 	<script type="text/javascript" src="/front/scripts/nonLoader.js"></script>
 	<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 	<script src="/front/scripts/script.js"></script>
-	<script src="/front/cart.js"></script>
+	<script th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" src="/front/cart.js"></script>
 </th:block>
 <th:block th:fragment="beforeLoginScript">
 	<script type="text/javascript" src="/front/scripts/bootstrap.min.js"></script>

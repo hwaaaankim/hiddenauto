@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 @Controller
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 public class StandardOrderController {
 
 	

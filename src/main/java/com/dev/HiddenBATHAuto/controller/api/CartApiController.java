@@ -31,6 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/api/v2")
 @RequiredArgsConstructor
 @Slf4j
+@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 public class CartApiController {
 
 	private final CartService cartService;

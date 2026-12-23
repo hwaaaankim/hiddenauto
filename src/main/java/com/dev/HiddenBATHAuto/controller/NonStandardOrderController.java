@@ -56,6 +56,7 @@ public class NonStandardOrderController {
 	private final CompanyRepository companyRepository;
 	private final CompanyOrdererInfoRepository companyOrdererInfoRepository;
 
+	@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 	@GetMapping("/nonStandardOrderProduct")
 	public String nonStandardOrderPage(@RequestParam(value = "markId", required = false) Long markId, Model model)
 			throws Exception {
@@ -74,6 +75,7 @@ public class NonStandardOrderController {
 		return "front/order/nonStandardOrderProduct";
 	}
 
+	@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 	@GetMapping("/cart")
 	public String cartPage(Model model, @AuthenticationPrincipal Member member) {
 		List<Cart> cartList = cartService.findCartItems(member, false);
@@ -81,6 +83,7 @@ public class NonStandardOrderController {
 		return "front/order/cart";
 	}
 
+	@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 	@PostMapping("/orderConfirm")
 	public String orderConfirm(@RequestParam String from, @AuthenticationPrincipal PrincipalDetails principalDetails,
 			Model model, @RequestParam(required = false) Boolean standard,
@@ -275,6 +278,7 @@ public class NonStandardOrderController {
 		}
 	}
 
+	@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 	@GetMapping("/productMark")
 	public String productMark() {
 

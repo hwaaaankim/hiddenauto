@@ -108,6 +108,7 @@ public class CustomerController {
     private final com.dev.HiddenBATHAuto.service.customer.CustomerOrderChangeService customerOrderChangeService;
 	private final CustomerExcelExportService customerExcelExportService;
 	
+	@org.springframework.security.access.prepost.PreAuthorize("@storePreviewAccess.allowed(authentication.principal)")
 	@GetMapping("/productMarkList")
 	public String productMarkList(Model model, @AuthenticationPrincipal PrincipalDetails principalDetails)
 			throws Exception {

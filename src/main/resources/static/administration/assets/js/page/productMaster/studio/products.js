@@ -3,7 +3,7 @@
   const productFileOptions = (name, id, saveLabel) => ({
     title: "제품 대표이미지·공통 첨부파일",
     scopeLabel: "제품: " + (name || "새 제품") + (id ? " · #" + id : ""),
-    description: "저장된 제품 이미지 중 가장 먼저 등록된 이미지가 고객 제품 카드에 표시됩니다. 대표를 교체하면 남아 있는 이전 이미지가 대표가 될 수 있으므로 저장 후 확인하세요. 대표이미지 한 장만 유지하면 해당 이미지가 표시됩니다. 질문·옵션 자료는 해당 그룹·옵션 또는 비규격 프로세스에 등록하세요.",
+    description: "시리즈 대표이미지가 없을 때 첫 제품 이미지가 고객 제품 카드에 표시됩니다. 대표를 교체하면 남아 있는 이전 이미지가 대표가 될 수 있으므로 저장 후 확인하세요. 대표이미지 한 장만 유지하면 해당 이미지가 표시됩니다. 질문·옵션 자료는 해당 그룹·옵션 또는 비규격 프로세스에 등록하세요.",
     saveLabel,
   });
   S.showCompositionReview = function (root, saved) {
@@ -1182,7 +1182,7 @@
       page: 0,
       size: 50,
     };
-    root.innerHTML = `<section class="pms-panel"><div class="pms-panel-title"><div><h2>${custom ? "비규격" : "규격"} 제품 목록</h2><small>같은 그룹의 선택은 OR, 서로 다른 그룹은 AND 조건입니다.</small></div><div class="pms-actions"><button type="button" data-series-order>↕ 노출순서 변경</button>${!custom ? '<a class="pms-button primary" href="/admin/product-master/standard-test" target="_blank" rel="noopener">규격 전용 고객 테스트</a>' : ""}<a class="pms-button" href="/admin/product-master/products/new?kind=${custom ? "custom" : "standard"}">+ 제품 생성</a></div></div><div class="pms-panel-body"><p class="pms-help">${custom ? "도면은 각 실 제품에 등록합니다. 실 제품·재고에서 실제 사양별 도면을 확인·등록해 주세요." : "도면보기·도면등록에서 도형을 편집하고 여러 도면을 관리할 수 있습니다. 도면 등록 버튼을 눌러야 변경 내용이 제품에 저장됩니다."}</p><div class="pms-search-grid ${custom ? "has-count" : ""}"><label><span>제품명 검색</span><input id="pms-keyword" maxlength="160" placeholder="제품명 일부"></label><label><span>상태</span><select id="pms-status"><option value="">전체</option>${Object.entries(
+    root.innerHTML = `<section class="pms-panel"><div class="pms-panel-title"><div><h2>${custom ? "비규격" : "규격"} 제품 목록</h2><small>같은 그룹의 선택은 OR, 서로 다른 그룹은 AND 조건입니다.</small></div><div class="pms-actions"><button type="button" data-series-images>시리즈 대표이미지</button><button type="button" data-series-order>↕ 노출순서 변경</button>${!custom ? '<a class="pms-button primary" href="/admin/product-master/standard-test" target="_blank" rel="noopener">규격 전용 고객 테스트</a>' : ""}<a class="pms-button" href="/admin/product-master/products/new?kind=${custom ? "custom" : "standard"}">+ 제품 생성</a></div></div><div class="pms-panel-body"><p class="pms-help">${custom ? "도면은 각 실 제품에 등록합니다. 실 제품·재고에서 실제 사양별 도면을 확인·등록해 주세요." : "도면보기·도면등록에서 도형을 편집하고 여러 도면을 관리할 수 있습니다. 도면 등록 버튼을 눌러야 변경 내용이 제품에 저장됩니다."}</p><div class="pms-search-grid ${custom ? "has-count" : ""}"><label><span>제품명 검색</span><input id="pms-keyword" maxlength="160" placeholder="제품명 일부"></label><label><span>상태</span><select id="pms-status"><option value="">전체</option>${Object.entries(
       S.status,
     )
       .filter(([k]) => custom || k !== "DRAFT")
@@ -1296,6 +1296,8 @@
         .join("");
     }
     let lastQuery=null;
+    const galleryButton=root.querySelector('[data-series-images]');
+    galleryButton.onclick=()=>S.run(galleryButton,()=>S.seriesGallery(Boolean(custom)));
     const orderButton=root.querySelector('[data-series-order]');
     orderButton.onclick=()=>S.run(orderButton,()=>openSeriesOrder(custom,async()=>{if(!await load(true))S.notice("노출순서는 저장했지만 목록을 새로 불러오지 못했습니다. 다시 조회해 주세요.");}));
     async function load(replay=false) {

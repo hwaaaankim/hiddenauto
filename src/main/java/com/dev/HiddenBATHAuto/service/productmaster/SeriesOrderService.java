@@ -44,6 +44,25 @@ public class SeriesOrderService {
     persist(custom,list(custom),changes);
     return list(custom);
   }
+  // The same type lock is held for all changes to series membership and display order.
+  // Repair missing entries only. Do not touch another series' position or images.
+  void ensureForGallery(boolean custom,long category,long series) {
+    lock(custom);
+    var members = db.queryForList("""
+        SELECT series_id FROM v_pm_series_member
+        WHERE non_standard=? AND category_id=? AND series_id IS NOT NULL
+        GROUP BY series_id ORDER BY MIN(product_id),series_id
+        """,Long.class,custom,category);
+    if(!members.contains(series))
+      throw new IllegalArgumentException("이 대분류와 시리즈에 연결된 제품이 없습니다. 제품 목록에서 분류를 확인해 주세요.");
+    Map<Long,Long> positions=new HashMap<>();
+    db.query("SELECT series_id,display_position FROM tb_pm_series_order WHERE non_standard=? AND category_id=? FOR UPDATE",
+        rs->{positions.put(rs.getLong(1),rs.getLong(2));},custom,category);
+    long last=positions.values().stream().mapToLong(Long::longValue).max().orElse(0L);
+    for(long id:members)if(!positions.containsKey(id))
+      db.update("INSERT INTO tb_pm_series_order(non_standard,category_id,series_id,display_position) VALUES(?,?,?,?)",
+          custom,category,id,++last);
+  }
   private void persist(boolean custom,List<Item> current,List<Change> changes){
     var order=new LinkedHashMap<Long,List<Long>>();
     for(Item item:current)order.computeIfAbsent(item.categoryId(),k->new ArrayList<>()).add(item.seriesId());
@@ -72,5 +91,15 @@ public class SeriesOrderService {
         """,batch);
     if(!old.isEmpty())db.batchUpdate("DELETE FROM tb_pm_series_order WHERE non_standard=? AND category_id=? AND series_id=?",
         old.keySet().stream().map(p->new Object[]{custom,p.category(),p.series()}).toList());
+    // A partial batch must not leave a successful registration without a display position.
+    Map<Pair,Long> saved=new HashMap<>();
+    db.query("SELECT category_id,series_id,display_position FROM tb_pm_series_order WHERE non_standard=?",
+        rs->{saved.put(new Pair(rs.getLong(1),rs.getLong(2)),rs.getLong(3));},custom);
+    order.forEach((category,series)->{
+      long index=0;
+      for(long id:series)if(!Objects.equals(saved.remove(new Pair(category,id)),++index))
+        throw new IllegalStateException("대분류 "+category+" / 시리즈 "+id+"의 노출순서 저장에 실패했습니다. 다시 시도해 주세요.");
+    });
+    if(!saved.isEmpty())throw new IllegalStateException("노출순서 반영 중 시리즈 구성이 변경되었습니다. 다시 확인해 주세요.");
   }
 }

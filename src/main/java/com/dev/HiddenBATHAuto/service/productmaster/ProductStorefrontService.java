@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class ProductStorefrontService {
+  private final SeriesImages images;
   private final ProductStudioCustomerService customer;
   private final ProductStudioService studio;
   private final ProductStudioAssetService assets;
@@ -26,7 +27,8 @@ public class ProductStorefrontService {
 
   public ProductStorefrontService(ProductStudioCustomerService customer, ProductStudioService studio,
       ProductStudioAssetService assets, ProductMasterCodeService codes, ProductStudioJson json,
-      ProductPricingService pricing, ProductOrderCompanyService orderCompanies, ProductSeriesPresentationService seriesPresentations) {
+      ProductPricingService pricing, ProductOrderCompanyService orderCompanies, ProductSeriesPresentationService seriesPresentations, SeriesImages images) {
+    this.images=images;
     this.customer = customer;
     this.studio = studio;
     this.assets = assets;
@@ -86,11 +88,12 @@ public class ProductStorefrontService {
       matched=matched.stream().map(entry -> Map.entry(entry.getKey(),entry.getValue().stream()
           .filter(p -> ready.contains(p.getId())).toList())).filter(entry -> !entry.getValue().isEmpty()).toList();
     }
+    var mainImages=images.covers(nonStandard);
     var covers=assets.ownedBatch("PRODUCT",matched.stream().map(entry -> entry.getValue().get(0).getId()).toList());
     Map<String,List<SeriesCard>> categories=new LinkedHashMap<>();
     var displayPrices = nonStandard ? Map.<String,ProductSeriesPresentationService.View>of() : seriesPresentations.index();
     for (var entry:matched) {
-      SeriesCard card=seriesCard(data,entry,nonStandard,covers.getOrDefault(entry.getValue().get(0).getId(),List.of()), displayPrices);
+      SeriesCard card=seriesCard(data,entry,nonStandard,covers.getOrDefault(entry.getValue().get(0).getId(),List.of()), displayPrices,mainImages);
       categories.computeIfAbsent(card.categoryKey(),k -> new ArrayList<>()).add(card);
     }
     return categories.entrySet().stream().map(entry ->
@@ -98,7 +101,7 @@ public class ProductStorefrontService {
   }
 
   private SeriesCard seriesCard(ProductStudioCustomerService.ShowroomData data,
-      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard,List<AssetView> cover, Map<String,ProductSeriesPresentationService.View> displayPrices) {
+      Map.Entry<String, List<ProductMaster>> entry, boolean nonStandard,List<AssetView> cover, Map<String,ProductSeriesPresentationService.View> displayPrices, Map<String,List<String>> mainImages) {
     Map<Long, String> path = data.paths().get(entry.getKey());
     var category = path.entrySet().stream()
         .filter(p -> "CATEGORY".equals(data.groups().get(p.getKey()).role())).findFirst().orElseThrow();
@@ -106,10 +109,12 @@ public class ProductStorefrontService {
     var display = nonStandard ? null : displayPrices.get(category.getValue()+"|"+series.getValue());
     var names = data.names().get(entry.getKey());
     ProductMaster first = entry.getValue().get(0);
+    var gallery=mainImages==null ? images.gallery(first.getId()) :
+        SeriesImages.views(first.getId(),mainImages.getOrDefault(category.getValue()+"|"+series.getValue(),List.of()));
     return new SeriesCard(entry.getKey(), category.getKey() + ":" + category.getValue(),
         names.get("CATEGORY"), names.get("SERIES"), nonStandard, first.getId(),
-        entry.getValue().size(), cover.stream()
-            .filter(AssetView::image).limit(1).toList(), display == null ? null : display.price(), display == null ? "" : display.suffix(), display==null?List.of():display.sizes());
+        entry.getValue().size(), gallery.isEmpty()?cover.stream()
+            .filter(AssetView::image).limit(1).toList():gallery, display == null ? null : display.price(), display == null ? "" : display.suffix(), display==null?List.of():display.sizes());
   }
 
   private Map.Entry<String, List<ProductMaster>> bucket(
@@ -200,7 +205,7 @@ public class ProductStorefrontService {
     }
     // Standard prices are deliberately withheld until all configuration questions are answered.
     var cover=assets.owned("PRODUCT",entry.getValue().get(0).getId());
-    return new SeriesDetail(seriesCard(data,entry,anchor.isNonStandard(),cover,anchor.isNonStandard()?Map.of():seriesPresentations.index()),
+    return new SeriesDetail(seriesCard(data,entry,anchor.isNonStandard(),cover,anchor.isNonStandard()?Map.of():seriesPresentations.index(),null),
         activeOnly?studio.customerDetail(productId):studio.detail(productId),
         anchor.isNonStandard()?cards(data,entry.getValue()):List.of(),
         activeOnly && !anchor.isNonStandard()?configuration(data,entry.getValue(),Map.of()):null);
