@@ -413,12 +413,74 @@
     const palette = S.$("#pms-palette", root),
       lane = S.$("#pms-selected", root),
       summary = S.$("#pms-summary", root);
+    // Keep batch questions outside the SKU list, name tokens and edit form.
+    const batchMode = () => !detail && !nonStandard;
+    const isExtra = g => !S.isBase(g) && !g.nonStandard && !S.isChoice(g.control);
+    const extras = detail ? [] : S.groups.filter(g => g.active && isExtra(g));
+    const note = extras.find(g => g.key === "GP4368" && g.control === "TEXTAREA");
+    const included = new Set(note ? [note.id] : []);
+    const enabledExtras = () => batchMode() ? extras.filter(g => included.has(g.id)) : [];
+    function condition(g) {
+      if (!g.askQuestion) return "고객 질문 꺼짐";
+      const fields = g.fields || [];
+      const n = fields.filter(f => f.required || (g.control === "FILE" && f.minFiles > 0)).length;
+      return !n ? "선택 입력" : n === fields.length ? "필수 입력" : n + "개 항목 필수";
+    }
+    function extraSummary(groups) {
+      const names = groups.map(g => S.e(g.labels.management) + " (" + condition(g) + ")");
+      return '<div class="pms-help pm-batch-summary"><strong>주문 추가정보 · ' +
+        names.length + '개 포함</strong><div>' + (names.join(" · ") || "포함된 그룹 없음") + '</div></div>';
+    }
+    const batch = document.createElement("section");
+    batch.className = "pms-panel pm-batch";
+    if (!detail) {
+      root.querySelector(".pms-triple").before(batch);
+      batch.innerHTML = `<div class="pms-panel-title"><div><h2>주문 추가정보</h2>
+        <small>이번에 생성할 모든 제품에 적용됩니다. 조합 수와 제품명, 단가는 그대로 유지됩니다.</small></div>
+        ${extras.length ? '<div class="pms-toolbar"><button type="button" data-all="on">전체 포함</button><button type="button" data-all="off">전체 제외</button></div>' : ""}</div>
+        <div class="pm-batch-list">${extras.map(g => `<label class="pm-batch-item">
+          <span><strong>${S.e(g.labels.management)}</strong><small>${S.e(S.controls[g.control])} · ${condition(g)}</small></span>
+          <input type="checkbox" role="switch" data-extra="${g.id}" aria-label="${S.e(g.labels.management)} 포함">
+          <span class="pm-batch-track" aria-hidden="true"></span><span data-state aria-hidden="true"></span>
+        </label>`).join("") || "<small>활성화된 규격용 입력 그룹이 없습니다.</small>"}</div>`;
+      batch.onchange = e => {
+        if (!e.target.matches("[data-extra]")) return;
+        setExtras([Number(e.target.dataset.extra)], e.target.checked);
+      };
+      S.$$("[data-all]", batch).forEach(b => {
+        b.onclick = () => setExtras(extras.map(g => g.id), b.dataset.all === "on");
+      });
+    }
+    function syncBatch() {
+      batch.hidden = !batchMode();
+      if (!batchMode()) return;
+      S.$$("[data-extra]", batch).forEach(input => {
+        input.checked = included.has(Number(input.dataset.extra));
+        input.closest("label").querySelector("[data-state]").textContent = input.checked ? "포함" : "제외";
+      });
+    }
+    function setExtras(ids, on) {
+      if (!batchMode()) return;
+      const next = new Set(included);
+      ids.forEach(id => on ? next.add(id) : next.delete(id));
+      if (selected.length + next.size > 100) {
+        syncBatch();
+        return S.toast("제품 구성과 주문 추가정보를 합쳐 최대 100개까지 선택할 수 있습니다.");
+      }
+      if (next.size === included.size) return;
+      included.clear();
+      next.forEach(id => included.add(id));
+      S.dirty = true;
+      syncBatch();
+      summary.querySelector(".pm-batch-summary").outerHTML = extraSummary(enabledExtras());
+    }
     function paintPalette() {
       palette.innerHTML =
         S.groups
           .filter(
             (g) =>
               g.active &&
+              !(batchMode() && isExtra(g)) &&
               (S.isBase(g) || g.nonStandard === nonStandard) &&
               !selected.some((r) => r.groupId === g.id) &&
               (!query || g.labels.management.includes(query)),
@@ -443,7 +505,8 @@
     function add(id) {
       const g = S.group(id);
       if (selected.some((r) => r.groupId === id)) return;
-      if (selected.length >= 100)
+      if (!g || !g.active || (batchMode() && isExtra(g))) return;
+      if (selected.length + enabledExtras().length >= 100)
         return S.toast("대분류·중분류·시리즈를 포함하여 최대 100개 그룹까지 추가할 수 있습니다.");
       if (!S.isBase(g) && g.nonStandard !== nonStandard)
         return S.toast("제품 유형에 맞는 그룹만 추가할 수 있습니다.");
@@ -499,6 +562,7 @@
         paintSummary();
       });
     function paint() {
+      syncBatch();
       paintPalette();
       lane.innerHTML = selected
         .map((r, i) => {
@@ -597,12 +661,12 @@
       }
       summary.innerHTML = detail
         ? `${S.badge(S.status[product.status], product.status === "DRAFT" ? "amber" : "blue")}<p class="mono">${S.e(product.catalogCode)} · #${product.id}</p><div class="pms-form-grid two"><div class="wide">${S.field("제품명", "productName", model.productName, "text", 'maxlength="160"')}</div><button id="pms-regenerate-name">규칙으로 제품명 생성</button><div class="wide">${S.field("제품 설명", "description", model.description, "text", 'maxlength="1000"')}</div><div class="wide">${S.select("상태", "status", model.status, { ACTIVE: "사용중 (재고로 자동 판단)", OUT_OF_STOCK: "재고없음 (재고로 자동 판단)", DISCONTINUED: "단종", ...(product.status === "DRAFT" ? { DRAFT: "등록중" } : {}) })}</div></div><div class="pms-form-grid two">${metaHtml(model)}</div><section class="pms-section"><div id="pms-product-files">${S.files(productFiles, true, productFileOptions(model.productName, product.id, "‘변경 저장’을 눌러야 최종 반영됩니다."))}</div></section>${seriesPriceHtml()}<div class="pms-section pms-actions"><button class="primary" id="pms-save-product">변경 저장</button><a class="pms-button" href="/admin/product-master/products/${product.id}/view">등록 내용 상세 조회</a>${custom ? `<a class="pms-button" href="/admin/product-master/products/${product.id}/process">비규격 프로세스</a>` : ""}<button id="pms-stock">재고 관리 · ${product.stock}</button>${custom ? `<a class="pms-button" href="/admin/product-master/products/${product.id}/test" target="_blank" rel="noopener">비규격 테스트</a>` : ""}</div>`
-        : `<div class="pms-stat"><small>생성될 조합 수</small><strong>${count.toLocaleString()}</strong>${S.badge(custom ? "비규격 제품" : "규격 제품", custom ? "amber" : "blue")}</div><h3>제품명 예시</h3><p class="pms-name-preview">${S.e(
+        : `<div class="pms-stat"><small>생성될 조합 수</small><strong>${count.toLocaleString()}</strong>${S.badge(custom ? "비규격 제품" : "규격 제품", custom ? "amber" : "blue")}</div>${custom ? "" : extraSummary(enabledExtras())}<h3>제품명 예시</h3><p class="pms-name-preview">${S.e(
             S.nameText(
               selected.map((r) => ({ ...r, valueIds: S.group(r.groupId)?.role === "SUBCATEGORY" ? [...r.valueIds] : r.valueIds.slice(0, 1) })),
               tokens,
             ) || "(구성 문자를 확인해 주세요)",
-          )}</p><div class="pms-help">기본그룹은 필수입니다. 중분류는 선택한 항목 전체를 한 제품에 저장하며, 나머지 그룹은 활성 보기 하나씩을 뽑아 조합합니다. 한 번에 최대 10,000개까지 생성할 수 있습니다.</div>${custom ? '<div class="pms-help">비규격은 등록중으로 생성됩니다. 각 제품에서 보기·입력 필드·관계 규칙을 설정하고 검증해야 등록완료됩니다.</div>' : ""}<div class="pms-form-grid">${metaHtml(model)}</div>${seriesPriceHtml()}<button class="primary" id="pms-generate" ${count < 1 || count > 10000 ? "disabled" : ""}>조합 미리보기 · 자동 생성</button>`;
+          )}</p><div class="pms-help">기본그룹은 필수입니다. 중분류는 선택한 항목 전체를 한 제품에 저장하며, 나머지 선택형 그룹은 활성 보기 하나씩을 뽑아 조합합니다. 한 번에 최대 10,000개까지 생성할 수 있습니다.</div>${custom ? '<div class="pms-help">비규격은 등록중으로 생성됩니다. 각 제품에서 보기·입력 필드·관계 규칙을 설정하고 검증해야 등록완료됩니다.</div>' : ""}<div class="pms-form-grid">${metaHtml(model)}</div>${seriesPriceHtml()}<button class="primary" id="pms-generate" ${count < 1 || count > 10000 ? "disabled" : ""}>조합 미리보기 · 자동 생성</button>`;
       bindSeriesPrices();
       S.bind(summary, model, (path) => {
         if (!detail || path !== "productName") return;
@@ -675,7 +739,9 @@
           S.run(e.currentTarget, () =>
             preview({
               categoryMembers: categoryPayload(),
-              groups: S.copy(selected),
+              groups: S.copy(selected).concat(enabledExtras().map(g => ({
+                groupId: g.id, valueIds: [], inputs: {}
+              }))),
               nameTokens: S.copy(tokens),
               offset: 0,
               limit: 200,
@@ -728,6 +794,8 @@
       );
       const body = S.$(".pms-dialog-body", dialog);
       dialog.classList.add("pm-generation-preview");
+      const previewExtras = generation.nonStandard ? [] :
+        generation.groups.map(r => S.group(r.groupId)).filter(isExtra);
       let stamp = "";
       try {
         let total = 1;
@@ -771,7 +839,7 @@
         const pages = Math.ceil(live.length / 50);
         page = Math.max(0, Math.min(page, pages - 1));
         const visible = live.slice(page * 50, page * 50 + 50);
-        body.innerHTML = `<div class="pms-toolbar pm-preview-toolbar"><strong>${live.length.toLocaleString()}개 등록 예정</strong>${S.badge("중복 " + dupes.length, dupes.length ? "red" : "green")}<div class="grow"></div><label>전체 최초재고 <input id="pms-all-stock" type="number" min="0" max="10000000" value="${stock}" style="width:80px"></label><button id="pms-set-stock">일괄 적용</button><button id="pms-bulk-meta">생산기간·단가·FAQ 일괄 연결</button><button id="pms-remove-duplicates" ${!dupes.length ? "disabled" : ""}>중복 행 모두 제거</button><button class="primary" id="pms-register" ${dupes.length || !live.length ? "disabled" : ""}>등록 · ${live.length}개</button></div><div class="pms-help">×는 미리보기에서만 행을 제외합니다. 닫고 조건을 바꾸어 다시 생성할 수 있습니다. ${nonStandard ? "비규격은 필수 분류·그룹이 같아도 별개의 제품으로 등록할 수 있습니다. 제품별 질문·옵션·분기는 프로세스에서 독립적으로 설정합니다." : "같은 제품명이 있어도 실제 사양이 다르면 등록할 수 있습니다."}</div><div class="pms-table-scroll pm-preview-table-scroll"><table class="pm-preview-table"><colgroup><col style="width:48px"><col style="width:240px"><col style="width:320px"><col style="width:205px"><col style="width:100px"><col style="width:155px"><col style="width:100px"><col style="width:48px"></colgroup><thead><tr><th>#</th><th>제품명</th><th>구성 / 주체별 표시</th><th>생산기간 / 단가 / FAQ</th><th>최초재고</th><th>제품 대표이미지·공통 첨부</th><th>중복 확인</th><th></th></tr></thead><tbody>${visible
+        body.innerHTML = `${generation.nonStandard ? "" : extraSummary(previewExtras)}<div class="pms-toolbar pm-preview-toolbar"><strong>${live.length.toLocaleString()}개 등록 예정</strong>${S.badge("중복 " + dupes.length, dupes.length ? "red" : "green")}<div class="grow"></div><label>전체 최초재고 <input id="pms-all-stock" type="number" min="0" max="10000000" value="${stock}" style="width:80px"></label><button id="pms-set-stock">일괄 적용</button><button id="pms-bulk-meta">생산기간·단가·FAQ 일괄 연결</button><button id="pms-remove-duplicates" ${!dupes.length ? "disabled" : ""}>중복 행 모두 제거</button><button class="primary" id="pms-register" ${dupes.length || !live.length ? "disabled" : ""}>등록 · ${live.length}개</button></div><div class="pms-help">×는 미리보기에서만 행을 제외합니다. 닫고 조건을 바꾸어 다시 생성할 수 있습니다. ${nonStandard ? "비규격은 필수 분류·그룹이 같아도 별개의 제품으로 등록할 수 있습니다. 제품별 질문·옵션·분기는 프로세스에서 독립적으로 설정합니다." : "같은 제품명이 있어도 실제 사양이 다르면 등록할 수 있습니다."}</div><div class="pms-table-scroll pm-preview-table-scroll"><table class="pm-preview-table"><colgroup><col style="width:48px"><col style="width:240px"><col style="width:320px"><col style="width:205px"><col style="width:100px"><col style="width:155px"><col style="width:100px"><col style="width:48px"></colgroup><thead><tr><th>#</th><th>제품명</th><th>구성 / 주체별 표시</th><th>생산기간 / 단가 / FAQ</th><th>최초재고</th><th>제품 대표이미지·공통 첨부</th><th>중복 확인</th><th></th></tr></thead><tbody>${visible
           .map((r) => {
             const index = rows.indexOf(r);
             return `<tr class="${r.duplicateId ? "duplicate" : ""}"><td>${index + 1}</td><td><input data-row-name="${index}" maxlength="160" value="${S.e(r.productName)}"></td><td><details><summary>${r.variants
@@ -906,6 +974,9 @@
             )
               throw Error("제품명을 1~160자로 입력해 주세요.");
             if(seriesSaving)throw Error("표시정보 저장을 마친 뒤 등록해 주세요.");
+            if (generation.nonStandard !== nonStandard ||
+                previewExtras.map(g => g.id).join() !== enabledExtras().map(g => g.id).join())
+              throw Error("주문 추가정보가 변경되었습니다. 미리보기를 다시 실행해 주세요.");
             const ids = await S.request("/register", "POST", {
               generation,
               definitionStamp: stamp,
