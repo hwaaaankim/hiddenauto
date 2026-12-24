@@ -120,11 +120,29 @@ public class StorePreviewService {
     }
 
     public Item item(Selection selection, long company, boolean bookmark) {
+        return item(selection,company,bookmark,null);
+    }
+
+    private Item item(Selection selection, long company, boolean bookmark, String previousStamp) {
         if (selection == null || selection.productId() <= 0)
             throw new IllegalArgumentException("제품의 저장된 선택 정보를 확인해 주세요.");
         var p = orderable(selection.productId(), company);
         Map<Long, String> options = selection.options() == null ? Map.of() : selection.options();
         Map<String, Answer> answers = selection.answers() == null ? Map.of() : selection.answers();
+        // R7 stored the old fixed text key, or ABSENT for siblings. Only convert a
+        // previously saved line when both its old stamp and the current SKU validate.
+        boolean migrated = false;
+        if (previousStamp!=null && !p.nonStandard() && answers.isEmpty()) {
+            var filtered=new TreeMap<>(options);
+            for (var g:p.orderQuestions()) {
+                String key=options.get(g.id());
+                if ("ABSENT".equals(key) || key!=null && key.matches("V:[a-f0-9]{64}")) {
+                    filtered.remove(g.id());
+                    migrated=true;
+                }
+            }
+            if (migrated) options=filtered;
+        }
         BigDecimal price = p.unitPrice();
         List<String> summary = new ArrayList<>();
         Map<Long,List<String>> byGroup = new LinkedHashMap<>();
@@ -225,6 +243,19 @@ public class StorePreviewService {
             if (!config.complete() || config.products().stream().noneMatch(candidate -> candidate.id().equals(p.id()))) {
                 throw new UnavailableConfiguration("규격 옵션과 제품을 다시 확인해 주세요.");
             }
+            canonicalAnswers.putAll(studio.orderAnswers(p,answers,actor(company)));
+            for (var group : p.orderQuestions()) {
+                Answer answer=canonicalAnswers.get(group.key());
+                if (answer==null) continue;
+                for (var field : group.fields()) {
+                    Object value=answer.fields().get(field.key());
+                    if (value==null) continue;
+                    String line=field.labels().customer()+" · "+(value instanceof List<?> files ?
+                            files.size()+"개 파일" : value+Objects.toString(field.unit(),""));
+                    summary.add(line);
+                    byGroup.computeIfAbsent(group.id(), ignored -> new ArrayList<>()).add(line);
+                }
+            }
             config.display().stream().filter(row -> row.answer() != null)
                     .forEach(row -> {
                         String line = row.group().customer() + " · " + row.answer().customer();
@@ -242,6 +273,13 @@ public class StorePreviewService {
         var stampData = Arrays.asList(comparableSelection(clean), path, p.nonStandard(), optionLabels, priceKey, category, series,
                 widths.stream().sorted().map(BigDecimal::toPlainString).toList());
         String stamp = "configuration:v2:" + hash(encode(stampData));
+        if (migrated) {
+            var legacy = new Selection(p.id(),p.id(),selection.options(),Map.of());
+            var legacyData=Arrays.asList(comparableSelection(legacy),path,false,optionLabels,priceKey,category,series,
+                    widths.stream().sorted().map(BigDecimal::toPlainString).toList());
+            if (!previousStamp.equals("configuration:v2:"+hash(encode(legacyData))))
+                throw new Changed(false,"기존 제품의 가격 또는 옵션이 변경되었습니다. 저장 내용을 확인해 주세요.");
+        }
         var mainImages=db.queryForList("SELECT i.image_id FROM tb_pm_series_image i JOIN v_pm_series_member m USING(non_standard,category_id,series_id) WHERE m.product_id=? AND i.seq=0",String.class,p.id());
         String image = mainImages.isEmpty()?customerImage(p.id(), p.assets().stream().filter(asset -> asset.image())
                 .map(asset -> asset.id()).findFirst().orElse(null)):seriesUrl(p.id(),mainImages.get(0));
@@ -296,7 +334,7 @@ public class StorePreviewService {
             throw new Changed(false, "저장된 구성을 확인할 수 없습니다. 다시 시도해 주세요.");
         Item current;
         try {
-            current = item(previous.selection(), company, bookmark);
+            current = item(previous.selection(), company, bookmark, previous.stamp());
         } catch (UnavailableConfiguration invalid) {
             throw new Changed(true, invalid.getMessage());
         } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException uncertain) {
@@ -304,6 +342,8 @@ public class StorePreviewService {
             throw new Changed(false, Objects.toString(uncertain.getMessage(), "구성을 다시 확인해 주세요."));
         }
         if (current.stamp().equals(previous.stamp())) return current;
+        if (!current.custom() && previous.selection().options()!=null &&
+                previous.selection().options().size()>current.selection().options().size()) return current;
         if (!previous.stamp().startsWith("configuration:v2:") && sameLegacyConfiguration(previous, current)) return current;
         throw new Changed(true, changeReason(previous, current));
     }

@@ -493,6 +493,7 @@
           <div class="pm-spec-cards">${custom.map(questionCard).join("")}</div>` : '<p class="pms-help">추가 옵션 없이 위 기본 분류로 구성된 제품입니다.</p>'}
         ${admin || basics.some((q) => q.guide?.trim() || (q.choices || []).some((c) => c.guide?.trim() || fs(c.assetIds).length || groups.get(q.groupId)?.values?.find((v) => v.key === c.key)?.assets?.length) || fs(q.assetIds).length || groupQuestionAssets(groups.get(q.groupId)).length)
           ? `<details class="pm-base-guides" open><summary>${admin ? "기본 분류의 등록 내용·value·이미지·안내 보기" : "기본 분류의 이미지·안내 보기"}</summary>${basics.map(questionCard).join("")}</details>` : ""}</section>${compactCompletion ? "</details>" : ""}${rules}
+      ${admin && p.orderQuestions?.length ? `<section class="pms-section"><h2>주문 추가정보</h2>${p.orderQuestions.map(g=>`<p><strong>${S.e(g.labels.management)}</strong> · ${S.e(g.question)} · ${g.active && g.askQuestion ? "고객 입력" : "미표시"}</p>`).join("")}</section>` : ""}
       ${admin ? `<details class="pm-product-identity"><summary>제품 코드·관리 정보·제품명 생성 규칙</summary><dl><div><dt>제품 ID</dt><dd>${p.id}</dd></div><div><dt>제품 코드</dt><dd class="mono">${S.e(p.productCode)}</dd></div><div><dt>카탈로그 코드</dt><dd class="mono">${S.e(p.catalogCode)}</dd></div><div><dt>등록 상태</dt><dd>${S.e(p.registrationStatus)}</dd></div>
         ${(p.nameTokens || []).map((t, i) => `<div><dt>제품명 규칙 ${i + 1}</dt><dd>${S.e(groups.get(t.groupId)?.labels?.management || t.groupId)} · 구분자 ${S.e(JSON.stringify(t.before || ""))} · 앞 문자 ${S.e(JSON.stringify(t.prefix || ""))} · 뒤 문자 ${S.e(JSON.stringify(t.suffix || ""))}</dd></div>`).join("")}</dl></details>` : ""}
     </div>`;
@@ -510,5 +511,45 @@
         S.toast("구성 내용을 복사했습니다.");
       } catch { S.toast("복사 권한을 확인해 주세요."); }
     });
+  };
+  // This form is mounted only after a concrete standard product is selected.
+  S.mountOrderQuestions = (host, product, draft, preview, onRows, onBusy) => {
+    const groups = (product.orderQuestions || []).filter(g => g.active && g.askQuestion);
+    if (!groups.length) return;
+    const media = new Map(groups.flatMap(g => (g.assets || []).map(a => [a.id,a])));
+    const panel = document.createElement("section");
+    panel.className = "hb-order-questions";
+    panel.innerHTML = '<h3>주문 추가정보</h3>';
+    const render = () => onRows(groups.map(g => ({
+      groupId:g.id, group:g.labels, question:g.question,
+      answer:Object.fromEntries(["customer","production","management"].map(role =>
+        [role,S.answerText(g,draft[g.key],media,role)]))
+    })));
+    groups.forEach(g => {
+      const answer = draft[g.key] || {choices:[],fields:{}};
+      const card = document.createElement("div");
+      card.className = "hb-question-body";
+      const required = g.fields.some(f=>f.required || (g.control==="FILE" && f.minFiles>0));
+      const fieldAssets = new Set(g.fields.flatMap(f => f.assetIds || []));
+      card.innerHTML = `<p><strong>${S.e(g.question || g.labels.customer)}</strong> · ${required?"필수 항목 있음":"선택"}</p>
+        ${S.help(g,(g.assets || []).filter(a=>!fieldAssets.has(a.id)),"질문 안내")}
+        <div class="hb-standard-answer">${S.inputAnswer(g,answer,false,media,preview)}</div>`;
+      panel.append(card);
+      const box=card.querySelector(".hb-standard-answer");
+      const sync=()=>{
+        const current=g.control==="FILE" ? answer : S.readAnswer(box,g,answer);
+        if (Object.values(current.fields || {}).some(v=>Array.isArray(v)?v.length:String(v).trim())) draft[g.key]=current;
+        else delete draft[g.key];
+        render();
+      };
+      S.answerFileEvents(box,g,answer,media,{testOnly:preview,uploadPath:S.base+"/assets/stage",
+        saveLabel:"임시 첨부파일은 업로드 후 24시간이 지나면 정리됩니다.",
+        isCurrent:()=>box.isConnected,onChange:sync,onBusy});
+      box.addEventListener("input",sync);
+      box.addEventListener("change",sync);
+      sync();
+    });
+    host.append(panel);
+    S.bindMedia(panel);
   };
 })(window.PMS);

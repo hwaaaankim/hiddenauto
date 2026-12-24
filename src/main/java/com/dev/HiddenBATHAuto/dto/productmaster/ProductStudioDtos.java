@@ -488,7 +488,13 @@ public final class ProductStudioDtos {
       List<String> assetIds,
       BigDecimal productionHours,
       BigDecimal unitPrice,
-      Long faqTopicId, String confirmationMessage, Map<Long,List<Long>> categoryMembers) {
+      Long faqTopicId, String confirmationMessage, Map<Long,List<Long>> categoryMembers, List<Long> orderQuestionIds) {
+    public ProductEdit(Long version,String productName,String description,String status,List<Variant> variants,
+        List<NameToken> nameTokens,List<String> assetIds,BigDecimal productionHours,BigDecimal unitPrice,Long faqTopicId,
+        String confirmationMessage,Map<Long,List<Long>> categoryMembers) {
+      this(version,productName,description,status,variants,nameTokens,assetIds,productionHours,unitPrice,faqTopicId,
+          confirmationMessage,categoryMembers,null);
+    }
     public ProductEdit(Long version,String productName,String description,String status,List<Variant> variants,
         List<NameToken> nameTokens,List<String> assetIds,BigDecimal productionHours,BigDecimal unitPrice,Long faqTopicId,String confirmationMessage) {
       this(version,productName,description,status,variants,nameTokens,assetIds,productionHours,unitPrice,faqTopicId,confirmationMessage,null);
@@ -773,7 +779,7 @@ public final class ProductStudioDtos {
       long actualCount,
       int unallocatedStock,
       List<Issue> compositionWarnings,
-      CompositionReview compositionReview, List<SummaryOption> summaryOptions) {
+      CompositionReview compositionReview, List<SummaryOption> summaryOptions, List<GroupView> orderQuestions) {
     public ProductView(
         Long id,
         long version,
@@ -816,7 +822,7 @@ public final class ProductStudioDtos {
           0,
           0,
           List.of(),
-          null, List.of());
+          null, List.of(), List.of());
     }
   }
 

@@ -539,3 +539,16 @@ body.hb-store[data-motion=reduced] * { transition-duration:0ms!important;animati
 @media (max-width:600px) {
   .hb-detail .hb-gallery-thumbs { min-height:56px; }
 }
+
+/* Order answers are shown beneath the selected product in both storefronts. */
+.hb-order-questions { margin:20px 0; padding:18px 0 4px; border-top:1px solid var(--hb-line,#e5e7eb); min-width:0; }
+.hb-order-questions h3 { margin:0 0 12px; font-size:16px; line-height:1.5; }
+.hb-order-questions .hb-question-body { margin:14px 0; min-width:0; overflow-wrap:anywhere; }
+.hb-order-questions .hb-question-body > p { margin:0 0 8px; font-size:14px; line-height:1.6; }
+.hb-order-questions .pm-answer-fields > :only-child { grid-column:1/-1; }
+.hb-order-questions textarea { box-sizing:border-box; width:100%; min-height:94px; resize:vertical; line-height:1.6; }
+.hb-order-questions :is(input,textarea):focus-visible { outline:2px solid #966c35; outline-offset:2px; }
+@media(max-width:640px){
+  .hb-order-questions .pm-answer-fields { grid-template-columns:minmax(0,1fr); }
+  .hb-order-questions :is(input,textarea) { font-size:16px; }
+}

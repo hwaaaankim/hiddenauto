@@ -360,7 +360,9 @@
     album = registered.length ? [...registered] : [0,7,14].map(offset => ({ url:sample(product.id + offset), name:'예시 이미지', sample:true }));
     slide = 0; galleryRequested = 0;
   }
+  let orderDrafts = new Map();
   async function openSeries(id, replace = false) {
+    orderDrafts = new Map();
     const context = await request(`/customer-series/${id}`);
     if (pendingRoute) return;
     if (context.series.nonStandard && context.products.length === 1) return detail(context.products[0].id, replace, context);
@@ -661,6 +663,16 @@
     if (selected.nonStandard || selected.status === 'DISCONTINUED' || !standardState.products.some(p => p.id === selected.id)) throw Error('현재 구성에 맞는 규격제품을 다시 확인해 주세요.');
     standardProduct = selected;
     target.innerHTML = `<section class="hb-quote"><span class="hb-eyebrow">YOUR CONFIGURATION</span><h2>선택하신 제품이 완성되었습니다.</h2><strong class="hb-selected-name">${e(selected.productName)}</strong>${selected.description ? `<p class="hb-info-description">${e(selected.description)}</p>` : ''}<dl class="hb-meta"><dt>제품코드</dt><dd>${e(selected.catalogCode)}</dd><dt>생산기간</dt><dd>${selected.productionHours == null ? '미등록' : e(S.productionTime(selected.productionHours))}</dd><dt>등록 상태</dt><dd>${e(S.status[selected.status] || selected.status)}</dd></dl>${S.priceSummary(selected.unitPrice,'선택한 옵션에 일치하는 실제 규격제품의 등록 단가')}${S.media(list(selected.assets).filter(a=>!a.image),'제품 첨부파일')}${standardGuidance(selected)}<p class="hb-result-note">표시 금액은 제품 단가이며 배송비·할인은 포함하지 않습니다.</p>${standardState.steps.length ? '<button type="button" id="hb-standard-restart">옵션 다시 구성하기</button>' : ''}</section>`;
+    const draft=orderDrafts.get(id) || {};
+    orderDrafts.set(id,draft);
+    const quoteHost=target.querySelector('.hb-quote');
+    S.mountOrderQuestions(quoteHost,selected,draft,true,
+      rows=>updateTeamPreview(null,[...fresh.display,...rows]),
+      busy=>{
+        uploadCount=Math.max(0,uploadCount+(busy?1:-1));
+        quoteHost.querySelectorAll(".store-actions button").forEach(b=>b.disabled=uploadCount>0 || selected.unitPrice==null);
+        if(!uploadCount && pendingRoute && !running){pendingRoute=false;run(route);}
+      });
     S.confirmationTest(target.querySelector('.hb-quote'), selected.process);
     const restart = document.getElementById('hb-standard-restart');
     if (restart) restart.onclick = () => resetStandard(standardState.steps[0].groupId);

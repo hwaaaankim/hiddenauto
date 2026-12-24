@@ -125,14 +125,17 @@ public class ProductStudioService {
       } else {
         if (!list(s.valueIds()).isEmpty())
           throw new IllegalArgumentException("입력형 그룹은 선택 보기를 사용할 수 없습니다.");
-        axis.add(new Variant(g.getId(), List.of(), normalizeInputs(g, s.inputs())));
+        if (!map(s.inputs()).isEmpty())
+          throw new IllegalArgumentException("주문 추가정보에는 고정값을 등록할 수 없습니다. 화면을 새로고침해 주세요.");
+        // Retain the group in the generation stamp and locks, but never generate a SKU axis.
+        continue;
       }
       if (count > MAX_GENERATE / axis.size())
         throw new IllegalArgumentException("한 번에 최대 10,000개까지 생성할 수 있습니다. 활성 옵션을 나누어 생성해 주세요.");
       count *= axis.size();
       axes.add(axis);
     }
-    List<NameToken> tokens = validateTokens(request.nameTokens(), groups);
+    List<NameToken> tokens = validateTokens(request.nameTokens(), groups.stream().filter(g -> !extra(g)).toList());
     String stamp =
         codes.configurationHash(
             json.write(
@@ -150,6 +153,79 @@ public class ProductStudioService {
                 + json.write(tokens)
                 + custom);
     return new Plan(groups, axes, tokens, count, stamp, custom);
+  }
+
+  private boolean extra(ProductAttributeGroup g) {
+    return !g.isNonStandard() && !choice(attributes.control(g));
+  }
+
+  private List<GroupView> orderQuestions(ProductMaster product) {
+    var ids = components.orderQuestionIds(product.getId());
+    if (ids.isEmpty()) return List.of();
+    var groups = attributes.customerCatalog(ids).stream().collect(Collectors.toMap(GroupView::id,g -> g));
+    return ids.stream().map(id -> {
+      GroupView g = groups.get(id);
+      if (g == null || g.nonStandard() || choice(g.control()))
+        throw new IllegalStateException("주문 추가정보 그룹 구성을 확인해 주세요.");
+      return g;
+    }).toList();
+  }
+
+  private void saveQuestions(ProductMaster product, List<Long> ids, boolean creating) {
+    if (!creating) {
+      if (ids.equals(components.orderQuestionIds(product.getId()))) return;
+      entityManager.createNativeQuery("delete from tb_pm_order_question where product_id=?1")
+          .setParameter(1,product.getId()).executeUpdate();
+    }
+    int index=0;
+    for (Long id : ids) {
+      entityManager.createNativeQuery("insert into tb_pm_order_question(product_id,group_id,sort_order) values(?1,?2,?3)")
+          .setParameter(1,product.getId()).setParameter(2,id).setParameter(3,index++).executeUpdate();
+    }
+  }
+
+  /** Customer answers are line data. They never feed product identity, pricing or inventory. */
+  public Map<String,Answer> orderAnswers(ProductView p, Map<String,Answer> submitted, String actor) {
+    if (p.nonStandard()) throw new IllegalArgumentException("규격제품만 처리할 수 있습니다.");
+    Map<String,Answer> clean = new TreeMap<>();
+    Set<String> allowed = new HashSet<>();
+    List<Question> uploads = new ArrayList<>();
+    for (GroupView g : list(p.orderQuestions())) {
+      if (!g.active() || !g.askQuestion()) continue;
+      allowed.add(g.key());
+      Answer a = submitted.getOrDefault(g.key(),empty());
+      if (a==null || !list(a.choices()).isEmpty() || a.diagram()!=null ||
+          !g.fields().stream().map(Field::key).collect(Collectors.toSet()).containsAll(map(a.fields()).keySet()))
+        throw new IllegalArgumentException(g.labels().customer()+" 입력 항목을 확인해 주세요.");
+      Map<String,Object> fields = new TreeMap<>();
+      for (Field f : g.fields()) {
+        Object raw=map(a.fields()).get(f.key());
+        String label=f.labels().customer();
+        if (raw instanceof String str) raw=str.replace("\r\n","\n").replace('\r','\n').strip();
+        if (raw==null || raw instanceof String str && str.isBlank() ||
+            g.control()==Control.FILE && raw instanceof List<?> files && files.isEmpty()) {
+          if (f.required() || g.control()==Control.FILE && f.minFiles()!=null && f.minFiles()>0)
+            throw new IllegalArgumentException(label+" 항목을 입력해 주세요.");
+          continue;
+        }
+        if (raw instanceof String text && text.codePoints().anyMatch(c -> Character.isISOControl(c) && c!=10 && c!=9))
+          throw new IllegalArgumentException(label+" 입력 문자를 확인해 주세요.");
+        String issue=valueError(g.control(),f,raw);
+        if (issue!=null) throw new IllegalArgumentException(label+" · "+issue);
+        if (raw instanceof List<?> ids && (new HashSet<>(ids).size()!=ids.size() ||
+            ids.stream().anyMatch(x -> !(x instanceof String))))
+          throw new IllegalArgumentException(label+" 첨부파일을 확인해 주세요.");
+        fields.put(f.key(),g.control()==Control.NUMBER ? number(raw).stripTrailingZeros().toPlainString() : raw);
+      }
+      if (!fields.isEmpty()) clean.put(g.key(),new Answer(List.of(),fields,null));
+      if (g.control()==Control.FILE)
+        uploads.add(new Question(g.key(),g.id(),g.labels(),g.control(),false,true,false,false,
+            g.question(),g.guide(),List.of(),g.fields(),List.of(),List.of(),null,g.helpDisplay()));
+    }
+    if (!allowed.containsAll(submitted.keySet()))
+      throw new IllegalArgumentException("제품의 추가 질문이 변경되었습니다. 제품을 다시 확인해 주세요.");
+    if (!uploads.isEmpty()) assets.validateAnswers(new Process(2,uploads,List.of()),clean,actor);
+    return clean;
   }
 
   private Map<String, Object> normalizeInputs(ProductAttributeGroup g, Map<String, Object> raw) {
@@ -231,6 +307,7 @@ public class ProductStudioService {
     List<Object> parts = new ArrayList<>();
     for (Variant v : selected) {
       ProductAttributeGroup g = attributes.require(v.groupId());
+      if (extra(g)) continue;
       List<String> optionCodes =
           list(v.valueIds()).stream()
               .map(
@@ -448,6 +525,8 @@ public class ProductStudioService {
       p.setNameTokensJson(json.write(plan.tokens()));
       addComponents(p, v);
       products.saveAndFlush(p);
+      if (!plan.custom()) saveQuestions(p,plan.groups().stream().filter(this::extra)
+          .map(ProductAttributeGroup::getId).toList(),true);
       categoryMembers.save(p.getId(), request.generation().categoryMembers() == null ? Map.of() : request.generation().categoryMembers());
       p.setStudioProcessJson(json.write(ProductStudioArithmetic.confirmation(defaultProcess(v), row.confirmationMessage())));
       bindInputFiles(v, actor);
@@ -487,6 +566,7 @@ public class ProductStudioService {
     int sort = 0;
     for (Variant variant : selected) {
       ProductAttributeGroup g = attributes.require(variant.groupId());
+      if (extra(g)) continue;
       List<Long> ids =
           list(variant.valueIds()).isEmpty() ? Collections.singletonList(null) : variant.valueIds();
       for (Long id : ids) {
@@ -890,7 +970,8 @@ public class ProductStudioService {
         p.getUnitPrice(),
         p.getFaqTopicId(),
         actuals.countByProductId(p.getId()),
-        p.getLegacyUnallocatedStock(), compositionWarnings, compositionReview, detailed ? json.list(p.getSummaryOptionsJson(), SummaryOption.class) : List.of());
+        p.getLegacyUnallocatedStock(), compositionWarnings, compositionReview, detailed ? json.list(p.getSummaryOptionsJson(), SummaryOption.class) : List.of(),
+        detailed && !p.isNonStandard() ? orderQuestions(p) : List.of());
   }
 
   public ProductPage search(ProductFilter filter) {
@@ -1069,8 +1150,27 @@ public class ProductStudioService {
       categoryMembers.save(id,edit.categoryMembers());
       return view(p, true);
     }
-    lockCustomGroups(list(edit.variants()));
-    List<Variant> selected = validateVariants(edit.variants(), p.isNonStandard());
+    List<Variant> requested = new ArrayList<>(list(edit.variants()));
+    if (p.isNonStandard()) {
+      if (!list(edit.orderQuestionIds()).isEmpty())
+        throw new IllegalArgumentException("비규격 제품은 기존 질문 프로세스를 사용해 주세요.");
+      lockCustomGroups(requested);
+    } else {
+      // A client that only edits specification metadata must not erase existing links.
+      var ids = edit.orderQuestionIds()==null ? components.orderQuestionIds(id) : edit.orderQuestionIds();
+      if (ids.stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException("추가 질문 번호를 확인해 주세요.");
+      for (Long qid : ids.stream().distinct().sorted().toList()) {
+        ProductAttributeGroup group=attributes.require(qid);
+        entityManager.lock(group,LockModeType.PESSIMISTIC_READ);
+        entityManager.refresh(group);
+        if (!extra(group)) throw new IllegalArgumentException("추가정보에는 규격 입력형 그룹만 연결할 수 있습니다.");
+      }
+      if (requested.stream().anyMatch(v -> v!=null && extra(attributes.require(v.groupId()))))
+        throw new IllegalArgumentException("입력형 그룹은 주문 추가정보로 연결해 주세요. 화면을 새로고침해 주세요.");
+      for (Long qid : ids) requested.add(new Variant(qid,List.of(),Map.of()));
+    }
+    List<Variant> selected = validateVariants(requested, p.isNonStandard());
+    if (!p.isNonStandard() && edit.orderQuestionIds()!=null) saveQuestions(p,edit.orderQuestionIds(),false);
     pricing.getObject().assertProductChangeAllowed(p, selected);
     List<Long> previousGroupOrder = variants(p).stream().map(Variant::groupId).toList();
     List<Long> selectedGroupOrder = selected.stream().map(Variant::groupId).toList();
@@ -1269,6 +1369,7 @@ public class ProductStudioService {
     List<Variant> normalized = new ArrayList<>();
     for (Variant v : selected) {
       ProductAttributeGroup g = attributes.require(v.groupId());
+      if (!custom && extra(g)) continue;
       Map<String, Object> input =
           g.isNonStandard()
               ? Map.of()

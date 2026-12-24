@@ -258,7 +258,7 @@ public class ProductStudioAttributeService {
                   .filter(x -> x.getSystemRole() == g.getSystemRole())
                   .count()
               == 1) throw new IllegalArgumentException("유일한 기본그룹의 역할은 해제할 수 없습니다.");
-      if (components.existsByGroupId(g.getId())
+      if ((components.existsByGroupId(g.getId()) || components.orderQuestionCount(g.getId())>0)
           && (control(g) != request.control()
               || g.isNonStandard() != request.nonStandard()
               || (BASE.contains(g.getSystemRole().name()) && g.getSystemRole() != role)
@@ -308,7 +308,7 @@ public class ProductStudioAttributeService {
       throw new IllegalArgumentException("웹다이어그램 응답은 고객 질문인 가격영향 비규격 숫자입력 그룹에서만 사용합니다.");
     g.setDiagramResponse(request.diagramResponse());
     g.setPriceImpact(role != ProductAttributeRole.SUBCATEGORY && request.priceImpact());
-    g.setIncludeInName(request.includeInName());
+    g.setIncludeInName(request.includeInName() && (request.nonStandard() || choice(request.control())));
     g.setStudioFieldsJson(json.write(request.nonStandard() ? List.of() : list(request.fields())));
     g.setQuestionText(text(request.question()));
     g.setCustomerGuide(text(request.guide()));
@@ -490,7 +490,7 @@ public class ProductStudioAttributeService {
     requireEditableGroup(id);
     if (BASE.contains(g.getSystemRole().name()))
       throw new IllegalArgumentException("기본그룹은 삭제할 수 없습니다.");
-    if (components.existsByGroupId(id))
+    if (components.existsByGroupId(id) || components.orderQuestionCount(id)>0)
       throw new IllegalStateException("제품에서 사용하는 그룹은 삭제할 수 없습니다. 비활성화를 사용해 주세요.");
     for (ProductAttributeValue value : new ArrayList<>(g.getValues()))
       assets.attach("VALUE", value.getId(), List.of(), actor);

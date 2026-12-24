@@ -15,6 +15,12 @@ public interface ProductComponentRepository extends JpaRepository<ProductCompone
   @Query("select distinct c.group.id from ProductComponent c where c.group.id in :ids")
   List<Long> findUsedGroupIds(@Param("ids") Collection<Long> ids);
 
+  @Query(value="select group_id from tb_pm_order_question where product_id=:id order by sort_order,group_id",nativeQuery=true)
+  List<Long> orderQuestionIds(@Param("id") Long id);
+
+  @Query(value="select count(*) from tb_pm_order_question where group_id=:id",nativeQuery=true)
+  long orderQuestionCount(@Param("id") Long id);
+
   boolean existsByGroupId(Long groupId);
 
   boolean existsByValueId(Long valueId);

@@ -105,7 +105,7 @@
       const candidates = selected
         .map((x) => S.group(x.groupId))
         .filter(
-          (g) => g?.includeInName && !current.some((t) => t.groupId === g.id),
+          (g) => g?.includeInName && (g.nonStandard || S.isChoice(g.control)) && !current.some((t) => t.groupId === g.id),
         );
       body.innerHTML = `<div class="pms-help">구성요소를 끌어 순서를 바꾸고 각 요소 앞의 구분문자, 요소의 앞·뒤 문자를 지정합니다. 공백은 스페이스로 입력합니다. 구성 문자가 빈 옵션은 구분문자와 괄호까지 함께 생략합니다.</div><div class="pms-split"><section class="pms-panel"><div class="pms-panel-title"><h2>사용 가능한 요소</h2></div><div class="pms-palette">${candidates.map((g) => `<div class="pms-palette-item" draggable="true" data-name-add="${g.id}">${S.e(g.labels.management)} <button data-add-token="${g.id}">+</button></div>`).join("") || "<small>모든 요소가 사용 중입니다.</small>"}</div></section><section><div class="pms-token-list" id="pms-name-tokens">${current.map((t, i) => `<div class="pms-token" data-token-index="${i}"><span class="pms-handle">⠿</span><strong>${S.e(S.group(t.groupId)?.labels.management)}</strong>${S.field("앞 구분문자", "tokens." + i + ".before", t.before)}${S.field("요소 앞 문자", "tokens." + i + ".prefix", t.prefix)}${S.field("요소 뒤 문자", "tokens." + i + ".suffix", t.suffix)}<button data-remove-token="${i}" class="pms-remove">×</button></div>`).join("")}</div><div class="pms-section"><small>현재 선택의 첫 번째 조합 예시</small><div id="pms-name-sample" class="pms-name-preview"></div></div></section></div>`;
       const sample = () => {
@@ -349,7 +349,7 @@
       (!nonStandard ? S.textarea("마지막 확인창 문구 (선택사항 · 빈칸이면 바로 진행)", "confirmationMessage", m.confirmationMessage || "", 2000) : "");
 
     let selected = detail
-      ? S.copy(product.variants)
+      ? S.copy(product.variants).concat((product.orderQuestions || []).map(g => ({groupId:g.id,valueIds:[],inputs:{}})))
       : S.groups
           .filter(S.isBase)
           .sort(
@@ -372,11 +372,6 @@
         }));
     let productFiles = S.copy(product?.assets || []),
       query = "";
-    // Administrator field guidance and fixed FILE answers share metadata lookup,
-    // but retain their distinct field.assetIds and variant.inputs references.
-    const inputAssets = new Map([
-      ...(product?.processAssets || []), ...S.groups.flatMap((g) => g.assets || []),
-    ].map((a) => [a.id, a]));
     let model = {
       productName: product?.productName || "",
       description: product?.description || "",
@@ -430,7 +425,7 @@
           )
           .map(
             (g) =>
-              `<article class="pms-palette-item" draggable="true" data-palette-group="${g.id}"><strong>${S.e(g.labels.management)}</strong><small>${S.badge(g.nonStandard ? "비규격" : "규격", g.nonStandard ? "amber" : "")}${S.e(S.controls[g.control])}</small><button data-add-group="${g.id}" title="구성에 추가">+</button></article>`,
+              `<article class="pms-palette-item" draggable="true" data-palette-group="${g.id}"><strong>${S.e(g.labels.management)}</strong><small>${S.badge(g.nonStandard ? "비규격" : S.isChoice(g.control) ? "규격" : "주문 추가정보", g.nonStandard ? "amber" : "")}${S.e(S.controls[g.control])}</small><button data-add-group="${g.id}" title="구성에 추가">+</button></article>`,
           )
           .join("") || "<small>추가할 그룹이 없습니다.</small>";
       S.$$("[data-palette-group]", palette).forEach(
@@ -472,7 +467,7 @@
         selected[selected.length - 1].valueIds = selected
           .at(-1)
           .valueIds.slice(0, 1);
-      if (g.includeInName)
+      if (g.includeInName && (g.nonStandard || S.isChoice(g.control)))
         tokens.push({ groupId: id, before: "-", prefix: "", suffix: "" });
       S.dirty = true;
       paint();
@@ -508,10 +503,9 @@
       lane.innerHTML = selected
         .map((r, i) => {
           const g = S.group(r.groupId);
-          (g.assets || []).forEach((a) => inputAssets.set(a.id, a));
           const productQuestion = detail && g.nonStandard ? product.process?.questions.find((q) => q.groupId === g.id) : null;
           const questionName = productQuestion?.labels?.customer || g.labels.management;
-          return `<article class="pms-card" data-selected-group="${g.id}"><div class="pms-card-head"><span class="pms-handle">⠿</span><strong>${i + 1}. ${S.e(questionName)}</strong>${g.role === "SUBCATEGORY" ? `<small>개발자 분류 · 여러 항목 선택 가능 · 선택한 전체를 제품 하나에 함께 저장하며 자동생성 개수를 늘리지 않습니다. 분류별 별도 제품이 필요하면 하나씩 선택하여 생성하세요.</small>` : ""}${S.isBase(g) ? S.badge("필수", "blue") : S.badge(g.nonStandard ? "비규격" : "규격", g.nonStandard ? "amber" : "")}<div class="grow"></div><button data-up="${i}" ${i === 0 ? "disabled" : ""} title="위로">↑</button><button data-down="${i}" ${i === selected.length - 1 ? "disabled" : ""} title="아래로">↓</button>${!S.isBase(g) ? `<button data-remove-group="${g.id}" class="pms-remove">×</button>` : ""}</div>${
+          return `<article class="pms-card" data-selected-group="${g.id}"><div class="pms-card-head"><span class="pms-handle">⠿</span><strong>${i + 1}. ${S.e(questionName)}</strong>${g.role === "SUBCATEGORY" ? `<small>개발자 분류 · 여러 항목 선택 가능 · 선택한 전체를 제품 하나에 함께 저장하며 자동생성 개수를 늘리지 않습니다. 분류별 별도 제품이 필요하면 하나씩 선택하여 생성하세요.</small>` : ""}${S.isBase(g) ? S.badge("필수", "blue") : S.badge(g.nonStandard ? "비규격" : S.isChoice(g.control) ? "규격" : "주문 추가정보", g.nonStandard ? "amber" : "")}<div class="grow"></div><button data-up="${i}" ${i === 0 ? "disabled" : ""} title="위로">↑</button><button data-down="${i}" ${i === selected.length - 1 ? "disabled" : ""} title="아래로">↓</button>${!S.isBase(g) ? `<button data-remove-group="${g.id}" class="pms-remove">×</button>` : ""}</div>${
             g.nonStandard
               ? `<div class="pms-help">${S.e(S.controls[g.control])} · 제품 생성 후 비규격 프로세스에서 상세 설정</div>`
               : S.isChoice(g.control)
@@ -522,7 +516,7 @@
                         `<label class="pms-check" title="고객: ${S.e(v.labels.customer)} / 생산: ${S.e(v.labels.production)} / 관리: ${S.e(v.labels.management)}"><input type="${detail && g.control === "RADIO" && g.role !== "SUBCATEGORY" ? "radio" : "checkbox"}" name="variant-${g.id}" data-value-group="${g.id}" value="${v.id}" ${r.valueIds.includes(v.id) ? "checked" : ""}>${S.e(v.labels.management)}${!v.active ? " (비활성)" : ""}</label>`,
                     )
                     .join("")}</div>`
-                : `<div class="pms-section" data-fixed-fields="${g.id}">${S.inputAnswer({ key: g.key, control: g.control, fields: g.fields }, { fields: r.inputs }, false, inputAssets)}</div>`
+                : `<div class="pms-help"><strong>주문 추가정보 · ${S.e(S.controls[g.control])}</strong><p>${S.e(g.question || g.labels.customer)}</p>${g.askQuestion ? "규격 확정 후 고객이 입력합니다. 제품 조합·제품명·단가에는 영향을 주지 않습니다." : "고객 질문이 꺼져 있어 입력란이 표시되지 않습니다."}</div>`
           }${g.role === 'SUBCATEGORY' ? categories.filter(c => c.kind && r.valueIds.includes(c.id)).map(c => S.categoryChoices(c,candidates.filter(m => m.kind === c.kind && c.members.includes(m.id)),assignments[c.id] || [])).join('') : ''}${detail ? `<div class="pms-actions pms-section"><button type="button" data-group-settings="${g.id}">공통 그룹 정보${g.nonStandard ? " 조회" : "·파일 수정"}</button>${g.nonStandard ? `<a class="pms-button" href="/admin/product-master/products/${product.id}/process?question=${encodeURIComponent(g.key)}">이 제품의 질문·답변 수정</a>` : ""}</div>${(() => {
             const q = product.process?.questions.find((q) => q.groupId === g.id);
             const files = new Map([...(product.processAssets || []), ...(g.assets || []), ...g.values.flatMap((v) => v.assets || [])].map((a) => [a.id, a]));
@@ -592,59 +586,6 @@
               S.toast("질문 순서를 변경했습니다. 저장 버튼을 눌러 반영해 주세요.");
             }, "질문 순서를 변경하고 있습니다."))),
         );
-      S.$$("[data-fixed-input]", lane).forEach(
-        (input) =>
-          (input.oninput = () => {
-            const [id, key] = input.dataset.fixedInput.split(":");
-            const inputs = selected.find(
-              (x) => x.groupId === Number(id),
-            ).inputs;
-            if (input.value === "") delete inputs[key];
-            else inputs[key] = Number(input.value);
-            S.dirty = true;
-            paintSummary();
-          }),
-      );
-      S.$$("[data-fixed-fields]", lane).forEach((el) => {
-        const row = selected.find(
-            (x) => x.groupId === Number(el.dataset.fixedFields),
-          ),
-          g = S.group(row.groupId),
-          question = { key: g.key, control: g.control, fields: g.fields };
-        el.oninput = () => {
-          if (g.control === "FILE") return;
-          row.inputs = S.readAnswer(
-            el,
-            question,
-            { fields: row.inputs },
-          ).fields;
-          S.dirty = true;
-          paintSummary();
-        };
-        if (g.control === "FILE") {
-          const answer = { fields: row.inputs };
-          const fileOptions = {
-            title: "제품 사양으로 지정할 파일",
-            scopeLabel: "제품 사양 / 그룹: " + g.labels.customer,
-            description: "이 제품의 고정 사양에 연결되는 파일입니다. 입력 방법을 설명하는 이미지는 그룹 관리의 해당 입력 항목에 등록하세요.",
-            saveLabel: detail ? "‘변경 저장’을 눌러야 제품 사양에 반영됩니다." : "조합 미리보기를 확인하고 ‘등록’을 눌러야 제품 사양에 반영됩니다.",
-          };
-          S.$$("[data-answer-upload]", el).forEach((upload) => {
-            const field = g.fields.find((f) => f.key === upload.dataset.answerUpload);
-            if (!field) return;
-            const files = (Array.isArray(row.inputs[field.key]) ? row.inputs[field.key] : []).map((id) => inputAssets.get(id) || { id, name: "등록된 사양 파일", image: false });
-            upload.innerHTML = S.files(files, true, { ...fileOptions, answerField: field.key,
-              accept: (field.extensions || []).map((ext) => "." + ext).join(",") });
-          });
-          S.answerFileEvents(el, question, answer, inputAssets, { ...fileOptions,
-            onChange: (updated) => {
-              row.inputs = updated.fields;
-              S.dirty = true;
-              paintSummary();
-            },
-          });
-        }
-      });
       paintSummary();
     }
     function paintSummary() {
@@ -694,7 +635,8 @@
               faqTopicId: model.faqTopicId ? Number(model.faqTopicId) : null,
               confirmationMessage: model.confirmationMessage || "",
               categoryMembers: categoryPayload(),
-              variants: selected,
+              variants: selected.filter(r => nonStandard || S.isChoice(S.group(r.groupId).control)),
+              orderQuestionIds: nonStandard ? [] : selected.filter(r => !S.isChoice(S.group(r.groupId).control)).map(r => r.groupId),
               nameTokens: tokens,
               assetIds: productFiles.map((f) => f.id),
             });
@@ -1240,7 +1182,7 @@
                 (g) => !S.isBase(g) && !g.nonStandard && S.isChoice(g.control),
               )
               .map(filterGroup)
-              .join("") + inputFilterHtml(),
+              .join(""),
         {
           foot: '<button id="pms-apply-filter" class="primary">필터 적용·조회</button>',
           onClose: () => {
@@ -1275,26 +1217,6 @@
         load();
       };
     };
-    function inputFilterHtml() {
-      return S.groups
-        .filter(
-          (g) =>
-            !g.nonStandard && !S.isChoice(g.control) && g.control !== "FILE",
-        )
-        .map(
-          (g) =>
-            `<section class="pms-filter-group"><strong>${S.e(g.labels.management)}</strong>${g.fields
-              .map((f) => {
-                const saved =
-                  filter.inputs.find(
-                    (x) => x.groupId === g.id && x.fieldKey === f.key,
-                  ) || {};
-                return `<div class="pms-row" data-input-filter data-group-id="${g.id}" data-field-key="${S.e(f.key)}"><span>${S.e(f.labels.management)}</span>${g.control === "NUMBER" ? `<input data-input-min type="number" step="0.001" placeholder="최소" value="${S.e(saved.min)}" style="width:100px"> ~ <input data-input-max type="number" step="0.001" placeholder="최대" value="${S.e(saved.max)}" style="width:100px">` : `<input data-input-contains placeholder="포함하는 문자" value="${S.e(saved.contains)}" style="width:220px">`}</div>`;
-              })
-              .join("")}</section>`,
-        )
-        .join("");
-    }
     let lastQuery=null;
     const galleryButton=root.querySelector('[data-series-images]');
     galleryButton.onclick=()=>S.run(galleryButton,()=>S.seriesGallery(Boolean(custom)));
