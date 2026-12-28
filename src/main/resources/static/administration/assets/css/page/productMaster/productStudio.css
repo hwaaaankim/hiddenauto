@@ -3408,3 +3408,14 @@ dialog.pms.pm-order-dialog{width:min(680px,calc(100vw - 24px));max-width:100%;ma
  .pm-order-dialog .pms-dialog-foot{flex-wrap:wrap;gap:6px}
  .pm-order-status{flex-basis:100%}
 }
+
+/* Group editor and its embedded dialog share the same scoped controls. */
+.pms .pms-option-nav,.pms .pms-option-nav>div,.pms .pms-option-move,.pms .pms-option-move label {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.pms .pms-option-nav {padding:12px 16px 0;font-size:13px}
+.pms .pms-option-nav input[type=search] {flex:1 1 215px;min-width:0;width:auto}
+.pms .pms-option-nav select {width:auto;max-width:100%}
+.pms .pms-option-nav small {flex:1 0 100%;color:#58677a;line-height:1.55}
+.pms .pms-option-move {margin-bottom:10px}
+.pms .pms-option-move input[type=number] {width:86px}

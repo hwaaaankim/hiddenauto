@@ -20,6 +20,9 @@ public interface ProductAttributeValueRepository
   @Query("select v from ProductAttributeValue v where v.id = :id")
   Optional<ProductAttributeValue> findWithGroupById(@Param("id") Long id);
 
+  @Query("select v.valueCode from ProductAttributeValue v where v.valueCode in :codes")
+  List<String> occupiedCodes(@Param("codes") Collection<String> codes);
+
   boolean existsByValueCode(String valueCode);
 
   boolean existsByGroupIdAndCustomerLabelIgnoreCase(Long groupId, String customerLabel);

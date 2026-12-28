@@ -518,7 +518,7 @@
           const moved = S.$$(selector, root)[to];
           moved?.classList.add("pms-moved");
           setTimeout(() => moved?.classList.remove("pms-moved"), 850);
-          S.toast(`${from + 1}번째 항목을 ${to + 1}번째로 이동했습니다. 저장·적용 버튼을 눌러 반영해 주세요.`);
+          if (!root.hasAttribute("data-own-sort-notice")) S.toast(`${from + 1}번째 항목을 ${to + 1}번째로 이동했습니다. 저장·적용 버튼을 눌러 반영해 주세요.`);
         } catch (error) {
           S.notice(error.message);
           S.toast(error.message);

@@ -55,8 +55,8 @@
     const load = custom => S.listPage(products, custom, () => S.subcategoriesPage(root, custom));
     S.$$("[data-kind]",root).forEach(b => b.onclick=()=>S.run(b,()=>load(b.dataset.kind==="custom")));
     S.$$("[data-remove]",root).forEach(b => b.onclick=()=>S.run(b,async()=>{
-      if(!await S.confirm("이 중분류와 등록된 멤버 명단을 삭제할까요?")) return;
-      await S.request("/subcategories/"+b.dataset.remove,"DELETE");
+      const category = categories.find(c => c.id === Number(b.dataset.remove));
+      if(!category || !await S.removeStudioItem("subcategories",category)) return;
       await S.catalog();
       await S.subcategoriesPage(root, showCustom);
     }));

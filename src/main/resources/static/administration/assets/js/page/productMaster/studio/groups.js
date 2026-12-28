@@ -7,13 +7,57 @@
       : content;
   }
   S.groupPricingHelp = control => `<aside class="pm-group-pricing-guide"><strong>가격계산 연결 순서 · 그룹 저장 후 제품별 프로세스에서 설정합니다</strong>${control === 'NUMBER' ? `<p><b>가로·높이를 2차원 가격표로 사용하려면 두 필드를 같은 입력묶음으로 그룹화해야 합니다.</b> ‘가격계산 영향’만 켜면 자동으로 묶이지 않습니다.</p><ol><li>비규격 숫자입력 그룹을 저장하고 제품 구성에 연결합니다.</li><li>제품의 프로세스 → 가능한 답변 등록에서 숫자 필드를 만들고, 함께 사용할 필드를 체크한 뒤 <b>선택 필드 그룹화</b>를 누릅니다.</li><li>한 카드에 ‘가로 + 높이’가 표시되는지 확인하고 <b>이 질문 완성 → 검증 후 등록완료</b>를 누릅니다.</li><li>가격계산식 → 옵션별 일괄 설정에서 1차원/2차원 구성을 선택하고 기준값·금액을 등록합니다.</li></ol><div class="pm-pricing-examples"><p><b>거울 W·H:</b> 같은 묶음 → W·H 두 개 선택 → 2차원 가격표 1개.</p><p><b>W·D·H:</b> 세 개를 같은 묶음 → 1차원 항 3개, 또는 W·D 2차원 + H 1차원. W·H와 D로 나눠도 됩니다.</p></div><p><b>공통 그룹 하나를 여러 비규격 제품에 연결할 수 있습니다.</b> 예: 같은 ‘비규격사이즈’ 그룹을 거울은 W·H 두 입력/한 묶음/2차원 표로, 수납장은 W·H·D 세 입력/W·H와 D 두 묶음/별도 계산식으로 사용합니다. 입력 개수·묶음·기준값·금액은 제품별로 저장합니다. 그룹의 이름·입력 유형·가격영향 설정은 공통 속성입니다.</p><p><b>숫자 가격영향 그룹마다 최소 한 입력을 계산에 연결해야 최종 저장됩니다.</b> W·H 묶음 + D에서 W·H 표만 또는 D 표만 연결해도 됩니다. 사용하지 않는 입력·묶음에 항을 모두 만들 필요는 없습니다.</p><p>묶음은 함께 표시할 단위입니다. 같은 묶음 안에서도 계산 항을 나눌 수 있으며, 엑셀 가격표는 최대 2차원입니다. 가격계산 화면을 이미 열었다면 프로세스 등록 후 다시 열어 주세요.</p>` : '<p>제품별 프로세스에서 선택 옵션을 먼저 등록한 뒤 가격계산식에서 금액과 적용 조건을 연결하세요. 예: LED 추가 → 앞 사이즈 W가 600 이하이면 20,000원, 600 초과~1000 이하이면 30,000원, 1000 초과이면 40,000원.</p>'}</aside>`;
+  // A timeout is an unknown result. Never retry a write automatically.
+  async function operation(path, method, body, label) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+    const end = S.busyStart(label, true);
+    try {
+      return await S.request(path, method, body, controller.signal, { quiet: true });
+    } catch (error) {
+      if (controller.signal.aborted || error instanceof TypeError || error.status >= 500) {
+        throw new Error(method === "GET" ? "연결 상태를 확인하고 다시 조회해 주세요." :
+          "서버의 처리 결과를 확인하지 못했습니다. 다시 저장하기 전에 새로고침 후 반영 여부를 확인해 주세요.");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      end();
+    }
+  }
+
+  S.removeStudioItem = async (scope, row) => {
+    const path = `/${scope}/${row.id}`;
+    const info = await operation(path + "/removal","GET",undefined,"연결 제품과 첨부파일을 확인하고 있습니다.");
+    if (info.blockers.length) throw new Error(`‘${info.label}’ 삭제 불가 · ${info.blockers.join(", ")}. 연결 설정을 확인해 주세요.`);
+    if (row.version != null && row.version !== info.version)
+      throw new Error("다른 사용자가 수정했습니다. 새로고침 후 확인해 주세요.");
+    const contents = scope === "groups" ? `그룹과 소속 옵션 ${info.options}개` : "옵션";
+    const note = info.files ? ` 첨부파일 ${info.files}개가 분리되며 24시간이 지나면 정리 대상이 됩니다.` : " 연결된 첨부파일이 없습니다.";
+    if (!await S.confirm(`‘${info.label}’ ${contents}를 삭제하시겠습니까?${note} 삭제는 저장 버튼과 관계없이 즉시 반영됩니다.`)) return false;
+    await operation(path + "/remove","POST",info,"연결 상태를 다시 확인하고 삭제하고 있습니다.");
+    return true;
+  };
+
+  async function sorted(path, rows) {
+    const revisions = await operation(path, "POST",
+      { rows: rows.map(({ id, version }) => ({ id, version })) }, "변경된 순서를 저장하고 있습니다.");
+    if (revisions.length !== rows.length || revisions.some((r,i) => r.id !== rows[i].id))
+      throw new Error("저장된 순서를 다시 확인해 주세요.");
+    revisions.forEach((r,i) => { rows[i].version = r.version; });
+  }
+
   S.groupsPage = async function (root, initialGroupId = null) {
+    const PAGE = 40, LIMIT = 5000;
+    let page = 0, query = "", visible = [], baseline = new Map();
     let selected = null,
       model = null,
       groupFiles = [],
+      firstGroupFiles = [],
       fieldFiles = new Map(),
       draftValues = [],
       valueFiles = new Map(),
+      originalFiles = new Map(),
       filter = "",
       groupDirty = false;
     root.innerHTML =
@@ -21,6 +65,7 @@
     const list = S.$("#pms-group-list", root),
       editor = S.$("#pms-group-editor", root);
     function paintList() {
+      const top = list.scrollTop;
       list.innerHTML = S.groups
         .filter(
           (g) =>
@@ -34,6 +79,7 @@
             `<article  data-group="${g.id}" class="pms-palette-item ${g.id === selected ? "active" : ""}"><strong><span class="pms-handle">⠿</span> ${S.e(g.labels.management)}</strong><div class="pms-palette-meta">${S.isBase(g) ? S.badge("기본", "blue") : S.badge(g.nonStandard ? "비규격" : "규격", g.nonStandard ? "amber" : "")}<small>${S.e(S.controls[g.control])} · ${g.values.length}개</small>${g.priceImpact ? S.badge("가격영향", "blue") : ""}${!g.active ? S.badge("비활성", "red") : ""}</div></article>`,
         )
         .join("");
+      list.scrollTop = top;
     }
     list.onclick = async (e) => {
       const item = e.target.closest("[data-group]");
@@ -47,22 +93,24 @@
         return;
       open(Number(item.dataset.group));
     };
+    list.setAttribute("data-own-sort-notice", "");
     S.sortable(list, "[data-group]", async (from, to) => {
-      if (filter) {
-        paintList();
-        S.dirty = list._pmsDirtyBeforeDrag;
-        S.toast("순서 변경은 검색어를 비운 뒤 진행해 주세요.");
-        return;
-      }
-      const ids = S.groups.map((g) => g.id);
-      ids.splice(to, 0, ids.splice(from, 1)[0]);
       try {
-        S.groups = await S.request("/groups/reorder", "POST", ids);
-        if (model?.id) model.version = S.group(model.id).version;
-        paintList();
-        S.dirty = list._pmsDirtyBeforeDrag;
+        if (filter || S.pendingUploads) {
+          S.toast(filter ? "검색어를 비운 뒤 순서를 변경해 주세요." : "파일 업로드 후 이동해 주세요.");
+          return;
+        }
+        const rows = S.groups.slice();
+        rows.splice(to, 0, rows.splice(from, 1)[0]);
+        if (model.id && model.version !== S.group(model.id)?.version)
+          throw new Error("그룹이 변경되었습니다. 편집 내용을 확인하고 다시 열어 주세요.");
+        await sorted("/groups/sort", rows);
+        S.groups = rows;
+        if (model.id) model.version = S.group(model.id).version;
+        S.toast("그룹 순서를 저장했습니다.");
       } finally {
         paintList();
+        S.dirty = list._pmsDirtyBeforeDrag;
       }
     });
     S.$("#pms-group-filter", root).oninput = (e) => {
@@ -75,6 +123,7 @@
       open(null);
     };
     function open(id) {
+      if (id !== selected) { page = 0; query = ""; }
       selected = id;
       const g = S.group(id);
       model = g
@@ -114,6 +163,7 @@
       const assetsById = new Map((g?.assets || []).map((a) => [a.id, a]));
       const fieldAssetIds = new Set((g?.fields || []).flatMap((f) => f.assetIds || []));
       groupFiles = S.copy((g?.assets || []).filter((a) => !fieldAssetIds.has(a.id)));
+      firstGroupFiles = groupFiles.map(a => a.id);
       fieldFiles = new Map((model.fields || []).map((f) => [f.key,
         (f.assetIds || []).map((id) => S.copy(assetsById.get(id) || { id, name: "연결 파일 (미리보기 없음)", image: false })),
       ]));
@@ -130,6 +180,8 @@
       valueFiles = new Map(
         (g?.values || []).map((v) => [v.id, S.copy(v.assets)]),
       );
+      snapshot();
+      originalFiles = new Map((g?.values || []).map(v => [v.id, (v.assets || []).map(a => a.id)]));
       S.dirty = false;
       groupDirty = false;
       paintList();
@@ -167,7 +219,7 @@
             "제품명 구성 문자는 160자 이하입니다.";
       });
       S.checkUniqueLabels(draftValues, "values.", errors);
-      S.showErrors(box, errors, focus);
+      showOptionErrors(box, errors, focus);
       return !Object.keys(errors).length;
     }
     function updateFileScope(root, scopeLabel) {
@@ -300,7 +352,7 @@
             guide,
             fields,
           } = model;
-          const saved = await S.requestAt(body, "/groups", "POST", {
+          const group = {
             id,
             version,
             labels,
@@ -316,42 +368,37 @@
             guide,
             fields,
             helpDisplay: model.helpDisplay || "ALWAYS",
-          });
-          model.id = saved.id;
-          // Keep the draft dirty until the separate attachment requests also succeed.
-          groupDirty = true;
-          model.version = saved.version;
-          selected = saved.id;
-          await S.request(
-            `/assets/GROUP/${saved.id}`,
-            "PUT",
-            groupFiles.map((f) => f.id),
-          );
-          if (draftValues.length) await saveOptionDrafts();
-          await S.catalog();
+          };
+          const files = { before: firstGroupFiles, after: groupFiles.map(a => a.id) };
+          const options = draftValues.length ? optionPayload() : null;
+          const saved = await submit("/groups/editor", { group, files, options }, editor,
+            "그룹과 첨부파일, 옵션을 함께 저장하고 있습니다.");
+          const index = S.groups.findIndex(g => g.id === saved.id);
+          if (index < 0) S.groups.push(saved);
+          else S.groups[index] = saved;
+          rememberEditors(saved.values);
           open(saved.id);
+          S.overview?.("editor-only");
           S.notice("그룹과 옵션을 저장했습니다.", true);
         });
       if (S.$("#pms-delete-group", editor))
         S.$("#pms-delete-group", editor).onclick = (e) =>
           S.run(e.currentTarget, async () => {
-            if (
-              !(await S.confirm(
-                "이 그룹을 삭제하시겠습니까? 제품에서 참조 중이면 삭제할 수 없습니다.",
-              ))
-            )
-              return;
-            await S.request("/groups/" + selected, "DELETE");
-            await S.catalog();
-            open(S.groups[0]?.id || null);
+            if (!await S.removeStudioItem("groups",model)) return;
+            const old = S.groups.findIndex(g => g.id === selected);
+            S.groups = S.groups.filter(g => g.id !== selected);
+            const candidates = S.groups.filter(g => !filter || Object.values(g.labels).some(name => name.includes(filter)));
+            open((candidates[filter ? 0 : old] || candidates.at(-1))?.id || null);
+            S.overview?.("editor-only");
             S.notice("그룹을 삭제했습니다.", true);
           });
       if (S.$("#pms-values", editor)) {
         paintValues();
         S.$("#pms-add-value", editor).onclick = () => {
-          if (draftValues.length >= 200) {
+          if (!canNavigate()) return;
+          if (draftValues.length >= LIMIT) {
             S.showErrors(S.$("#pms-values", editor), {
-              "": "보기는 최대 200개까지 등록합니다.",
+              "": "그룹당 보기는 비활성 항목을 포함해 최대 5,000개입니다.",
             });
             return;
           }
@@ -364,7 +411,8 @@
             temp: S.key("new"),
           });
           S.dirty = true;
-          paintValues();
+          reveal(draftValues.length - 1);
+          S.$('[data-value-index="' + (draftValues.length - 1) + '"] input[data-mirror]', editor)?.focus();
         };
         if (model.control === "CHECKBOX" && !model.nonStandard) {
           const settings = document.createElement("button");settings.type="button";settings.textContent="동시 선택 제한 설정";
@@ -423,14 +471,7 @@
           S.run(e.currentTarget, async () => {
             if (!validateOptions(true)) return;
             await saveOptionDrafts();
-            await S.catalog();
-            model.version = S.group(selected).version;
-            draftValues = draftValues.map((v) => ({
-              ...v,
-              version:
-                S.group(selected).values.find((x) => x.id === v.id)?.version ??
-                v.version,
-            }));
+            paintList();
             paintValues();
             S.dirty = groupDirty;
             S.notice(
@@ -439,7 +480,9 @@
             );
           });
       }
-      if (model.role === "SUBCATEGORY") S.$$("input,select,textarea,button",editor).forEach(el=>el.disabled=true);
+      if (model.role === "SUBCATEGORY") S.$$("input,select,textarea,button",editor).forEach(el => {
+        if (!el.closest("[data-option-nav]")) el.disabled = true;
+      });
       if (S.group(model.id)?.definitionLocked) {
         editor.insertAdjacentHTML("afterbegin", '<div class="pms-help" role="status">제품에서 사용하는 비규격 공통 그룹입니다. 공통 정의·이미지 변경과 삭제가 잠겨 있습니다. 가격영향 설정은 아래에서 별도로 변경하며, 제품별 질문·입력 필드·옵션·범위·분기는 각 제품의 프로세스에서 수정해 주세요.</div>');
         S.$$("input, select, textarea, button", editor).forEach((el) => {
@@ -471,62 +514,152 @@
         });
       }
     }
-    async function saveOptionDrafts() {
-      const saved = await S.requestAt(
-        S.$("#pms-values", editor),
-        `/groups/${selected}/values`,
-        "POST",
-        draftValues.map(({ id, version, labels, namePart, active, guide, helpDisplay, excludes, badge }) => ({
-          id,
-          version,
-          labels,
-          namePart,
-          active,
-          guide,
-          helpDisplay, excludes, badge,
-        })),
-        "values.",
-      );
-      // All option rows have already been committed by this response. Adopt every
-      // identity before a later attachment request can fail, so retrying never
-      // creates an already-saved new option again or uses an old row version.
-      const attachmentRows = saved.map((row, i) => {
-        const previous = draftValues[i], previousKey = previous.id || previous.temp;
-        const attachments = valueFiles.get(previousKey) || [];
-        previous.id = row.id;
-        previous.version = row.version;
-        previous.key = row.key;
-        valueFiles.set(row.id, attachments);
-        if (previousKey !== row.id) valueFiles.delete(previousKey);
-        return { id: row.id, attachments };
+    function rememberEditors(saved) {
+      S.$$("details[data-value-index]", editor).forEach(node => {
+        const i = Number(node.dataset.valueIndex);
+        if (node.open && saved[i]) S.openEditor("value-" + saved[i].id);
       });
-      for (const row of attachmentRows) {
-        await S.request(`/assets/VALUE/${row.id}`, "PUT", row.attachments.map((f) => f.id));
+    }
+
+    async function submit(path, payload, scope, label, prefix = "") {
+      try {
+        return await operation(path, "POST", payload, label);
+      } catch (error) {
+        if (error.fieldErrors) {
+          showOptionErrors(scope,Object.fromEntries(Object.entries(error.fieldErrors).map(([key, value]) =>
+            [key && /^\d+\./.test(key) ? "values." + key : key ? prefix + key : "",value])));
+          error.inlineShown = true;
+        }
+        throw error;
       }
-      const reordered = await S.requestAt(
-        S.$("#pms-values", editor),
-        `/groups/${selected}/values/reorder`,
-        "POST",
-        draftValues.map((v) => v.id),
-      );
-      model.version = reordered.version;
-      // Rebuild after all requests succeed; the freshly rendered uploaders use
-      // the saved attachments as their cancel baseline.
-      for (const row of attachmentRows) valueFiles.set(row.id, S.copy(row.attachments));
-      for (const v of draftValues)
-        v.version =
-          reordered.values.find((x) => x.id === v.id)?.version ?? v.version;
+    }
+
+    // Display-only defaults (such as a newly rendered empty badge) are not edits.
+    function fieldsOf(v) {
+      const {labels, namePart, active, guide, helpDisplay, excludes, badge} = v;
+      return {labels, namePart, active, guide, helpDisplay, excludes: excludes || [],
+        badge: badge?.text?.trim() ? badge : null};
+    }
+    function snapshot() {
+      baseline = new Map(draftValues.map(v => [v.id, JSON.stringify(fieldsOf(v))]));
+    }
+    function optionPayload() {
+      const rows = [], files = {}, order = [];
+      // Positions are always absolute, including hidden pages and inactive options.
+      draftValues.forEach((v, index) => {
+        const {id,version} = v;
+        const fields = fieldsOf(v);
+        order.push(id ? {id,version} : {});
+        if (!id) {
+          // Keep empty optional fields out of large creation requests.
+          if (!fields.badge) delete fields.badge;
+          if (!fields.excludes.length) delete fields.excludes;
+          if (!fields.guide) delete fields.guide;
+          if (fields.namePart === fields.labels.customer) delete fields.namePart;
+          rows.push(fields);
+        } else if (baseline.get(id) !== JSON.stringify(fields)) {
+          rows.push({id,version,...fields});
+        }
+        const before = originalFiles.get(id) || [];
+        const after = (valueFiles.get(id || v.temp) || []).map(a => a.id);
+        if (before.length !== after.length || before.some((key, i) => key !== after[i]))
+          files[index] = { before, after };
+      });
+      return { rows, files, version: model.version, order };
+    }
+
+    async function saveOptionDrafts() {
+      const saved = await submit(`/groups/${selected}/values/batch`, optionPayload(), S.$("#pms-values", editor),
+        `옵션 ${draftValues.length}개와 변경된 첨부파일을 저장하고 있습니다.`, "values.");
+      rememberEditors(saved);
+      const group = S.group(selected);
+      if (group) group.values = S.copy(saved);
+      S.overview?.("editor-only");
+      draftValues = saved.map(({ assets, ...row }) => ({ ...row, excludes: row.excludes || [] }));
+      snapshot();
+      valueFiles = new Map(saved.map(v => [v.id, S.copy(v.assets || [])]));
+      originalFiles = new Map(saved.map(v => [v.id, (v.assets || []).map(a => a.id)]));
+    }
+    function canNavigate() {
+      if (!S.pendingUploads) return true;
+      S.toast("파일 업로드가 끝난 뒤 이동해 주세요.");
+      return false;
+    }
+    function reveal(index) {
+      query = "";
+      page = Math.floor(index / PAGE);
+      paintValues();
+      const row = S.$('[data-value-index="' + index + '"]',editor);
+      if (row) { row.open = true; row.scrollIntoView({ block: "nearest" }); }
+    }
+    function showOptionErrors(scope, errors, focus = true) {
+      const indexOf = key => /^values\.(\d+)/.exec(key)?.[1];
+      const first = Object.keys(errors).map(indexOf).find(i => i != null);
+      if (first != null && !visible.includes(Number(first))) reveal(Number(first));
+      const shown = new Set(visible.map(String));
+      const local = Object.entries(errors).filter(([key]) => indexOf(key) == null || shown.has(indexOf(key)));
+      S.showErrors(scope, Object.fromEntries(local), focus);
+    }
+    function navigatorFor(container) {
+      let nav = S.$("[data-option-nav]",editor);
+      if (nav) return nav;
+      nav = document.createElement("div");
+      nav.className = "pms-option-nav";
+      nav.setAttribute("data-option-nav","");
+      nav.innerHTML = `<input type="search" aria-label="옵션 검색" placeholder="옵션명·제품명 구성 문자·코드 검색" data-find-option>
+        <span data-option-count aria-live="polite"></span>
+        <div><button type="button" data-prev>이전</button>
+        <select aria-label="옵션 페이지" data-page></select>
+        <button type="button" data-next>다음</button></div>
+        <small data-option-note></small>`;
+      container.before(nav);
+      const find = S.$("[data-find-option]",nav);
+      find.oninput = () => {
+        if (!canNavigate()) { find.value = query; return; }
+        query = find.value; page = 0; paintValues();
+      };
+      function go(target) {
+        if (canNavigate()) { page = target; paintValues(); }
+        else S.$("[data-page]",nav).value = String(page);
+      }
+      S.$("[data-prev]",nav).onclick = () => go(page-1);
+      S.$("[data-next]",nav).onclick = () => go(page+1);
+      S.$("[data-page]",nav).onchange = e => go(Number(e.target.value));
+      return nav;
     }
     function paintValues() {
       const container = S.$("#pms-values", editor);
+      if (!container) return;
+      const nav = navigatorFor(container);
+      const term = query.trim().normalize("NFC").toLowerCase();
+      const matches = [];
+      draftValues.forEach((v,i) => {
+        if (!term || [v.labels.customer,v.labels.production,v.labels.management,v.namePart,v.key]
+            .some(x => x && x.normalize("NFC").toLowerCase().includes(term))) matches.push(i);
+      });
+      const pages = Math.max(1, Math.ceil(matches.length/PAGE));
+      page = Math.max(0, Math.min(page,pages-1));
+      visible = matches.slice(page*PAGE,(page+1)*PAGE);
+      const find = S.$("[data-find-option]",nav);
+      if (find.value !== query) find.value = query;
+      S.$("[data-option-count]",nav).textContent = (term ? "검색 " + matches.length.toLocaleString() + "개 · " : "")
+        + "전체 " + draftValues.length.toLocaleString() + " / 5,000개";
+      S.$("[data-prev]",nav).disabled = page === 0;
+      S.$("[data-next]",nav).disabled = page === pages-1;
+      const picker = S.$("[data-page]",nav);
+      if (picker.options.length !== pages)
+        picker.replaceChildren(...Array.from({length:pages},(_,i)=>new Option((i+1)+" / "+pages+" 페이지", String(i))));
+      picker.value = String(page);
+      S.$("[data-option-note]",nav).textContent = term
+        ? "검색 중에는 순서를 변경할 수 없습니다. 저장하면 다른 페이지에서 편집한 내용도 반영됩니다."
+        : "페이지당 40개 · 다른 페이지로 옮기려면 보기를 열어 전체 순번을 입력하세요. 저장은 모든 페이지에 적용됩니다.";
       container.innerHTML =
-        draftValues
-          .map(
-            (v, i) =>
-              `<details class="pms-list-row pms-editor" ${S.editorAttrs("value-" + (v.id || v.temp), !v.id || i === 0)} data-value-index="${i}"><summary class="pms-row-head"><span class="pms-handle">⠿</span><strong data-editor-title>보기 ${i + 1} · ${S.e(v.labels.management || "새 보기")}</strong>${S.check("사용", "values." + i + ".active", v.active)}<button data-remove-value="${i}" class="pms-remove">×</button></summary><div class="pms-editor-body">${S.labels(v, "values." + i, true, v.namePart)}${v.key ? S.internalValue(v.key) : ""}${S.badgeFields(v,"values."+i)}${S.textarea("선택 시 안내메시지", "values." + i + ".guide", v.guide || "", 2000)}${S.helpDisplaySelect("values." + i + ".helpDisplay", v.helpDisplay)}<details class="pms-section"><summary>이 옵션의 이미지·파일 <span class="pms-badge" data-value-file-count="${i}">${(valueFiles.get(v.id || v.temp) || []).length}</span></summary><div data-value-files="${i}"></div></details></div></details>`,
-          )
+        visible.map(i => {
+              const v = draftValues[i];
+              return `<details class="pms-list-row pms-editor" ${S.editorAttrs("value-" + (v.id || v.temp), !v.id || i === 0)} data-value-index="${i}"><summary class="pms-row-head">${term ? "" : '<span class="pms-handle">⠿</span>'}<strong data-editor-title>보기 ${i + 1} · ${S.e(v.labels.management || "새 보기")}</strong>${S.check("사용", "values." + i + ".active", v.active)}<button data-remove-value="${i}" class="pms-remove">×</button></summary><div class="pms-editor-body">${term ? "" : `<div class="pms-option-move"><label>전체 순번 <input type="number" min="1" max="${draftValues.length}" value="${i+1}" data-target-order></label><button type="button" data-move-option="${i}">이동</button></div>`}${S.labels(v, "values." + i, true, v.namePart)}${v.key ? S.internalValue(v.key) : ""}${S.badgeFields(v,"values."+i)}${S.textarea("선택 시 안내메시지", "values." + i + ".guide", v.guide || "", 2000)}${S.helpDisplaySelect("values." + i + ".helpDisplay", v.helpDisplay)}<details class="pms-section"><summary>이 옵션의 이미지·파일 <span class="pms-badge" data-value-file-count="${i}">${(valueFiles.get(v.id || v.temp) || []).length}</span></summary><div data-value-files="${i}"></div></details></div></details>`;
+            })
           .join("") ||
-        '<div class="pms-empty">+ 보기로 옵션을 추가해 주세요.</div>';
+        (term ? '<div class="pms-empty">검색 결과가 없습니다.</div>' : '<div class="pms-empty">+ 보기로 옵션을 추가해 주세요.</div>');
       S.trackEditors(container);
       const holder = { values: draftValues };
       S.bind(container, holder, refreshFileScopes);
@@ -550,43 +683,68 @@
               const index = Number(button.dataset.removeValue),
                 v = draftValues[index];
               if (v.id) {
-                if (
-                  !(await S.confirm(
-                    "이 옵션을 삭제하시겠습니까? 제품이 참조 중이면 삭제할 수 없습니다.",
-                  ))
-                )
-                  return;
-                await S.request("/values/" + v.id, "DELETE");
+                if (!await S.removeStudioItem("values",v)) return;
+                const group = S.group(selected);
+                if (group) group.values = group.values.filter(row => row.id !== v.id);
+                originalFiles.delete(v.id);
+                paintList();
               }
+              valueFiles.delete(v.id || v.temp);
               draftValues.splice(index, 1);
-              S.dirty = true;
+              S.dirty = Boolean(groupDirty || S.dirty);
               paintValues();
+              S.overview?.("editor-only");
             })),
       );
-      S.sortable(container, "[data-value-index]", (from, to) =>
-        S.run(null, async () => {
-          const moved = draftValues.splice(from, 1)[0];
-          draftValues.splice(to, 0, moved);
-          paintValues();
-          if (draftValues.every((v) => v.id)) {
-            await S.request(
-              `/groups/${selected}/values/reorder`,
-              "POST",
-              draftValues.map((v) => v.id),
-            );
-            const all = await S.catalog();
-            for (const v of draftValues) {
-              const latest = S.group(selected).values.find(
-                (x) => x.id === v.id,
-              );
-              v.version = latest.version;
-            }
-            model.version = S.group(selected).version;
-            S.dirty = container._pmsDirtyBeforeDrag;
-            S.toast("옵션 순서를 저장했습니다.");
-          }
-        }),
-      );
+      container.setAttribute("data-own-sort-notice", "");
+      container._pmsSortable?.destroy();
+      container._pmsSortable = null;
+      if (model.role === "SUBCATEGORY" || S.group(model.id)?.definitionLocked) {
+        S.$$("input,select,textarea,button",container).forEach(el => el.disabled = true);
+        return;
+      }
+      if (term) return;
+      const positions = visible.slice();
+      S.$$("[data-move-option]",container).forEach(button => {
+        button.onclick = () => S.run(button, async () => {
+          const from = Number(button.dataset.moveOption);
+          const target = S.$("[data-target-order]",button.parentElement).valueAsNumber;
+          if (!Number.isInteger(target) || target < 1 || target > draftValues.length)
+            throw new Error("전체 순번은 1부터 " + draftValues.length + "까지 정수로 입력해 주세요.");
+          if (target-1 !== from) await move(from,target-1,S.dirty);
+        });
+      });
+      S.sortable(container, "[data-value-index]", async (from,to) => {
+        if (!canNavigate()) {
+          const nodes = S.$$("[data-value-index]",container);
+          container.insertBefore(nodes[to], nodes[from + (from > to ? 1 : 0)] || null);
+          S.dirty = container._pmsDirtyBeforeDrag;
+          return;
+        }
+        await move(positions[from],positions[to],container._pmsDirtyBeforeDrag);
+      });
+    }
+    async function move(from,to,wasDirty) {
+      const rows = draftValues.slice();
+      rows.splice(to,0,rows.splice(from,1)[0]);
+      if (rows.some(v => !v.id)) {
+        draftValues = rows;
+        reveal(to);
+        S.dirty = true;
+        return S.toast("새 보기가 있습니다. 옵션 저장 시 순서도 반영됩니다.");
+      }
+      try {
+        await sorted(`/groups/${selected}/values/sort`, rows);
+        draftValues = rows;
+        const group = S.group(selected);
+        const original = new Map(group.values.map(v => [v.id,v]));
+        group.values = rows.map(v => ({ ...original.get(v.id), version: v.version }));
+        page = Math.floor(to/PAGE);
+        S.toast("옵션 순서를 저장했습니다.");
+      } finally {
+        S.dirty = wasDirty;
+        paintValues();
+      }
     }
     paintList();
     const requestedId = initialGroupId || Number(new URLSearchParams(location.search).get("groupId"));

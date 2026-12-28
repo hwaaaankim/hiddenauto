@@ -29,6 +29,27 @@ public class ProductMasterCodeService {
     return uniqueRandomCode("G", 5, groupRepository::existsByGroupCode);
   }
 
+  // Reserve distinct candidates before inserts. Per-insert repository queries would
+  // force Hibernate to dirty-check the entire growing persistence context each time.
+  java.util.Deque<String> valueCodes(int count) {
+    var result = new java.util.ArrayDeque<String>();
+    var allocated = new java.util.HashSet<String>();
+    for (int attempt = 0; result.size() < count && attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+      var candidates = new java.util.ArrayList<String>();
+      while (result.size() + candidates.size() < count) {
+        String key = "V" + randomBase36(7);
+        if (allocated.add(key)) candidates.add(key);
+      }
+      for (int start = 0; start < candidates.size(); start += 250) {
+        var part = candidates.subList(start, Math.min(start + 250, candidates.size()));
+        var occupied = new java.util.HashSet<>(valueRepository.occupiedCodes(part));
+        for (String key : part) if (!occupied.contains(key)) result.add(key);
+      }
+    }
+    if (result.size() != count) throw new IllegalStateException("보기 코드를 생성하지 못했습니다.");
+    return result;
+  }
+
   public String newValueCode() {
     return uniqueRandomCode("V", 7, valueRepository::existsByValueCode);
   }

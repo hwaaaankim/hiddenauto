@@ -80,8 +80,7 @@ public class ProductStudioApiController {
   }
   @DeleteMapping("/subcategories/{id}")
   public ApiResponse<?> deleteCategory(@PathVariable Long id,Principal actor) {
-    attributes.deleteValue(id,actor.getName(),true);
-    return ApiResponse.ok(true);
+    throw outdatedEditor();
   }
 
   @GetMapping("/summary")
@@ -150,38 +149,76 @@ public class ProductStudioApiController {
     return ApiResponse.ok(customer.browse(request, true));
   }
 
+  @PostMapping("/groups/editor")
+  public ApiResponse<GroupView> saveEditor(@RequestBody ProductStudioAttributeService.GroupBatch batch, Principal p) {
+    return ApiResponse.ok(attributes.saveEditor(batch,p.getName()));
+  }
+
+  @PostMapping("/groups/sort")
+  public ApiResponse<?> sortGroups(@RequestBody ProductStudioAttributeService.SortEdit change, Principal p) {
+    return ApiResponse.ok(attributes.sortGroups(change,p.getName()));
+  }
+
+  @PostMapping("/groups/{id}/values/sort")
+  public ApiResponse<?> sortValues(@PathVariable Long id, @RequestBody ProductStudioAttributeService.SortEdit change, Principal p) {
+    return ApiResponse.ok(attributes.sortValues(id,change,p.getName()));
+  }
+
+  @GetMapping("/{scope:groups|values|subcategories}/{id}/removal")
+  public ApiResponse<?> removal(@PathVariable String scope, @PathVariable Long id) {
+    return ApiResponse.ok(attributes.removal("groups".equals(scope),id));
+  }
+
+  @PostMapping("/{scope:groups|values|subcategories}/{id}/remove")
+  public ApiResponse<?> remove(@PathVariable String scope, @PathVariable Long id,
+      @RequestBody ProductStudioAttributeService.Removal expected, Principal p) {
+    if ("subcategories".equals(scope)) attributes.confirmedCategoryRemoval(id,expected,p.getName());
+    else attributes.confirmedRemoval("groups".equals(scope),id,expected,p.getName());
+    return ApiResponse.ok(true);
+  }
+
+  // Pre-deployment tabs submit several independent writes without file snapshots.
+  // Reject the very first mutation so no partial editor save can commit.
+  private static IllegalStateException outdatedEditor() {
+    return new IllegalStateException("제품 관리 화면이 업데이트되었습니다. 요청이 반영되지 않았습니다. 입력 내용을 복사한 뒤 새로고침하고 다시 시도해 주세요.");
+  }
+
   @PostMapping("/groups")
   public ApiResponse<GroupView> group(@RequestBody GroupEdit r, Principal p) {
-    return ApiResponse.ok(attributes.saveGroup(r, p.getName()));
+    throw outdatedEditor();
   }
 
   @DeleteMapping("/groups/{id}")
   public ApiResponse<Void> deleteGroup(@PathVariable Long id, Principal p) {
-    attributes.deleteGroup(id, p.getName());
-    return ApiResponse.ok(null);
+    throw outdatedEditor();
   }
 
   @PostMapping("/groups/reorder")
   public ApiResponse<List<GroupView>> reorderGroups(@RequestBody List<Long> ids, Principal p) {
-    return ApiResponse.ok(attributes.reorderGroups(ids, p.getName()));
+    throw outdatedEditor();
   }
 
   @PostMapping("/groups/{id}/values")
   public ApiResponse<List<ValueView>> values(
       @PathVariable Long id, @RequestBody List<ValueEdit> r, Principal p) {
-    return ApiResponse.ok(attributes.saveValues(id, r, p.getName()));
+    throw outdatedEditor();
+  }
+
+  @PostMapping("/groups/{id}/values/batch")
+  public ApiResponse<List<ValueView>> optionBatch(
+      @PathVariable Long id, @RequestBody ProductStudioAttributeService.OptionBatch batch, Principal p) {
+    return ApiResponse.ok(attributes.saveOptionBatch(id, batch, p.getName()));
   }
 
   @DeleteMapping("/values/{id}")
   public ApiResponse<Void> deleteValue(@PathVariable Long id, Principal p) {
-    attributes.deleteValue(id, p.getName());
-    return ApiResponse.ok(null);
+    throw outdatedEditor();
   }
 
   @PostMapping("/groups/{id}/values/reorder")
   public ApiResponse<GroupView> reorderValues(
       @PathVariable Long id, @RequestBody List<Long> ids, Principal p) {
-    return ApiResponse.ok(attributes.reorderValues(id, ids, p.getName()));
+    throw outdatedEditor();
   }
 
   @PostMapping("/preview")
@@ -305,6 +342,7 @@ public class ProductStudioApiController {
       @PathVariable Long id,
       @RequestBody List<String> ids,
       Principal p) {
+    if ("GROUP".equals(type) || "VALUE".equals(type)) throw outdatedEditor();
     return ApiResponse.ok(service.attachAssets(type, id, ids, p.getName()));
   }
 

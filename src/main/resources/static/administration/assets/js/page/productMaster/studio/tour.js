@@ -48,7 +48,7 @@
     process:
       "질문의 순서를 정하고, 커스텀 조건을 다음 질문에 연결하세요. 미리보기와 검증으로 흐름을 확인합니다.",
   };
-  S.overview = async () => {
+  S.overview = async (mode) => {
     const root = S.$("#pms-overview");
     if (!root) return;
     const render = (counts = {}) => {
@@ -83,6 +83,7 @@
         .join("");
     };
     render(S.counts);
+    if (mode === "editor-only") return;
     try {
       S.counts = await S.request("/summary");
       render(S.counts);

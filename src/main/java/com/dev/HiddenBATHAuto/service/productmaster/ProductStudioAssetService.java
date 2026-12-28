@@ -278,6 +278,61 @@ public class ProductStudioAssetService {
         .orElseThrow(() -> new NoSuchElementException("첨부파일을 찾을 수 없습니다."));
   }
 
+  /** Fetch changed owners and staged files in bounded queries. No transfer between owners. */
+  @Transactional
+  public void attachOptions(Map<Long,List<String>> changes,String actor) {
+    Map<String,Long> target = new TreeMap<>();
+    for (var entry : changes.entrySet()) {
+      if (entry.getKey()==null || entry.getValue().size()>200)
+        throw new IllegalArgumentException("첨부 대상과 개수를 확인해 주세요.");
+      for (String id : entry.getValue())
+        if (id==null || target.putIfAbsent(id,entry.getKey())!=null)
+          throw new IllegalArgumentException("한 파일은 하나의 옵션에만 연결할 수 있습니다.");
+    }
+    var current=repository.findByOwnerTypeAndOwnerIdInOrderByOwnerIdAscCreatedAtAscIdAsc("VALUE",changes.keySet());
+    var ids=new TreeSet<>(target.keySet());
+    current.forEach(a -> ids.add(a.getId()));
+    var keys=new ArrayList<>(ids);
+    for (int i=0; i<keys.size(); i+=200) {
+      var page=keys.subList(i,Math.min(i+200,keys.size()));
+      var files=entityManager.createQuery("select a from ProductStudioAsset a where a.id in :ids order by a.id",ProductStudioAsset.class)
+          .setParameter("ids",page).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE).getResultList();
+      if (files.size()!=page.size()) throw new NoSuchElementException("첨부파일을 찾을 수 없습니다.");
+      for (var a : files) {
+        Long owner=target.get(a.getId());
+        if (owner==null) {
+          if (!"VALUE".equals(a.getOwnerType()) || !changes.containsKey(a.getOwnerId()))
+            throw new IllegalStateException("첨부 대상이 변경되었습니다.");
+          a.setOwnerType("STAGED");
+          a.setOwnerId(null);
+          a.setCreatedBy(actor);
+          a.setCreatedAt(LocalDateTime.now());
+        } else if (!"VALUE".equals(a.getOwnerType()) || !owner.equals(a.getOwnerId())) {
+          if (!"STAGED".equals(a.getOwnerType()) || !actor.equals(a.getCreatedBy()))
+            throw new IllegalStateException("다른 대상 또는 다른 사용자의 임시 첨부파일입니다.");
+          a.setOwnerType("VALUE");
+          a.setOwnerId(owner);
+        }
+      }
+    }
+    repository.flush();
+  }
+
+  /** Detach only files owned by options of the group being removed. */
+  @Transactional
+  public void releaseOptions(List<Long> ids, String actor) {
+    for (int start=0; start<ids.size(); start+=200) {
+      var page = ids.subList(start,Math.min(start+200,ids.size()));
+      for (var file : repository.findByOwnerTypeAndOwnerIdInOrderByOwnerIdAscCreatedAtAscIdAsc("VALUE",page)) {
+        file.setOwnerType("STAGED");
+        file.setOwnerId(null);
+        file.setCreatedBy(actor);
+        file.setCreatedAt(LocalDateTime.now());
+      }
+    }
+    repository.flush();
+  }
+
   @Transactional
   public void attach(String type, Long ownerId, List<String> ids, String actor) {
     if (!Set.of("GROUP", "VALUE", "PRODUCT", "PROCESS", "FAQ", "ACTUAL").contains(type)

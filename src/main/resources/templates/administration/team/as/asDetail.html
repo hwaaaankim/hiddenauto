@@ -335,9 +335,13 @@
 												<div class="col-12 col-md-6 col-xl-3 mt-1">
 													<div class="team-as-detail-fourth-info-item">
 														<div class="team-as-detail-fourth-info-label">제품명</div>
-														<div class="team-as-detail-fourth-info-value"
-															th:text="${#strings.defaultString(asTask.productName, '-')}">
-															-</div>
+														<div class="team-as-detail-fourth-info-value d-flex align-items-center flex-wrap gap-2">
+                                <button type="button" id="team-as-id-copy" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                                        th:attr="data-as-id=${asTask.id},aria-label=|AS 번호 ${asTask.id} 복사|" title="AS 번호 복사">
+                                    <span th:text="|#${asTask.id}|"></span><i class="ri-file-copy-line" aria-hidden="true"></i>
+                                </button>
+                                <span th:text="${#strings.defaultString(asTask.productName, '-')}">-</span>
+                            </div>
 													</div>
 												</div>
 
@@ -596,9 +600,9 @@
 				textarea.select();
 
 				try {
-					document.execCommand("copy");
-					document.body.removeChild(textarea);
-					return true;
+					const copied = document.execCommand("copy");
+                    document.body.removeChild(textarea);
+                    return copied;
 				} catch (e) {
 					document.body.removeChild(textarea);
 					return false;
@@ -724,7 +728,12 @@
 				});
 			}
 
-			if (teamAsDetailFourthAddressCopyBtn) {
+			const asIdButton = document.getElementById("team-as-id-copy");
+            asIdButton?.addEventListener("click", () => {
+                teamAsDetailFourthCopyText(asIdButton.dataset.asId, "복사 되었습니다.");
+            });
+
+            if (teamAsDetailFourthAddressCopyBtn) {
 				teamAsDetailFourthAddressCopyBtn.addEventListener("click", () => {
 					const copyText = teamAsDetailFourthAddressCopyBtn.dataset.copyText || "";
 					teamAsDetailFourthCopyText(copyText, "주소가 복사 되었습니다");

@@ -323,6 +323,7 @@
   }
   function railItems(rail) { return [...rail.querySelectorAll(':scope > .hb-card, :scope > button')]; }
   function scrollRail(rail, direction) {
+    rail._hbStopDrag?.();
     const items = railItems(rail);
     if (!items.length) return;
     const first = items[0].offsetLeft, max = Math.max(0, rail.scrollWidth - rail.clientWidth);
@@ -344,9 +345,105 @@
     };
     state.frame = requestAnimationFrame(frame);
   }
+  // Only claim a pointer after horizontal motion. Ordinary links and keyboard clicks stay native.
+  function horizontalDrag(node, enabled, move, finish, mouseOnly) {
+    let gesture, suppress = false;
+    node.addEventListener('dragstart', e => { if (enabled()) e.preventDefault(); });
+    node.addEventListener('pointerdown', e => {
+      suppress = false;
+      if (!e.isPrimary || e.button !== 0 || (mouseOnly && e.pointerType === 'touch') ||
+          !enabled() || (!mouseOnly && e.target.closest('button,input,select,textarea'))) return;
+      gesture = { id:e.pointerId, x:e.clientX, y:e.clientY, left:node.scrollLeft, last:e.clientX,
+        time:e.timeStamp, velocity:0, active:false };
+    });
+    node.addEventListener('pointermove', e => {
+      const g = gesture;
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX-g.x, dy = e.clientY-g.y;
+      if (!g.active) {
+        if (Math.max(Math.abs(dx),Math.abs(dy)) < 6) return;
+        if (Math.abs(dy) > Math.abs(dx)) { gesture = null; return; }
+        g.active = true;
+        node.setPointerCapture(e.pointerId);
+        node.classList.add('hb-grabbing');
+      }
+      if (e.cancelable) e.preventDefault();
+      const dt = Math.max(1,e.timeStamp-g.time);
+      g.velocity = .6 * (e.clientX-g.last)/dt + .4*g.velocity;
+      g.last=e.clientX; g.time=e.timeStamp;
+      move(dx,g);
+    });
+    const end = e => {
+      if (e.type === "lostpointercapture" && e.target !== node) return;
+      const g=gesture;
+      if (!g || e.pointerId !== g.id) return;
+      gesture=null;
+      if (!g.active) return;
+      node.classList.remove('hb-grabbing');
+      suppress=true;
+      finish(g.last-g.x, e.timeStamp-g.time < 90 ? g.velocity : 0, e.type !== 'pointerup');
+    };
+    for (const name of ['pointerup','pointercancel','lostpointercapture']) node.addEventListener(name,end);
+    node.addEventListener('pointerleave', e => {
+      if (gesture && !gesture.active && gesture.id === e.pointerId) gesture = null;
+    });
+    node.addEventListener('click', e => {
+      if (!suppress || !e.detail) return;
+      suppress=false; e.preventDefault(); e.stopImmediatePropagation();
+    },true);
+  }
+
+  function draggableRail(rail) {
+    const bar = document.createElement('div');
+    bar.className = 'hb-scroll-hint';
+    bar.setAttribute('aria-hidden','true');
+    const thumb=bar.appendChild(document.createElement('span'));
+    rail.after(bar);
+    let frame;
+    function refresh() {
+      const width=rail.clientWidth, max=rail.scrollWidth-width;
+      bar.hidden=width===0 || max<=1;
+      rail.classList.toggle('hb-scrollable', !bar.hidden);
+      if (bar.hidden) return;
+      const ratio=Math.max(.07,width/rail.scrollWidth);
+      thumb.style.width=(ratio*100)+'%';
+      thumb.style.transform=`translateX(${Math.max(0,Math.min(1,rail.scrollLeft/max))*(1-ratio)/ratio*100}%)`;
+    }
+    function stop() {
+      cancelAnimationFrame(frame);
+      delete rail.dataset.coasting;
+    }
+    rail.addEventListener('scroll',refresh,{passive:true});
+    for (const ev of ['pointerdown','wheel','keydown','hb-resize']) rail.addEventListener(ev,stop,{passive:true});
+    rail.addEventListener('hb-resize',refresh);
+    if (window.ResizeObserver) new ResizeObserver(refresh).observe(rail);
+    rail.addEventListener('load',refresh,true);
+    rail._hbRefreshHint = refresh;
+    rail._hbStopDrag = stop;
+    requestAnimationFrame(refresh);
+    horizontalDrag(rail, () => rail.scrollWidth > rail.clientWidth + 1,
+      (dx,g) => { rail.scrollLeft=g.left-dx; },
+      (_,speed,cancelled) => {
+        let velocity=Math.max(-2,Math.min(2,-speed)), last=performance.now();
+        if (cancelled || !duration(1) || Math.abs(velocity)<.12) return;
+        rail.dataset.coasting='true';
+        function coast(now) {
+          const dt=Math.max(1,Math.min(32,now-last)); last=now;
+          const before=rail.scrollLeft;
+          rail.scrollLeft+=velocity*dt;
+          velocity*=Math.exp(-dt/150);
+          if (rail.isConnected && Math.abs(velocity)>.06 && rail.scrollLeft!==before)
+            frame=requestAnimationFrame(coast);
+          else stop();
+        }
+        frame=requestAnimationFrame(coast);
+      },true);
+  }
+
   function bindRail(rail, prev, next) {
     if (!rail || !prev || !next || rail._hbBound) return;
     rail._hbBound = true;
+    draggableRail(rail);
     const refresh = () => {
       prev.disabled = rail.scrollLeft <= 1;
       next.disabled = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1;
@@ -565,7 +662,7 @@
       if (!track) return;
       galleryRequested = targetIndex;
       const hint = stage.querySelector('.hb-image-loading');
-      if (targetIndex === slide) { hint.hidden = true; return; }
+      if (targetIndex === slide) { hint.hidden = true; updateSlide(); return; }
       const img = track.querySelectorAll('img')[targetIndex];
       if (!img.complete) { hint.hidden = false; await waitImage(img); }
       if (serial !== gallerySequence || !track.isConnected) return;
@@ -591,9 +688,41 @@
         ev.preventDefault(); changeSlide(galleryRequested + (ev.key === 'ArrowLeft' ? -1 : 1));
       }
     };
-    let touchStart = null;
-    stage.addEventListener('touchstart', ev => { touchStart = ev.touches[0].clientX; }, { passive: true });
-    stage.addEventListener('touchend', ev => { const dx = ev.changedTouches[0].clientX - touchStart; if (touchStart != null && Math.abs(dx) > 45) changeSlide(galleryRequested + (dx < 0 ? 1 : -1)); touchStart = null; }, { passive: true });
+    const thumbs = main.querySelector('.hb-gallery-thumbs');
+    draggableRail(thumbs);
+    const track = stage.querySelector('.hb-gallery-track');
+    const hint = document.createElement('div');
+    hint.className='hb-scroll-hint hb-slide-hint';
+    hint.setAttribute('aria-hidden','true');
+    hint.appendChild(document.createElement('span'));
+    stage.after(hint);
+    stage._hbPosition = position => {
+      hint.hidden = album.length < 2;
+      stage.classList.toggle('hb-scrollable',!hint.hidden);
+      hint.firstChild.style.width=(100/Math.max(1,album.length))+'%';
+      hint.firstChild.style.transform=`translateX(${100*position}%)`;
+    };
+    stage._hbPosition(slide);
+    horizontalDrag(stage, () => album.length>1 && !running && !uploadCount, (dx,g) => {
+      if (!g.started) {
+        g.started=true;
+        gallerySequence++; galleryRequested=slide;
+        galleryAnimation?.cancel();
+        stage.querySelector('.hb-image-loading').hidden=true;
+      }
+      const fraction = dx/Math.max(1,stage.clientWidth);
+      const position = Math.max(0,Math.min(album.length-1,slide-Math.max(-1,Math.min(1,fraction))));
+      track.style.transform=`translateX(-${position*100}%)`;
+      stage._hbPosition(position);
+    }, (dx,speed,cancelled) => {
+      const advance=!cancelled && (Math.abs(dx)>Math.min(70,stage.clientWidth*.18) || Math.abs(speed)>.45);
+      const target=Math.max(0,Math.min(album.length-1,slide+(advance?-Math.sign(dx):0)));
+      if (target!==slide && !running && !uploadCount) { changeSlide(target); return; }
+      const from=track.style.transform;
+      track.style.transform=`translateX(-${slide*100}%)`;
+      stage._hbPosition(slide);
+      galleryAnimation=track.animate([{transform:from},{transform:track.style.transform}],{duration:duration(225),easing:'ease-out'});
+    },false);
     bindDetailFocus();
   }
   function updateTeamPreview(result = evaluation, standardDisplay = null) {
@@ -930,6 +1059,8 @@
     if ((focused === previous || focused === next) && focused.disabled) stage.focus({preventScroll:true});
     main.querySelectorAll('[data-slide]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.slide) === slide)));
     const rail = main.querySelector('.hb-gallery-thumbs');
+    stage._hbPosition?.(slide);
+    rail._hbRefreshHint?.();
     const active = rail.querySelector('[aria-pressed=true]');
     if (active) {
       const outer=rail.getBoundingClientRect(), inner=active.getBoundingClientRect();

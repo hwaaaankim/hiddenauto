@@ -632,3 +632,21 @@ body.hb-store { display: flex; flex-direction: column; min-height: 100vh; min-he
   font-variant-numeric:tabular-nums;min-width:0;
 }
 .hb-store .hb-card-copy .hb-representative-price strong>span {margin-left:2px;font-size:13px;font-weight:500}
+
+/* The native touch scroller keeps vertical page movement and horizontal momentum. */
+.hb-store .hb-scroll-hint {
+  width:clamp(90px,18%,200px); max-width:70%; height:3px; margin:3px auto 10px;
+  border-radius:5px; background:rgba(85,76,65,.09); overflow:hidden; pointer-events:none;
+}
+.hb-store .hb-scroll-hint[hidden] { display:none!important }
+.hb-store .hb-scroll-hint span { display:block; height:100%; background:rgba(85,76,65,.32); border-radius:inherit; }
+.hb-store .hb-slide-hint { margin-top:9px; margin-bottom:0 }
+.hb-store .hb-rail,.hb-store .hb-gallery-thumbs {
+  overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom; overscroll-behavior-x:contain;
+}
+.hb-store .hb-gallery-stage { touch-action:pan-y pinch-zoom }
+.hb-store .hb-scrollable img { -webkit-user-drag:none }
+.hb-store .hb-scrollable { user-select:none; -webkit-user-select:none; cursor:grab }
+.hb-store .hb-rail.hb-scrollable a { cursor:grab }
+.hb-store .hb-scrollable.hb-grabbing,.hb-store .hb-scrollable.hb-grabbing * { cursor:grabbing!important }
+.hb-store .hb-grabbing,.hb-store [data-coasting] { scroll-snap-type:none!important; scroll-behavior:auto!important }
