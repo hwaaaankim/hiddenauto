@@ -302,76 +302,88 @@
 										</div>
 
 										<!-- 제품 정보 -->
-										<div class="team-as-detail-fourth-section">
-											<div class="team-as-detail-fourth-section-head">
-												<div>
-													<h5 class="team-as-detail-fourth-section-title">
-														<i class="ri-box-3-line"></i>
-														제품 정보
-													</h5>
-													<div class="team-as-detail-fourth-section-sub">
-														제품 관련 정보는 보기 전용으로 정리되며, 버튼으로 한 번에 복사할 수 있습니다.
-													</div>
-												</div>
-
-												<button type="button"
-													class="btn btn-outline-primary btn-sm team-as-detail-fourth-copy-btn"
-													id="team-as-detail-fourth-product-copy-btn" th:attr="
-														data-product-name=${#strings.defaultString(asTask.productName,'-')},
-														data-product-size=${#strings.defaultString(asTask.productSize,'-')},
-														data-product-color=${#strings.defaultString(asTask.productColor,'-')},
-														data-product-options=${#strings.defaultString(asTask.productOptions,'-')}">
-													<i class="ri-file-copy-line"></i>
-													제품정보 복사
-												</button>
-											</div>
-
-											<div class="team-as-detail-fourth-product-summary mb-3">
-												<strong>복사 항목</strong> :
-												제품명 / 사이즈 / 색상 / 옵션
-											</div>
-
-											<div class="row team-as-detail-fourth-grid">
-												<div class="col-12 col-md-6 col-xl-3 mt-1">
-													<div class="team-as-detail-fourth-info-item">
-														<div class="team-as-detail-fourth-info-label">제품명</div>
-														<div class="team-as-detail-fourth-info-value d-flex align-items-center flex-wrap gap-2">
-                                <button type="button" id="team-as-id-copy" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                                        th:attr="data-as-id=${asTask.id},aria-label=|AS 번호 ${asTask.id} 복사|" title="AS 번호 복사">
-                                    <span th:text="|#${asTask.id}|"></span><i class="ri-file-copy-line" aria-hidden="true"></i>
-                                </button>
-                                <span th:text="${#strings.defaultString(asTask.productName, '-')}">-</span>
-                            </div>
-													</div>
-												</div>
-
-												<div class="col-12 col-md-6 col-xl-3 mt-1">
-													<div class="team-as-detail-fourth-info-item">
-														<div class="team-as-detail-fourth-info-label">사이즈</div>
-														<div class="team-as-detail-fourth-info-value"
-															th:text="${#strings.defaultString(asTask.productSize, '-')}">
-															-</div>
-													</div>
-												</div>
-
-												<div class="col-12 col-md-6 col-xl-3 mt-1">
-													<div class="team-as-detail-fourth-info-item">
-														<div class="team-as-detail-fourth-info-label">색상</div>
-														<div class="team-as-detail-fourth-info-value"
-															th:text="${#strings.defaultString(asTask.productColor, '-')}">
-															-</div>
-													</div>
-												</div>
-
-												<div class="col-12 col-md-6 col-xl-3 mt-1">
-													<div class="team-as-detail-fourth-info-item">
-														<div class="team-as-detail-fourth-info-label">옵션</div>
-														<div class="team-as-detail-fourth-info-value"
-															th:text="${#strings.defaultString(asTask.productOptions, '-')}">
-															-</div>
-													</div>
-												</div>
-											</div>
+										<style>
+										  .as-product-block { container-type:inline-size; }
+										  .as-product-block .team-as-detail-fourth-section-head {
+										    flex-flow:row nowrap; align-items:center; gap:8px; margin-bottom:12px;
+										  }
+										  .as-product-block .team-as-detail-fourth-copy-btn { width:auto; flex:none; }
+										  .as-product-fields {
+										    display:grid; gap:12px;
+										    grid-template-columns:minmax(128px,.8fr) minmax(0,1.54fr) minmax(0,1.18fr) minmax(0,.92fr) minmax(0,1.65fr);
+										  }
+										  .as-product-fields .team-as-detail-fourth-info-item { min-width:0; height:auto; padding:13px 15px; gap:6px; }
+										  .as-product-fields .team-as-detail-fourth-info-value {
+										    word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance;
+										  }
+										  .as-product-fields .as-id-row { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+										  .as-product-fields .as-id-row span { min-width:0; font-variant-numeric:tabular-nums; }
+										  #team-as-id-copy {
+										    display:inline-grid; place-items:center; flex:0 0 36px; height:36px; margin:-6px -9px -6px 0;
+										    padding:0; border:none; border-radius:8px; background:transparent; color:#64748b;
+										    font-size:17px; line-height:1; cursor:pointer;
+										  }
+										  #team-as-id-copy:hover, #team-as-id-copy:focus-visible { background:#e7eef8; color:#305aa0; }
+										  #team-as-id-copy:focus-visible { outline:2px solid currentColor; }
+										  @container (max-width: 899px) {
+										    .as-product-fields { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap:10px; }
+										    .as-product-fields .as-options { grid-column:1 / -1; }
+										  }
+										  @container (max-width: 540px) {
+										    .as-product-fields { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap:8px; }
+										    .as-product-fields .team-as-detail-fourth-info-item { padding:11px 12px; border-radius:11px; }
+										    .as-product-fields .team-as-detail-fourth-info-value { font-size:14px; line-height:1.5; }
+										    .as-product-block .team-as-detail-fourth-copy-btn { font-size:13px; }
+										  }
+										  @container (max-width: 239px) {
+										    .as-product-fields { grid-template-columns:minmax(0,1fr); }
+										    .as-product-block .team-as-detail-fourth-section-head { flex-wrap:wrap; }
+										  }
+										</style>
+										<div class="team-as-detail-fourth-section as-product-block">
+										  <div class="team-as-detail-fourth-section-head">
+										    <h5 class="team-as-detail-fourth-section-title">
+										      <i class="ri-archive-line" aria-hidden="true"></i> 제품 정보
+										    </h5>
+										    <button type="button"
+										      class="btn btn-outline-primary btn-sm team-as-detail-fourth-copy-btn"
+										      id="team-as-detail-fourth-product-copy-btn" th:attr="
+										      data-product-name=${#strings.defaultString(asTask.productName,'-')},
+										      data-product-size=${#strings.defaultString(asTask.productSize,'-')},
+										      data-product-color=${#strings.defaultString(asTask.productColor,'-')},
+										      data-product-options=${#strings.defaultString(asTask.productOptions,'-')}">
+										      <i class="ri-file-copy-line"></i>
+										      제품정보 복사
+										      </button>
+										  </div>
+										  <div class="as-product-fields">
+										    <div class="team-as-detail-fourth-info-item">
+										      <div class="team-as-detail-fourth-info-label">AS ID</div>
+										      <div class="team-as-detail-fourth-info-value as-id-row">
+										        <span th:text="|#${asTask.id}|">-</span>
+										        <button type="button" id="team-as-id-copy" th:attr="data-as-id=${asTask.id}"
+										                title="AS ID 복사" aria-label="AS ID 숫자만 복사">
+										          <i class="ri-file-copy-line" aria-hidden="true"></i>
+										        </button>
+										      </div>
+										    </div>
+										    <div class="team-as-detail-fourth-info-item">
+										      <div class="team-as-detail-fourth-info-label">제품명</div>
+										      <div class="team-as-detail-fourth-info-value" th:text="${#strings.defaultString(asTask.productName, '-')}">-</div>
+										    </div>
+										    <div class="team-as-detail-fourth-info-item">
+										      <div class="team-as-detail-fourth-info-label">사이즈</div>
+										      <div class="team-as-detail-fourth-info-value" th:text="${#strings.defaultString(asTask.productSize, '-')}">-</div>
+										    </div>
+										    <div class="team-as-detail-fourth-info-item">
+										      <div class="team-as-detail-fourth-info-label">색상</div>
+										      <div class="team-as-detail-fourth-info-value" th:text="${#strings.defaultString(asTask.productColor, '-')}">-</div>
+										    </div>
+										    <div class="team-as-detail-fourth-info-item as-options">
+										      <div class="team-as-detail-fourth-info-label">옵션</div>
+										      <div class="team-as-detail-fourth-info-value" th:text="${#strings.defaultString(asTask.productOptions, '-')}">-</div>
+										    </div>
+										  </div>
 										</div>
 
 										<!-- 결과 이미지 업로드 -->
@@ -748,6 +760,7 @@
 					const productOptions = teamAsDetailFourthProductCopyBtn.dataset.productOptions || "-";
 
 					const copyText = [
+						`AS ID: #${asIdButton.dataset.asId}`,
 						`제품명: ${productName}`,
 						`사이즈: ${productSize}`,
 						`색상: ${productColor}`,
