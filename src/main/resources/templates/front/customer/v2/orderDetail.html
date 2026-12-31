@@ -16,7 +16,7 @@
 		<th:block th:replace="fragments/front/orderV2 :: autoHeaderMenu"></th:block>
 
 		<div class="page-content header-clear-medium">
-			<div class="card card-style preload-img order-detail-hero" data-src="/front/images/pictures/18.jpg" data-card-height="104">
+			<div class="card card-style preload-img v2-detail-title order-detail-hero" data-src="/front/images/pictures/18.jpg" data-card-height="104">
 				<div class="card-center ms-3 order-detail-hero-copy">
 					<h1 class="color-white mb-0 order-detail-hero-title">품목 상세 V2</h1>
 					<p class="color-white mb-0 order-detail-hero-description">개별 주문의 제품 옵션, 배송 정보와 업로드 이미지를 확인합니다.</p>
@@ -40,38 +40,40 @@
 				</div>
 
 				<details class="customer-order-changes customer-product-history" th:if="${!orderSummary.changes.isEmpty()}"><summary th:title="${orderSummary.changeTooltip}">변경 전·후 보기</summary><ol><li th:each="change : ${orderSummary.recentChanges}" th:text="${change.description}"></li></ol><details class="customer-change-more" th:if="${!orderSummary.olderChanges.isEmpty()}"><summary>이전 변경 더 보기</summary><ol><li th:each="change : ${orderSummary.olderChanges}" th:text="${change.description}"></li></ol></details></details>
-<section class="border rounded p-3 mb-3">
-  <strong th:text="|최초 접수 #${receipt}|"></strong>
-  <p role="status" th:if="${notice}" th:text="${notice}"></p>
-  <div th:if="${bill!=null}" class="mt-2">
+				<section class="border rounded p-3 mb-3 v2-order-panel">
+				  <strong th:text="|최초 접수 #${receipt}|"></strong>
+				  <p role="status" th:if="${notice}" th:text="${notice}"></p>
+				  <div th:if="${bill!=null}" class="mt-2">
 
-    <strong th:text="|${bill.kind=='PRE'?'선불':'후불'} · ${bill.label()}|"></strong>
-    <p th:unless="${bill.cancelled}" th:text="|청구 ${bill.charge}원 · 사용 ${bill.points}P · 입금 배분 ${bill.paid}원|"></p>
-    <p th:if="${bill.cancelled}" th:text="|복구 포인트 ${bill.points}P|"></p>
-    <details th:if="${bill.channel=='CUSTOMER' and bill.editable()}" class="mb-3"><summary>연락처 · 상세주소 · 희망일 수정 또는 품목 취소</summary>
-      <form method="post" th:action="@{/customer/v2/orderDetail/{id}/change(id=${order.id})}">
-        <input type="hidden" name="token" th:value="${returnToken}">
-        <label class="d-block">주문자<input class="form-control" name="name" th:value="${order.ordererName}" required maxlength="50"></label>
-        <label class="d-block">연락처<input class="form-control" name="phone" th:value="${order.ordererPhone}" required maxlength="30"></label>
-        <label class="d-block">상세주소<input class="form-control" name="detail" th:value="${bill.method==2?order.siteDetailAddress:order.detailAddress}" maxlength="255"></label>
-        <label class="d-block">배송희망일<input class="form-control" type="date" name="date" required th:value="${order.preferredDeliveryDate.toLocalDate()}"></label>
-        <button name="action" value="edit" class="btn btn-primary my-2">변경 저장</button>
-        <button name="action" value="cancel" class="btn btn-outline-danger" formnovalidate onclick="return confirm('이 품목 전체를 취소하고 사용한 포인트를 복구할까요?')">품목 취소</button>
-      </form>
-    </details>
-  </div>
-  <div th:if="${returnResult != null}"><b th:text="|반품 ${returnResult.label()}|"></b><p class="text-break" th:text="${returnResult.response}"></p></div>
-  <details th:if="${canReturn and returnResult == null}">
-    <summary>규격제품 반품 신청</summary>
-    <p>발주 시각부터 14일 이내에 해당 발주 전체 수량을 신청하실 수 있습니다. 관리자가 검토한 결과는 이곳에 표시됩니다.</p>
-    <form method="post" th:action="@{/customer/v2/orderDetail/{id}/return(id=${order.id})}">
-      <input type="hidden" name="token" th:value="${returnToken}">
-      <label class="w-100">반품 사유<textarea class="form-control" name="reason" required maxlength="500"></textarea></label>
-      <button class="btn btn-primary mt-2">반품 신청</button>
-    </form>
-  </details>
-</section>
-<div class="row g-0 order-detail-summary-grid">
+				    <strong th:text="|${bill.kind=='PRE'?'선불':'후불'} · ${bill.label()}|"></strong>
+				    <p th:unless="${bill.cancelled}" th:text="|청구 ${bill.charge}원 · 사용 ${bill.points}P · 입금 배분 ${bill.paid}원|"></p>
+				    <p th:if="${bill.cancelled}" th:text="|복구 포인트 ${bill.points}P|"></p>
+				    <details th:if="${bill.channel=='CUSTOMER' and bill.editable()}" class="mb-3"><summary>연락처 · 상세주소 · 희망일 수정 또는 품목 취소</summary>
+				      <form method="post" th:action="@{/customer/v2/orderDetail/{id}/change(id=${order.id})}">
+				        <input type="hidden" name="token" th:value="${returnToken}">
+				        <label class="d-block">주문자<input class="form-control" name="name" th:value="${order.ordererName}" required maxlength="50"></label>
+				        <label class="d-block">연락처<input class="form-control" name="phone" th:value="${order.ordererPhone}" required maxlength="30"></label>
+				        <label class="d-block">상세주소<input class="form-control" name="detail" th:value="${bill.method==2?order.siteDetailAddress:order.detailAddress}" maxlength="255"></label>
+				        <label class="d-block">배송희망일<input class="form-control" type="date" name="date" required th:value="${order.preferredDeliveryDate.toLocalDate()}"></label>
+				        <div class="v2-action-row mt-2">
+				        <button name="action" value="edit" class="btn btn-primary">변경 저장</button>
+				        <button name="action" value="cancel" class="btn btn-outline-danger" formnovalidate onclick="return confirm('이 품목 전체를 취소하고 사용한 포인트를 복구할까요?')">품목 취소</button>
+				        </div>
+				      </form>
+				    </details>
+				  </div>
+				  <div th:if="${returnResult != null}"><b th:text="|반품 ${returnResult.label()}|"></b><p class="text-break" th:text="${returnResult.response}"></p></div>
+				  <details th:if="${canReturn and returnResult == null}">
+				    <summary>규격제품 반품 신청</summary>
+				    <p>발주 시각부터 14일 이내에 해당 발주 전체 수량을 신청하실 수 있습니다. 관리자가 검토한 결과는 이곳에 표시됩니다.</p>
+				    <form method="post" th:action="@{/customer/v2/orderDetail/{id}/return(id=${order.id})}">
+				      <input type="hidden" name="token" th:value="${returnToken}">
+				      <label class="w-100">반품 사유<textarea class="form-control" name="reason" required maxlength="500"></textarea></label>
+				      <button class="btn btn-primary mt-2">반품 신청</button>
+				    </form>
+				  </details>
+				</section>
+				<div class="row g-0 order-detail-summary-grid">
 					<div class="col-xl-2 col-lg-3 col-md-4 col-6 order-detail-summary-item"><span>주문번호</span><strong th:text="${'#' + order.id}">#1</strong></div>
 					<div class="col-xl-2 col-lg-3 col-md-4 col-6 order-detail-summary-item"><span>카테고리</span><strong th:text="${order.productCategory != null ? order.productCategory.name : '-'}">-</strong></div>
 					<div class="col-xl-2 col-lg-3 col-md-4 col-6 order-detail-summary-item"><span>수량</span><strong th:text="${order.quantity + '개'}">1개</strong></div>

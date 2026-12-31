@@ -33,9 +33,6 @@
 
 					<!-- 상세 수정용 회사/회원/주소/주문자 데이터는 넓게보기 클릭 시 fragment에서만 로딩합니다. -->
 
-					<section class="card p-3 mb-3" th:if="${v2Summary!=null}">
-<div class="d-flex justify-content-between"><b>검색 결과 전체 · 원</b><a href="/management/v2/accounts">접수 묶음 · 업체별 정산 →</a></div>
-<div class="row mt-2"><div class="col-6 col-lg-3" th:each="n,i:${v2Summary}"><small th:text="${i.index==0?'청구액':i.index==1?'확정 매출':i.index==2?'입금 배분액':'미수금'}"></small><strong class="d-block fs-5" th:text="${#numbers.formatInteger(n,1,'COMMA')}"></strong></div></div></section>
 					<div class="row">
 						<div class="col-12">
 							<div class="page-title-box d-sm-flex align-items-center justify-content-between">
@@ -43,7 +40,7 @@
 
 								<div class="page-title-right">
 									<ol class="breadcrumb m-0">
-										<li class="breadcrumb-item"><a href="javascript:void(0);">발주관리</a></li>
+										<li class="breadcrumb-item">발주관리 V2</li>
 										<li class="breadcrumb-item active">발주관리</li>
 									</ol>
 								</div>
@@ -51,6 +48,21 @@
 						</div>
 					</div>
 					<!-- end page title -->
+
+					<section class="card mb-3 v2-order-overview" th:if="${v2Summary!=null}" aria-labelledby="v2-order-overview-title">
+					    <div class="card-body">
+					        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+					            <h5 class="card-title mb-0" id="v2-order-overview-title">검색 결과 전체 <small class="text-muted fw-normal">(원)</small></h5>
+					            <a href="/management/v2/accounts" class="fw-medium">접수 묶음 · 업체별 정산 <i class="ri-arrow-right-line align-middle" aria-hidden="true"></i></a>
+					        </div>
+					        <dl class="v2-figures mb-0">
+					            <div th:each="n,i:${v2Summary}">
+					                <dt th:text="${i.index==0?'청구액':i.index==1?'확정 매출':i.index==2?'입금 배분액':'미수금'}"></dt>
+					                <dd th:text="${#numbers.formatInteger(n,1,'COMMA')}"></dd>
+					            </div>
+					        </dl>
+					    </div>
+					</section>
 
 					<div class="row">
 						<div class="col-lg-12">
@@ -516,7 +528,7 @@ keywordFields=${keywordFields},keywordMatch=${keywordMatch},deliveryMethodId=${d
 															-
 														</td>
 
-														<td class="admin-task-list-second-status-column"><a class="small d-block" th:if="${v2Lines!=null and v2Lines[row.orderId]!=null}" th:with="b=${v2Lines[row.orderId]}" th:href="@{/management/v2/accounts(company=${b.company},task=${b.task})}" th:text="${b.label}"></a><div class="order-status-summary"><span class="badge bg-secondary-subtle text-secondary" th:text="${row.statusLabel}">상태</span><span class="order-change-pending" data-order-change-badge th:attr="data-order-id=${row.orderId},hidden=${pendingViewerChanges == null or !pendingViewerChanges.contains(row.orderId)}" title="다른 사용자의 변경 중 아직 읽음·중요확인 처리하지 않은 알림이 있습니다."><i class="ri-error-warning-line" aria-hidden="true"></i> 변경 확인 필요</span></div></td>
+														<td class="admin-task-list-second-status-column"><a class="small d-block mb-1" th:if="${v2Lines!=null and v2Lines[row.orderId]!=null}" th:with="b=${v2Lines[row.orderId]}" th:href="@{/management/v2/accounts(company=${b.company},task=${b.task})}" th:text="${b.label}"></a><div class="order-status-summary"><span class="badge bg-secondary-subtle text-secondary" th:text="${row.statusLabel}">상태</span><span class="order-change-pending" data-order-change-badge th:attr="data-order-id=${row.orderId},hidden=${pendingViewerChanges == null or !pendingViewerChanges.contains(row.orderId)}" title="다른 사용자의 변경 중 아직 읽음·중요확인 처리하지 않은 알림이 있습니다."><i class="ri-error-warning-line" aria-hidden="true"></i> 변경 확인 필요</span></div></td>
 
 														<td class="text-center">
 															<button type="button"

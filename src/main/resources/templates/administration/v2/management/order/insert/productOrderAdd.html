@@ -17,9 +17,6 @@
 		<div class="main-content">
 			<div class="page-content">
 				<div class="container-fluid product-admin-add-page">
-<div class="card p-3"><label for="appendTask">기존 접수에 발주 추가 · 선택 사항</label>
-<input class="form-control mt-1" id="appendTask" type="number" min="1" placeholder="신규 발주는 비워 두세요. 같은 업체의 진행 중인 Task 번호만 입력하세요.">
-<small>추가분의 운임과 포장비를 입력하세요. 기존 입금 배분은 유지되고 이전 입금 안내는 무효화됩니다.</small></div>
 
 					<div class="row">
 						<div class="col-12">
@@ -47,6 +44,17 @@
 								</div>
 
 								<div class="card-body product-admin-add-card-body">
+								<div class="v2-append-task mb-3">
+								    <div>
+								        <label for="appendTask" class="form-label product-admin-add-label">기존 접수에 발주 추가 <span class="text-muted fw-normal">(선택)</span></label>
+								        <input class="form-control product-admin-add-control" id="appendTask" type="number" min="1"
+								               placeholder="기존 Task 번호" aria-describedby="v2-append-help">
+								    </div>
+								    <div id="v2-append-help" class="text-muted small">
+								        신규 발주는 비워 두세요. 같은 업체의 진행 중인 접수에 추가할 때만 번호와 추가 운임·포장비를 입력하세요.<br>
+								        기존 입금 배분은 유지되고 이전 입금 안내는 무효화됩니다.
+								    </div>
+								</div>
 									<div class="row g-4 align-items-start">
 										<div class="col-12 col-lg-4 product-admin-add-autocomplete-col">
 											<label for="product-admin-add-company-input"

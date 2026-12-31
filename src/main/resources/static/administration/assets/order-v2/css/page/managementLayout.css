@@ -1,0 +1,92 @@
+/* DEV V2 only. Preserve the theme's negative page-title margin and the legacy table widths. */
+.v2-order-overview .card-title { font-size: 14px; }
+.v2-order-overview a { font-size: 13px; }
+.v2-figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 0;
+    font-variant-numeric: tabular-nums;
+}
+.v2-figures > div {
+    min-width: 0;
+    padding-inline: clamp(10px, 1.3vw, 24px);
+    border-inline-start: 1px solid var(--vz-border-color, #e9ebec);
+    font-size: 13px;
+    color: var(--vz-secondary-color, #657389);
+    overflow-wrap: anywhere;
+}
+.v2-order-overview dt { font-weight: 500; }
+.v2-order-overview dd, .hb-ledger .v2-figures b {
+    display: block;
+    color: var(--vz-heading-color, #29364b);
+    font-weight: 600;
+    font-size: clamp(16px, 1.2vw, 19px);
+    line-height: 1.35;
+    margin: 4px 0 0;
+}
+.v2-figures > div:nth-child(4n + 1) { border: 0; padding-inline-start: 0; }
+.v2-order-overview dd { letter-spacing: -.015em; }
+.v2-append-task {
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) minmax(0, 2fr);
+    gap: 8px 24px;
+    align-items: center;
+    padding-block-end: 16px;
+    border-bottom: 1px solid var(--vz-border-color, #e9ebec);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+.v2-standalone-table { table-layout: fixed; }
+.v2-standalone-table .admin-task-list-second-detail-panel,
+.v2-readonly-options { white-space: normal; overflow-wrap: anywhere; }
+.hb-ledger, .v2-returns { overflow-wrap: anywhere; }
+.hb-ledger section {
+    background: var(--vz-card-bg, #fff);
+    margin-bottom: 16px;
+    padding: var(--vz-card-spacer-x, 1rem);
+    border-radius: var(--vz-card-border-radius, .375rem);
+    box-shadow: var(--vz-card-box-shadow, 0 1px 2px rgba(56,65,74,.12));
+}
+.hb-ledger form, .hb-ledger .hb-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.hb-ledger .v2-sim { align-items: end; }
+.hb-ledger form > * { min-width: 0; max-width: 100%; }
+.hb-ledger form > label { margin: 0; }
+.hb-ledger form > .form-control, .hb-ledger form > .form-select, .hb-ledger form > label {
+    width: auto;
+    flex: 0 1 210px;
+}
+.hb-ledger form > select[name="company"] { flex-basis: 320px; }
+.hb-ledger label > .form-control { margin-top: 4px; min-width: 0; max-width: 100%; }
+.hb-ledger .hb-links a {
+    background: var(--vz-light, #f3f6f9);
+    border-radius: 5px;
+    padding: 7px 10px;
+    line-height: 1.5;
+}
+.hb-ledger .hb-links a:hover { text-decoration: underline; }
+.hb-ledger summary { cursor: pointer; font-weight: 500; padding-block: 6px; }
+.hb-ledger .hb-kpis { margin-top: 18px; row-gap: 16px; }
+.hb-ledger th, .hb-ledger td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hb-ledger td:nth-child(3), .hb-ledger td:nth-child(7) { max-width: 28rem; white-space: normal; overflow-wrap: anywhere; }
+.hb-ledger .table-responsive { min-width: 0; max-width: 100%; overflow-x: auto; }
+@media (max-width: 991.98px) {
+    .v2-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .v2-figures > div:nth-child(odd) { padding-inline-start: 0; border: 0; }
+    .v2-figures > div:nth-child(even) { padding-inline-end: 0; }
+    .v2-append-task { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 575.98px) {
+    .hb-ledger form > .form-control, .hb-ledger form > .form-select,
+    .hb-ledger form > select[name="company"], .hb-ledger form > label { flex: 1 1 100%; }
+    .hb-ledger form > .btn { flex: 1 1 auto; white-space: normal; }
+    .v2-standalone-table .admin-task-list-second-detail-panel { padding: 12px; }
+}
+@media (max-width: 359.98px) {
+    .v2-figures { grid-template-columns: minmax(0, 1fr); }
+    .v2-figures > div { border: 0; padding: 0; }
+}

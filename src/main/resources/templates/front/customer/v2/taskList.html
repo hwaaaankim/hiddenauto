@@ -16,28 +16,29 @@
 		<th:block th:replace="fragments/front/orderV2 :: autoHeaderMenu"></th:block>
 
 		<div class="page-content header-clear-medium">
-<section class="card card-style p-3" th:if="${summary!=null}">
- <h3 class="font-17">이번 달 거래 내역</h3>
- <div class="row g-2">
-   <div class="col-6 col-md-4"><small>전잔액</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.previous_balance,1,'COMMA')}원|"></b></div>
-   <div class="col-6 col-md-4"><small>확정 매출</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.sales,1,'COMMA')}원|"></b></div>
-   <div class="col-6 col-md-4"><small>실제 입금</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.received,1,'COMMA')}원|"></b></div>
-   <div class="col-6 col-md-4"><small>현재 순잔액</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.balance,1,'COMMA')}원|"></b></div>
-   <div class="col-6 col-md-4"><small>미수금</small><b class="d-block" th:text="|${#numbers.formatInteger(due.debt,1,'COMMA')}원|"></b></div>
-   <div class="col-6 col-md-4"><small>선불 미배분 청구액</small><b class="d-block color-highlight" th:text="|${#numbers.formatInteger(due.prepaid,1,'COMMA')}원|"></b></div>
- </div>
- <small>운임 미정 건은 선불 합계에서 제외됩니다. 미배분 입금은 관리자의 확인 후 반영됩니다.</small>
- <details class="mt-2"><summary>최근 입금 및 환불 30건</summary>
- <div class="py-2 border-bottom" th:each="x:${payments}" th:text="|${x.occurred_at} · ${x.event_type=='DEPOSIT'?'입금':'환불'} ${x.amount}원|"></div></details>
-</section>
+			<div class="v2-list-title">
+			    <h1 class="font-20 mb-0">발주관리 V2</h1>
+			    <a class="btn btn-s bg-highlight rounded-s" th:href="@{/customer/v2/taskList(sort='createdAt:desc',dateType='created')}">최근 발주 조회</a>
+			    <a class="btn btn-s bg-highlight rounded-s" href="/customer/v2/shop?view=cart">장바구니에서 발주하기</a>
+			</div>
 
-			<div class="d-flex align-items-center justify-content-between mb-3 px-2">
-                    <h1 class="font-20 mb-0">발주관리 V2</h1>
-                    <a class="btn btn-s bg-highlight rounded-s" th:href="@{/customer/v2/taskList(sort='createdAt:desc',dateType='created')}">최근 발주 조회</a>
-                </div>
-                <a class="btn btn-s bg-highlight rounded-s mb-3 mx-2" href="/customer/v2/shop?view=cart">장바구니에서 V2 테스트 발주하기</a>
-                <details class="border rounded p-3 mb-3 mx-2" id="v2-cart" th:attr="data-user=${cartUser},data-token=${cartToken}">
-                    <summary>장바구니 옵션 미리보기</summary>
+			<section class="card card-style p-3 v2-customer-panel" th:if="${summary!=null}">
+			 <h3 class="font-17 mb-3">이번 달 거래 내역</h3>
+			 <div class="v2-customer-figures">
+			   <div class="v2-customer-figure"><small>전잔액</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.previous_balance,1,'COMMA')}원|"></b></div>
+			   <div class="v2-customer-figure"><small>확정 매출</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.sales,1,'COMMA')}원|"></b></div>
+			   <div class="v2-customer-figure"><small>실제 입금</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.received,1,'COMMA')}원|"></b></div>
+			   <div class="v2-customer-figure"><small>현재 순잔액</small><b class="d-block" th:text="|${#numbers.formatInteger(summary.balance,1,'COMMA')}원|"></b></div>
+			   <div class="v2-customer-figure"><small>미수금</small><b class="d-block" th:text="|${#numbers.formatInteger(due.debt,1,'COMMA')}원|"></b></div>
+			   <div class="v2-customer-figure"><small>선불 미배분 청구액</small><b class="d-block color-highlight" th:text="|${#numbers.formatInteger(due.prepaid,1,'COMMA')}원|"></b></div>
+			 </div>
+			 <small>운임 미정 건은 선불 합계에서 제외됩니다. 미배분 입금은 관리자의 확인 후 반영됩니다.</small>
+			 <details class="mt-2"><summary>최근 입금 및 환불 30건</summary>
+			 <div class="py-2 border-bottom" th:each="x:${payments}" th:text="|${x.occurred_at} · ${x.event_type=='DEPOSIT'?'입금':'환불'} ${x.amount}원|"></div></details>
+			</section>
+
+			<details class="border rounded p-3 mb-3 v2-cart-check" id="v2-cart" th:attr="data-user=${cartUser},data-token=${cartToken}">
+                    <summary>V2 장바구니 옵션 미리보기</summary>
                     <p>현재 브라우저에 담긴 제품의 옵션과 가격 변경 여부를 확인합니다. 발주 접수와 포인트 차감은 진행되지 않습니다.</p>
                     <button class="btn btn-s bg-highlight rounded-s" type="button">다시 확인</button>
                     <a class="ms-2" href="/customer/v2/shop?view=cart">장바구니 열기</a>

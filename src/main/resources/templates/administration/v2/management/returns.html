@@ -7,7 +7,7 @@
 <body class="twocolumn-panel">
 
 
-	<div id="layout-wrapper" class="admin-task-detail-page">
+	<div id="layout-wrapper">
 		<header th:replace="fragments/administration/common :: autoAdminHeader"></header>
 
 		<div th:replace="fragments/administration/common :: autoAdminModal"></div>
@@ -17,8 +17,22 @@
 		<div class="main-content">
 			<div class="page-content">
 				<div class="container-fluid">
+					<div class="row">
+					    <div class="col-12">
+					        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
+					            <h4 class="mb-sm-0">반품 신청 관리</h4>
+					            <div class="page-title-right">
+					                <ol class="breadcrumb m-0">
+					                    <li class="breadcrumb-item"><a th:href="@{/management/v2/nonStandardTaskList}">발주관리 V2</a></li>
+					                    <li class="breadcrumb-item active" aria-current="page">반품 신청 관리</li>
+					                </ol>
+					            </div>
+					        </div>
+					    </div>
+					</div>
 					
-<h3>규격제품 반품 신청</h3>
+<div class="v2-returns">
+<h5 class="mb-2">규격제품 반품 신청</h5>
 <p>승인과 반려 결과는 고객에게 표시됩니다. 회수와 환불은 별도 처리해 주세요.</p>
 <div class="card card-body" th:if="${#lists.isEmpty(rows)}">신청 내역이 없습니다.</div>
 <article class="card card-body" th:each="r : ${rows}">
@@ -29,7 +43,7 @@
   <form th:if="${r.state == 'PENDING'}" method="post" th:action="@{/management/v2/returns/{id}(id=${r.order_id})}">
     <input type="hidden" name="token" th:value="${returnToken}">
     <label class="w-100">고객에게 전달할 검토 결과<textarea name="responseText" class="form-control mb-2" required maxlength="500"></textarea></label>
-    <button class="btn btn-primary" name="decision" value="APPROVED">승인</button>
+    <button class="btn btn-primary me-1" name="decision" value="APPROVED">승인</button>
     <button class="btn btn-outline-danger" name="decision" value="DECLINED">반려</button>
   </form>
   <div th:unless="${r.state == 'PENDING'}"><strong th:text="${r.state == 'APPROVED' ? '승인' : '반려'}"></strong>
@@ -37,6 +51,7 @@
 </article>
 <a class="btn btn-light" th:if="${page > 0}" th:href="@{/management/v2/returns(page=${page - 1})}">이전</a>
 <a class="btn btn-light" th:if="${more}" th:href="@{/management/v2/returns(page=${page + 1})}">다음</a>
+</div>
 </div></div><footer th:replace="fragments/administration/common :: autoAdminFooter"></footer></div></div>
 <th:block th:replace="fragments/administration/common :: autoAdminSetting"></th:block>
 <th:block th:replace="fragments/administration/orderV2 :: authAdminScript"></th:block>

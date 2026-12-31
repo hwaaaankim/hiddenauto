@@ -15,41 +15,46 @@
 		<th:block th:replace="~{fragments/front/orderV2 :: autoHeaderMenu}"></th:block>
 
 		<div class="page-content header-clear-medium">
-<section class="card card-style p-3">
-<h3 class="font-17" th:text="|접수 #${task.id} · 선불 잔액 ${#numbers.formatInteger(taskDue,1,'COMMA')}원|"></h3>
-<p role="status" th:if="${notice}" th:text="${notice}"></p>
-<div class="border rounded p-2 mb-2" th:each="i:${intents}">
-<b th:text="|입금 요청 #${i.id} · ${#numbers.formatInteger(i.amount,1,'COMMA')}원|"></b>
-<div th:text="|입금자 ${i.payer} · 발주 ${i.selected_ids}|"></div></div>
-<small>새 요청을 만들면 이전 안내는 무효가 됩니다. 입금 후에는 추가 송금 전 관리자에게 확인해 주세요.</small>
-<form method="post" th:action="@{/customer/v2/taskDetail/{id}/payment(id=${task.id})}">
-<input type="hidden" name="token" th:value="${paymentToken}">
-<label class="d-flex gap-2 align-items-center py-2 border-bottom" th:each="b:${bills}">
-<input type="checkbox" name="ids" th:value="${b.id}" th:disabled="${b.cancelled or b.approved}" style="width:18px;height:18px;flex:none">
-<span><b th:text="|#${b.id} · ${b.kind=='PRE'?'선불':'후불'} · ${b.label()}|"></b>
-<small class="d-block" th:unless="${b.cancelled}" th:text="|청구 ${b.charge}원 · 배분 ${b.paid}원 · 잔액 ${b.remaining()}원|"></small></span>
-</label>
-<div th:if="${taskDue gt 0}" class="my-2"><input name="payer" maxlength="100" class="form-control mb-2" placeholder="입금자명">
-<button class="btn btn-s bg-highlight rounded-s" name="action" value="full">전체 입금 안내</button>
-<button class="btn btn-s bg-highlight rounded-s" th:if="${canSelect}" name="action" value="request">선택 입금 안내</button></div>
-<details><summary>미확정 발주 변경 · 취소</summary>
-<textarea class="form-control mb-2" name="reason" placeholder="변경 신청 내용" maxlength="400"></textarea>
-<button class="btn btn-s bg-highlight rounded-s" name="action" value="modify">변경 신청</button>
-<button class="btn btn-s bg-red-dark rounded-s" name="action" value="cancel" onclick="return confirm('선택한 발주를 취소하시겠습니까?')">선택 취소</button>
-<button class="btn btn-s bg-red-dark rounded-s" name="action" value="all" onclick="return confirm('이 접수 전체를 취소하시겠습니까?')">전체 취소</button>
-</details></form>
-<div th:each="r:${requests}" th:text="|#${r.order_id} · ${r.category=='EDIT'?'변경':'취소'} · ${r.state=='OPEN'?'검토 중':r.state=='DONE'?'처리 완료':'반려'}|"></div>
-</section>
-			<div class="card card-style preload-img task-detail-hero" data-src="/front/images/pictures/18.jpg" data-card-height="104">
+			<div class="card card-style preload-img v2-detail-title task-detail-hero" data-src="/front/images/pictures/18.jpg" data-card-height="104">
 				<div class="card-center ms-3 task-detail-hero-copy">
 					<h1 class="color-white mb-0 task-detail-hero-title">발주 상세 V2</h1>
-					<p class="color-white mb-0 task-detail-hero-description">Task 공통 정보와 포함된 모든 Order를 한 화면에서 확인합니다.</p>
+					<p class="color-white mb-0 task-detail-hero-description">접수 정보와 품목별 진행 상태를 확인합니다.</p>
 				</div>
 				<div class="card-center me-3">
 					<a href="/customer/v2/taskList" class="btn btn-m float-end font-800 bg-highlight task-detail-home-btn">목록</a>
 				</div>
 				<div class="card-overlay bg-black opacity-80"></div>
 			</div>
+
+			<section class="card card-style p-3 v2-customer-panel">
+			<h3 class="font-17 mb-2" th:text="|접수 #${task.id} · 선불 잔액 ${#numbers.formatInteger(taskDue,1,'COMMA')}원|"></h3>
+			<p role="status" th:if="${notice}" th:text="${notice}"></p>
+			<div class="border rounded p-2 mb-2" th:each="i:${intents}">
+			<b th:text="|입금 요청 #${i.id} · ${#numbers.formatInteger(i.amount,1,'COMMA')}원|"></b>
+			<div th:text="|입금자 ${i.payer} · 발주 ${i.selected_ids}|"></div></div>
+			<small th:if="${taskDue gt 0}">새 요청을 만들면 이전 안내는 무효가 됩니다. 입금 후에는 추가 송금 전 관리자에게 확인해 주세요.</small>
+			<form method="post" th:action="@{/customer/v2/taskDetail/{id}/payment(id=${task.id})}">
+			<input type="hidden" name="token" th:value="${paymentToken}">
+			<label class="d-flex gap-2 align-items-center py-2 border-bottom" th:each="b:${bills}">
+			<input type="checkbox" name="ids" th:value="${b.id}" th:disabled="${b.cancelled or b.approved}" class="form-check-input v2-line-check">
+			<span><b th:text="|#${b.id} · ${b.kind=='PRE'?'선불':'후불'} · ${b.label()}|"></b>
+			<small class="d-block" th:unless="${b.cancelled}" th:text="|청구 ${b.charge}원 · 배분 ${b.paid}원 · 잔액 ${b.remaining()}원|"></small></span>
+			</label>
+			<div th:if="${taskDue gt 0}" class="v2-payer my-2"><input name="payer" aria-label="입금자명" maxlength="100" class="form-control mb-2" placeholder="입금자명">
+			<div class="v2-action-row">
+			<button class="btn btn-s bg-highlight rounded-s" name="action" value="full">전체 입금 안내</button>
+			<button class="btn btn-s bg-highlight rounded-s" th:if="${canSelect}" name="action" value="request">선택 입금 안내</button>
+			</div></div>
+			<details class="mt-2"><summary>미확정 발주 변경 · 취소</summary>
+			<textarea class="form-control my-2" aria-label="변경 신청 내용" name="reason" placeholder="변경 신청 내용" maxlength="400"></textarea>
+			<div class="v2-action-row">
+			<button class="btn btn-s bg-highlight rounded-s" name="action" value="modify">변경 신청</button>
+			<button class="btn btn-s bg-red-dark rounded-s" name="action" value="cancel" onclick="return confirm('선택한 발주를 취소하시겠습니까?')">선택 취소</button>
+			<button class="btn btn-s bg-red-dark rounded-s" name="action" value="all" onclick="return confirm('이 접수 전체를 취소하시겠습니까?')">전체 취소</button>
+			</div>
+			</details></form>
+			<div th:each="r:${requests}" th:text="|#${r.order_id} · ${r.category=='EDIT'?'변경':'취소'} · ${r.state=='OPEN'?'검토 중':r.state=='DONE'?'처리 완료':'반려'}|"></div>
+			</section>
 
 			<section class="task-detail-summary-panel">
 				<div class="task-detail-section-head">

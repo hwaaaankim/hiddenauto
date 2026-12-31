@@ -1,0 +1,85 @@
+/* Customer V2 pages only. Keep the payment cards aligned with the existing panels. */
+.v2-list-title, .v2-action-row, .hb-store .v2-store-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.v2-list-title { margin-bottom: 14px; }
+.v2-list-title h1 { margin-inline-end: auto; }
+.v2-list-title a, .v2-action-row button { white-space: normal; word-break: keep-all; }
+#page .v2-customer-panel, #page .v2-detail-title {
+    margin-inline: 0;
+    margin-bottom: 14px;
+}
+#page .v2-customer-panel {
+    display: block;
+    background: #fff;
+    border: 1px solid #e4e8ec;
+    border-radius: 7px;
+    box-shadow: 0 4px 14px rgba(20,28,38,.04);
+}
+#page .v2-customer-panel, #page .v2-order-panel, .v2-cart-check {
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+.v2-customer-panel summary, .v2-order-panel summary, .v2-cart-check summary {
+    padding-block: 5px;
+    cursor: pointer;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+.v2-customer-figures {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 10px 18px;
+    margin-bottom: 12px;
+}
+.v2-customer-figure { min-width: 0; font-variant-numeric: tabular-nums; }
+.v2-customer-figure small { color: #687588; font-size: 12px; }
+.v2-customer-figure b { font-size: 16px; color: #233044; }
+#page .v2-customer-panel .v2-line-check {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+}
+.v2-customer-panel label > span { min-width: 0; }
+.v2-order-panel form label { width: 100%; min-width: 0; margin-block-start: 8px; }
+.v2-order-panel input, .v2-order-panel textarea { min-width: 0; max-width: 100%; }
+.v2-order-panel p, .v2-customer-panel p { margin-bottom: 8px; }
+#page .v2-detail-title {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 104px;
+    height: auto !important;
+    padding-block: 14px;
+    background-color: #29364b;
+}
+#page .v2-detail-title .card-center {
+    position: relative;
+    top: auto;
+    transform: none;
+    min-width: 0;
+}
+#page .v2-detail-title .card-center.me-3 { flex-shrink: 0; }
+#page .v2-detail-title p { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+.hb-store .v2-store-notice { justify-content: center; gap: 4px 12px; }
+.hb-store .v2-store-notice > span:first-child { margin: 0; }
+.hb-store .v2-store-notice a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 767.98px) {
+    .v2-customer-figures { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+    .v2-customer-figure b { font-size: 14px; }
+    .v2-action-row button, .v2-list-title a { flex: 1 1 auto; }
+    .v2-list-title h1 { flex-basis: 100%; }
+    .hb-store .v2-store-notice { justify-content: space-between; }
+    .hb-store .v2-store-notice > span:nth-child(2) { flex-basis: 100%; order: 1; }
+}
+@media (max-width: 359.98px) {
+    .v2-customer-figures { grid-template-columns: minmax(0,1fr); }
+}
