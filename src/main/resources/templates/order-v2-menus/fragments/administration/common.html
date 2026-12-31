@@ -520,51 +520,83 @@
 
                     <li class="nav-item" th:if="${canUseManagementPages and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
                         <a class="nav-link menu-link" href="#orderV2Manager" data-bs-toggle="collapse" role="button"
-                           aria-expanded="false" aria-controls="orderV2Manager">
+                           aria-label="발주관리 V2" title="발주관리 V2" aria-expanded="false" data-v2-links="orderV2ManagerLinks" aria-controls="orderV2Manager">
                             <i class="ri-file-list-3-line"></i><span>발주관리 V2</span>
                         </a>
                         <div class="collapse menu-dropdown" id="orderV2Manager">
                             <ul class="nav nav-sm flex-column">
-                                <li class="nav-item"><a href="/management/v2/nonStandardTaskList" class="nav-link">발주관리</a></li>
-                                <li class="nav-item"><a href="/management/v2/productOrderAdd" class="nav-link">발주등록</a></li>
-                                <li class="nav-item"><a href="/management/v2/order-excel-upload" class="nav-link">발주엑셀등록</a></li>
-                                <li class="nav-item"><a href="/management/v2/accounts" class="nav-link">입금 · 발주 정산</a></li>
-                                <li class="nav-item"><a href="/management/v2/returns" class="nav-link">반품 신청 관리</a></li>
+                                <li class="nav-item">
+                                    <a href="#orderV2ManagerLinks" class="nav-link" data-bs-toggle="collapse"
+                                       role="button" aria-expanded="true" aria-controls="orderV2ManagerLinks">발주관리 V2</a>
+                                    <div class="collapse menu-dropdown show" id="orderV2ManagerLinks">
+                                        <ul class="nav nav-sm flex-column">
+                                            <li class="nav-item"><a href="/management/v2/nonStandardTaskList" class="nav-link">발주관리</a></li>
+                                            <li class="nav-item"><a href="/management/v2/productOrderAdd" class="nav-link">발주등록</a></li>
+                                            <li class="nav-item"><a href="/management/v2/order-excel-upload" class="nav-link">발주엑셀등록</a></li>
+                                            <li class="nav-item"><a href="/management/v2/accounts" class="nav-link">입금 · 발주 정산</a></li>
+                                            <li class="nav-item"><a href="/management/v2/returns" class="nav-link">반품 신청 관리</a></li>
+                                        </ul>
+                                    </div>
+                                </li>
                             </ul>
                         </div>
                     </li>
                     <li class="nav-item" th:if="${isTeamRole and teamName == '생산팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
                         <a class="nav-link menu-link" href="#orderV2Production" data-bs-toggle="collapse" role="button"
-                           aria-expanded="false" aria-controls="orderV2Production">
+                           aria-label="생산팀 V2" title="생산팀 V2" aria-expanded="false" data-v2-links="orderV2ProductionLinks" aria-controls="orderV2Production">
                             <i class="ri-file-list-3-line"></i><span>생산팀 V2</span>
                         </a>
                         <div class="collapse menu-dropdown" id="orderV2Production">
                             <ul class="nav nav-sm flex-column">
-                                <li class="nav-item"><a href="/team/v2/productionList" class="nav-link">생산관리리스트</a></li>
+                                <li class="nav-item">
+                                    <a href="#orderV2ProductionLinks" class="nav-link" data-bs-toggle="collapse"
+                                       role="button" aria-expanded="true" aria-controls="orderV2ProductionLinks">생산팀 V2</a>
+                                    <div class="collapse menu-dropdown show" id="orderV2ProductionLinks">
+                                        <ul class="nav nav-sm flex-column">
+                                            <li class="nav-item"><a href="/team/v2/productionList" class="nav-link">생산관리리스트</a></li>
+                                        </ul>
+                                    </div>
+                                </li>
                             </ul>
                         </div>
                     </li>
                     <li class="nav-item" th:if="${isTeamRole and teamName == '출고팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
                         <a class="nav-link menu-link" href="#orderV2Dispatch" data-bs-toggle="collapse" role="button"
-                           aria-expanded="false" aria-controls="orderV2Dispatch">
+                           aria-label="출고팀 V2" title="출고팀 V2" aria-expanded="false" data-v2-links="orderV2DispatchLinks" aria-controls="orderV2Dispatch">
                             <i class="ri-file-list-3-line"></i><span>출고팀 V2</span>
                         </a>
                         <div class="collapse menu-dropdown" id="orderV2Dispatch">
                             <ul class="nav nav-sm flex-column">
-                                <li class="nav-item"><a href="/team/v2/dispatchList" class="nav-link">출고관리</a></li>
+                                <li class="nav-item">
+                                    <a href="#orderV2DispatchLinks" class="nav-link" data-bs-toggle="collapse"
+                                       role="button" aria-expanded="true" aria-controls="orderV2DispatchLinks">출고팀 V2</a>
+                                    <div class="collapse menu-dropdown show" id="orderV2DispatchLinks">
+                                        <ul class="nav nav-sm flex-column">
+                                            <li class="nav-item"><a href="/team/v2/dispatchList" class="nav-link">출고관리</a></li>
+                                        </ul>
+                                    </div>
+                                </li>
                             </ul>
                         </div>
                     </li>
                     <li class="nav-item" th:if="${isTeamRole and teamName == '배송팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
                         <a class="nav-link menu-link" href="#orderV2Delivery" data-bs-toggle="collapse" role="button"
-                           aria-expanded="false" aria-controls="orderV2Delivery">
+                           aria-label="배송팀 V2" title="배송팀 V2" aria-expanded="false" data-v2-links="orderV2DeliveryLinks" aria-controls="orderV2Delivery">
                             <i class="ri-file-list-3-line"></i><span>배송팀 V2</span>
                         </a>
                         <div class="collapse menu-dropdown" id="orderV2Delivery">
                             <ul class="nav nav-sm flex-column">
-                                <li class="nav-item"><a href="/team/v2/deliveryList" class="nav-link">배송 리스트</a></li>
-                                <li class="nav-item"><a href="/team/v2/deliveryRoute" class="nav-link">업체별 오늘 배송</a></li>
-                                <li class="nav-item"><a href="/team/v2/deliveryManager" class="nav-link">배송 관리</a></li>
+                                <li class="nav-item">
+                                    <a href="#orderV2DeliveryLinks" class="nav-link" data-bs-toggle="collapse"
+                                       role="button" aria-expanded="true" aria-controls="orderV2DeliveryLinks">배송팀 V2</a>
+                                    <div class="collapse menu-dropdown show" id="orderV2DeliveryLinks">
+                                        <ul class="nav nav-sm flex-column">
+                                            <li class="nav-item"><a href="/team/v2/deliveryList" class="nav-link">배송 리스트</a></li>
+                                            <li class="nav-item"><a href="/team/v2/deliveryRoute" class="nav-link">업체별 오늘 배송</a></li>
+                                            <li class="nav-item"><a href="/team/v2/deliveryManager" class="nav-link">배송 관리</a></li>
+                                        </ul>
+                                    </div>
+                                </li>
                             </ul>
                         </div>
                     </li>
@@ -829,6 +861,28 @@
 		</div>
 
 		<div class="sidebar-background"></div>
+        <script th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
+            // The theme recreates the icon rail and collapses sibling groups when switching icons.
+            document.addEventListener('click', function (event) {
+                const icon = event.target.closest('#two-column-menu a[data-v2-links]');
+                if (!icon || !window.bootstrap?.Collapse) return;
+                const links = document.getElementById(icon.dataset.v2Links);
+                if (!links) return;
+
+                const expand = () => {
+                    if (icon.classList.contains('active') && links.isConnected) {
+                        bootstrap.Collapse.getOrCreateInstance(links, {toggle: false}).show();
+                    }
+                };
+                if (links.classList.contains('collapsing')) {
+                    if (links.previousElementSibling.getAttribute('aria-expanded') === 'false') {
+                        links.addEventListener('hidden.bs.collapse', expand, {once: true});
+                    }
+                } else {
+                    expand();
+                }
+            });
+        </script>
 	</div>
 
 	<th:block th:fragment="autoAdminSetting">

@@ -8,6 +8,10 @@
 	<title>[DEV V2] HIDDENBATH AUTO TASK</title>
     <style>
       @media screen {
+        /* Let the title reach both edges. The page and the production table keep their own overflow rules. */
+        body.team-production-list-page .main-content > .page-content > .container-fluid {
+            overflow-x: visible;
+        }
         #page-topbar::after {content:"DEV · V2";position:absolute;left:50%;top:0;transform:translateX(-50%);pointer-events:none;font:600 10px/14px system-ui;letter-spacing:.04em;color:#384966;background:#e5ecfb;padding:0 8px;border-radius:0 0 5px 5px}
       }
     </style>

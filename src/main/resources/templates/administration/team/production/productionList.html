@@ -1133,6 +1133,13 @@
 
 
 	<style>
+		@media screen {
+			/* 제목 바는 본문 양끝까지 표시하고 표의 가로 스크롤은 표 안에서 유지합니다. */
+			body.team-production-list-page .main-content > .page-content > .container-fluid {
+				overflow-x: visible;
+			}
+		}
+
 		.team-production-row-revised>td {
 			background-color: #fff8e1 !important;
 		}
