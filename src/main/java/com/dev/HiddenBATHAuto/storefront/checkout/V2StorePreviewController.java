@@ -28,6 +28,7 @@ public class V2StorePreviewController {
     private final com.dev.HiddenBATHAuto.orderv2.V2OrderAssets answerFiles;
     private final V2StorePreviewAccess access;
     private final SeriesImages images;
+    private final V2ShopImages shopImages;
 
     @GetMapping("/api/assets/series/{product}/{image}") @ResponseBody
     public ResponseEntity<byte[]> seriesImage(@AuthenticationPrincipal PrincipalDetails principal,
@@ -62,26 +63,26 @@ public class V2StorePreviewController {
             @RequestParam(defaultValue = "name") String subject, @RequestParam(defaultValue = "") String keyword) {
         access.company(principal);
         if (keyword.length() > 100) throw new IllegalArgumentException("검색어는 100자 이내로 입력해 주세요.");
-        return ApiResponse.ok(storefront.collections(nonStandard, subject, keyword, true, access.company(principal)));
+        return shopImages.catalog(storefront.collections(nonStandard, subject, keyword, true, access.company(principal)));
     }
 
     @GetMapping("/api/customer-series/{id}") @ResponseBody
     public Object series(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id) {
         access.company(principal);
-        return ApiResponse.ok(storefront.series(id, true, access.company(principal)));
+        return shopImages.series(storefront.series(id, true, access.company(principal)));
     }
 
     @PostMapping("/api/customer-series/{id}/configure") @ResponseBody
     public Object configure(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id,
             @RequestBody Map<Long, String> options) {
         access.company(principal);
-        return ApiResponse.ok(storefront.configure(id, options, true, access.company(principal)));
+        return shopImages.configuration(storefront.configure(id, options, true, access.company(principal)));
     }
 
     @GetMapping("/api/products/{id}") @ResponseBody
     public Object detail(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long id) {
         access.company(principal);
-        return ApiResponse.ok(preview.orderable(id, access.company(principal)));
+        return shopImages.product(preview.orderable(id, access.company(principal)));
     }
 
     @PostMapping("/api/products/{id}/customer-evaluate") @ResponseBody
@@ -115,7 +116,7 @@ public class V2StorePreviewController {
     @GetMapping("/api/faq/{topicId}") @ResponseBody
     public Object faq(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable long topicId) {
         access.company(principal);
-        return ApiResponse.ok(extension.topics().stream().filter(topic -> topic.id().equals(topicId)).toList());
+        return shopImages.topics(extension.topics().stream().filter(topic -> topic.id().equals(topicId)).toList());
     }
 
     @PostMapping(value = "/api/assets/stage", consumes = "multipart/form-data") @ResponseBody
@@ -127,23 +128,30 @@ public class V2StorePreviewController {
     }
 
     @GetMapping("/api/assets/{id}") @ResponseBody
-    public Object file(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable String id,
+    public ResponseEntity<?> file(@AuthenticationPrincipal PrincipalDetails principal, @PathVariable String id,
             @RequestParam(defaultValue = "false") boolean download) {
         long company = access.company(principal);
-        var own=answerFiles.find(id);
-        if(own.isPresent()){
-            if(!preview.actor(company).equals(own.get().getCreatedBy()))throw new NoSuchElementException();
-            return answerFiles.content(own.get(),download);
+        try {
+            var own = answerFiles.find(id);
+            if (own.isPresent()) {
+                if (!preview.actor(company).equals(own.get().getCreatedBy())) return missingAsset();
+                return answerFiles.content(own.get(), download);
+            }
+            var file = assets.require(id);
+            if (Set.of("PRODUCT", "PROCESS").contains(file.getOwnerType())) {
+                storefront.requireVisibleProduct(file.getOwnerId(), company);
+            } else if (!Set.of("GROUP", "VALUE", "FAQ", "INPUT").contains(file.getOwnerType())) {
+                return missingAsset();
+            }
+            return assets.content(file, download);
+        } catch (NoSuchElementException missing) {
+            // Same response for unavailable, unknown and private IDs. Do not expose paths.
+            return missingAsset();
         }
-        var file = assets.require(id);
-        if ("STAGED".equals(file.getOwnerType())) {
-            throw new NoSuchElementException();
-        } else if (Set.of("PRODUCT", "PROCESS").contains(file.getOwnerType())) {
-            storefront.requireVisibleProduct(file.getOwnerId(), company);
-        } else if (!Set.of("GROUP", "VALUE", "FAQ", "INPUT").contains(file.getOwnerType())) {
-            throw new NoSuchElementException();
-        }
-        return assets.content(file, download);
+    }
+
+    private static ResponseEntity<Void> missingAsset() {
+        return ResponseEntity.status(404).cacheControl(org.springframework.http.CacheControl.noStore()).build();
     }
 
     public record ItemRequest(V2StorePreviewService.Selection selection, boolean bookmark) {}

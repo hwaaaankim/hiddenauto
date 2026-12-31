@@ -102,13 +102,27 @@
     }).finally(() => { postcodeRequest = null; });
     return postcodeRequest;
   }
-  function replaceAssetUrls(data) {
+  // Only decorate this V2 store page. Keep every option, label, file ID and validation rule.
+  const renderMedia = S.media;
+  S.media = function (files, ...args) {
+    if (!Array.isArray(files) || !files.some(file => file?.v2ImageUnavailable))
+      return renderMedia.call(this, files, ...args);
+    const available = files.filter(file => !file?.v2ImageUnavailable);
+    return renderMedia.call(this, available, ...args) +
+      '<span class="hb-result-note" data-v2-missing-image>이미지 없음</span>';
+  };
+
+  function replaceAssetUrls(data, unavailable) {
     if (typeof data === 'string' && data.startsWith('/admin/api/product-master/studio/assets/')) {
       return data.replace('/admin/api/product-master/studio/assets/', S.base + '/assets/');
     }
-    if (Array.isArray(data)) return data.map(replaceAssetUrls);
+    if (Array.isArray(data)) return data.map(value => replaceAssetUrls(value, unavailable));
     if (data && typeof data === 'object') {
-      return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, replaceAssetUrls(v)]));
+      if (data.image === true && unavailable.has(data.id) &&
+          data.url === '/admin/api/product-master/studio/assets/' + data.id) {
+        return {...data, url: '', v2ImageUnavailable: true};
+      }
+      return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, replaceAssetUrls(v, unavailable)]));
     }
     return data;
   }
@@ -141,7 +155,7 @@
       if (typeof content?.lineKey === 'string') error.lineKey = content.lineKey;
       throw error;
     }
-    return replaceAssetUrls(content.data ?? content);
+    return replaceAssetUrls(content.data ?? content, new Set(content.unavailableImages || []));
   };
   const call = async (path, method, body) => {
     const data = await S.api(S.base + path, method, body);

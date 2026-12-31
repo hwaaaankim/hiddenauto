@@ -23,8 +23,9 @@ import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
-import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Service;
 @org.springframework.context.annotation.Conditional(com.dev.HiddenBATHAuto.orderv2.V2DevDatabase.class)
 @Service
 public class V2StorePreviewService {
+    private static final Logger log = LoggerFactory.getLogger(V2StorePreviewService.class);
     @org.springframework.beans.factory.annotation.Autowired private com.dev.HiddenBATHAuto.orderv2.V2OrderAssets answerFiles;
     public record Selection(long productId, long seriesId, Map<Long, String> options, Map<String, Answer> answers) {}
     public record Item(Selection selection, String stamp, String name, String image, BigDecimal price,
@@ -160,6 +162,7 @@ public class V2StorePreviewService {
                                 .map(value -> value.labels().customer()).findFirst()))
                 .orElse("");
         String category = "";
+        Map<String, Long> coverValues = new HashMap<>();
         Set<BigDecimal> widths = new HashSet<>();
         for (var group : p.groups()) for (var variant : p.variants()) {
             if (!group.id().equals(variant.groupId())) continue;
@@ -174,6 +177,8 @@ public class V2StorePreviewService {
                 if (!variant.valueIds().contains(value.id())) continue;
                 String label = value.labels().customer();
                 if ("CATEGORY".equals(group.role())) category = label;
+                if (variant.valueIds().size() == 1 && ("CATEGORY".equals(group.role()) || "SERIES".equals(group.role())))
+                    coverValues.put(group.role(), value.id());
                 if (!p.nonStandard()) {
                     collectWidth(widths, group.labels().customer(), label);
                     optionLabels.computeIfAbsent(group.id(), ignored -> new ArrayList<>()).add(label);
@@ -285,9 +290,10 @@ public class V2StorePreviewService {
             if (!previousStamp.equals("configuration:v2:"+hash(encode(legacyData))))
                 throw new Changed(false,"기존 제품의 가격 또는 옵션이 변경되었습니다. 저장 내용을 확인해 주세요.");
         }
-        var mainImages=db.queryForList("SELECT i.image_id FROM tb_pm_series_image i JOIN v_pm_series_member m USING(non_standard,category_id,series_id) WHERE m.product_id=? AND i.seq=0",String.class,p.id());
-        String image = mainImages.isEmpty()?customerImage(p.id(), p.assets().stream().filter(asset -> asset.image())
-                .map(asset -> asset.id()).findFirst().orElse(null)):seriesUrl(p.id(),mainImages.get(0));
+        CoverKey key = coverKey(p.nonStandard(), coverValues);
+        String cover = key == null ? null : covers(List.of(key)).get(key);
+        String image = cover == null ? customerImage(p.id(), p.assets().stream().filter(asset -> asset.image())
+                .map(asset -> asset.id()).findFirst().orElse(null)) : seriesUrl(p.id(), cover);
         List<String> compact = new ArrayList<>();
         for (var setting : p.summaryOptions()) if ("customer".equals(setting.role())) {
             List<String> lines = byGroup.remove(setting.groupId());
@@ -298,6 +304,44 @@ public class V2StorePreviewService {
         return new Item(clean, stamp, p.productName(), image, price, V2StoreCheckoutPolicy.validProductionDays(p.productionHours()),
                 V2StoreCheckoutPolicy.earliestDate(today(), p.productionHours(), holidays::contains, calendarThrough),
                 p.nonStandard(), series, summary, compact, Objects.toString(category, ""), widths.size() == 1 ? widths.iterator().next() : null);
+    }
+
+    // Use server-side category and series VALUE IDs, as in the storefront catalog.
+    // The URL anchor can refer to a different product than the chosen SKU.
+    private record CoverKey(boolean custom, long category, long series) {}
+
+    private static CoverKey coverKey(boolean custom, Map<String, Long> values) {
+        Long category = values.get("CATEGORY"), series = values.get("SERIES");
+        return category == null || series == null ? null : new CoverKey(custom, category, series);
+    }
+
+    // Only presentation data is optional. Never catch selection, price or checkout errors here.
+    // The list endpoint accepts at most ten products, all covered by one parameterized query.
+    private Map<CoverKey, String> covers(Collection<CoverKey> requested) {
+        Set<CoverKey> keys = new LinkedHashSet<>(requested);
+        if (keys.isEmpty()) return Map.of();
+        var args = new ArrayList<Object>();
+        for (var key : keys) {
+            args.add(key.custom());
+            args.add(key.category());
+            args.add(key.series());
+        }
+        String where = String.join(" OR ", Collections.nCopies(keys.size(),
+                "(non_standard=? AND category_id=? AND series_id=?)"));
+        Map<CoverKey, String> result = new HashMap<>();
+        try {
+            db.query("SELECT non_standard, category_id, series_id, image_id FROM tb_pm_series_image " +
+                    "WHERE seq=0 AND (" + where + ")", rs -> {
+                String image = rs.getString("image_id");
+                if (image != null && !image.isBlank())
+                    result.put(new CoverKey(rs.getBoolean("non_standard"), rs.getLong("category_id"),
+                            rs.getLong("series_id")), image);
+            }, args.toArray());
+            return result;
+        } catch (DataAccessException ex) {
+            log.warn("V2 series cover lookup failed. Using product images. keys={}", keys, ex);
+            return Map.of();
+        }
     }
 
     private static String seriesUrl(long id,String image) {
@@ -449,14 +493,13 @@ public class V2StorePreviewService {
         });
         String sql = """
             SELECT p.id, p.production_hours, p.non_standard, p.studio_definition_json,
-                   (SELECT i.image_id FROM tb_pm_series_image i JOIN v_pm_series_member m USING(non_standard,category_id,series_id)
-                    WHERE m.product_id=p.id AND i.seq=0 LIMIT 1) AS series_image,
                    (SELECT a.id FROM tb_pm_studio_asset a WHERE a.owner_type='PRODUCT' AND a.owner_id=p.id
                      AND a.content_type LIKE 'image/%' ORDER BY a.created_at, a.id LIMIT 1) AS image_id
               FROM tb_pm_product p
              WHERE p.id IN (:ids) AND p.status='ACTIVE' AND p.studio_definition_json <> ''
             """;
         var byId = new LinkedHashMap<Long, CardMetadata>();
+        var coverKeys = new LinkedHashMap<Long, CoverKey>();
         List<Long> customIds = new ArrayList<>();
         LocalDate base = today();
         new NamedParameterJdbcTemplate(db).query(sql, Map.of("ids", ids), rs -> {
@@ -468,22 +511,40 @@ public class V2StorePreviewService {
             }
             if (variants == null) return;
             Map<String, String> names = new HashMap<>();
+            Map<String, Long> coverValues = new HashMap<>();
             for (Variant variant : variants) {
                 if (variant == null || variant.groupId() == null || variant.valueIds() == null || variant.valueIds().isEmpty()) continue;
                 Label label = labels.get(variant.valueIds().get(0));
-                if (label != null && label.groupId() == variant.groupId()) names.put(label.role(), label.text());
+                if (label != null && label.groupId() == variant.groupId()) {
+                    names.put(label.role(), label.text());
+                    if (variant.valueIds().size() == 1) coverValues.put(label.role(), variant.valueIds().get(0));
+                }
             }
             long id = rs.getLong("id");
             BigDecimal days = V2StoreCheckoutPolicy.validProductionDays(rs.getBigDecimal("production_hours"));
             byId.put(id, new CardMetadata(names.get("CATEGORY"), names.get("SERIES"), days,
-                    V2StoreCheckoutPolicy.earliestDate(base, days, holidays::contains, calendarThrough), rs.getString("series_image")==null ? customerImage(id, rs.getString("image_id")) : seriesUrl(id,rs.getString("series_image"))));
-            if (rs.getBoolean("non_standard")) customIds.add(id);
+                    V2StoreCheckoutPolicy.earliestDate(base, days, holidays::contains, calendarThrough),
+                    customerImage(id, rs.getString("image_id"))));
+            boolean custom = rs.getBoolean("non_standard");
+            CoverKey key = coverKey(custom, coverValues);
+            if (key != null) coverKeys.put(id, key);
+            if (custom) customIds.add(id);
         });
         if (!customIds.isEmpty()) {
             for (var status : prices.verifiedStatus(customIds)) {
                 if (!status.registered() || !status.ready() || status.stale()) byId.remove(status.productId());
             }
         }
+        coverKeys.keySet().retainAll(byId.keySet());
+        var images = covers(coverKeys.values());
+        coverKeys.forEach((id, key) -> {
+            String image = images.get(key);
+            if (image != null) {
+                var card = byId.get(id);
+                byId.put(id, new CardMetadata(card.category(), card.series(), card.productionDays(),
+                        card.earliest(), seriesUrl(id, image)));
+            }
+        });
         return byId;
     }
 

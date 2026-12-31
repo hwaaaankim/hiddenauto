@@ -1,6 +1,8 @@
 package com.dev.HiddenBATHAuto.orderv2;
 
 import java.util.*;
+import com.dev.HiddenBATHAuto.orderv2.enums.notification.OrderNotificationAudience;
+import com.dev.HiddenBATHAuto.orderv2.model.task.audit.CustomerOrderSearchSnapshot;
 import java.time.LocalDate;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -40,6 +42,8 @@ public class V2CustomerChange {
         var o=em.find(Order.class,id,LockModeType.PESSIMISTIC_WRITE);
         require(o!=null && o.getTask().getRequestedBy().getCompany().getId()==company && o.getStatus()==OrderStatus.REQUESTED,"발주 상태가 변경되었습니다.");
         require(billing.available(company,b.task())==0,"관리자가 입금 내역을 확인 중입니다.");
+        // Snapshot the locked row before the first mutation. Search history must keep the original contact and address.
+        var before=CustomerOrderSearchSnapshot.from(o);
         var changes=new ArrayList<OrderFieldChangeCommand>();
         boolean cancel="cancel".equals(action);
         if(cancel){
@@ -71,7 +75,8 @@ public class V2CustomerChange {
         }
         o.setUpdatedAt(V2Billing.now());em.flush();billing.refresh(company,b.task(),cancel?"고객 취소":"발주 수정");
         audit.recordOrderChange(o,OrderChangeSourceArea.CUSTOMER,actor.getId(),actor.getUsername(),actor.getName(),
-            cancel?"CUSTOMER_CANCEL":"CUSTOMER_EDIT",cancel?"고객 발주 취소":"고객 발주 수정","/customer/v2/orderDetail/"+id,changes);
+            cancel?"CUSTOMER_CANCEL":"CUSTOMER_EDIT",cancel?"고객 발주 취소":"고객 발주 수정","/customer/v2/orderDetail/"+id,changes,
+            OrderNotificationAudience.RELATED_USERS,null,null,List.of(),before);
     }
 
     private OrderFieldChangeCommand field(String key,String label,Object before,Object after) {
@@ -120,12 +125,14 @@ public class V2CustomerChange {
                 "reject".equals(decision)?"REJECTED":"DONE",actorId,V2Billing.now(),co,id,category,decision)==1,"처리된 요청이거나 유형이 다릅니다.");
             if(!"cancelReview".equals(decision)){billing.notice(co,b.task(),"변경 신청 처리");return;}
         }else require(!billing.hasReview(id),"고객 요청을 먼저 처리해 주세요.");
+        var before=CustomerOrderSearchSnapshot.from(o);
         billing.release(b,b.paid(),actorId);
         cancel(o,b,actorId);
         em.flush();
         billing.refresh(co,b.task(),"관리자 취소");
         audit.recordOrderChange(o,OrderChangeSourceArea.MANAGEMENT,actorId,username,name,
-          "ADMIN_CANCEL","관리자 취소","/management/v2/accounts",List.of(field("status","발주 상태","고객 발주","취소")));
+          "ADMIN_CANCEL","관리자 취소","/management/v2/accounts",List.of(field("status","발주 상태","고객 발주","취소")),
+          OrderNotificationAudience.RELATED_USERS,null,null,List.of(),before);
     }
 
     private void cancel(Order o,V2Billing.Bill b,long actor){
