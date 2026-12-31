@@ -1,0 +1,903 @@
+/* =========================================================
+   delivery-list-added- 접두사 전용 스타일 (충돌 방지)
+   deliveryList.added.css
+   ========================================================= */
+
+/* =========================================================
+   카드 기본
+   ========================================================= */
+
+.delivery-list-added-card {
+	border-radius: 14px;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+/* 완료/미완료 배경 구분 */
+.delivery-card.is-done.delivery-list-added-card {
+	background: rgba(25, 135, 84, 0.06);
+}
+
+#pendingList .delivery-list-added-card {
+	background: #fff;
+}
+
+/* 라인 */
+.delivery-list-added-line {
+	display: block;
+	margin-top: 4px;
+	max-width: 100%;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+}
+
+/* 액션 버튼 */
+.delivery-list-added-action {
+	flex-wrap: wrap;
+}
+
+.delivery-list-added-action .action-btn {
+	border-radius: 10px;
+}
+
+/* =========================================================
+   제품 상세 표시 영역
+   - 배송팀 기준: 카테고리 / 제품명 / 사이즈 / 색상 / 수량 / 관리자 메모 표시
+   - 제품시리즈 / 제품시리즈ID / 옵션 상세값은 표시하지 않음
+   ========================================================= */
+
+.delivery-list-added-product-box {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+	margin-top: 10px;
+	padding: 10px 12px;
+	border: 1px solid rgba(13, 110, 253, 0.12);
+	border-radius: 14px;
+	background: linear-gradient(180deg, rgba(13, 110, 253, 0.04), rgba(255, 255, 255, 0.9));
+}
+
+.delivery-list-added-product-head {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	flex-wrap: wrap;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.delivery-list-added-product-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 4px 9px;
+	border-radius: 999px;
+	background: rgba(13, 110, 253, 0.12);
+	color: #0d6efd;
+	font-size: 12px;
+	font-weight: 800;
+	line-height: 1.35;
+	letter-spacing: -0.02em;
+}
+
+.delivery-list-added-product-detail-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 7px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.delivery-list-added-product-detail-item {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 8px 9px;
+	border-radius: 11px;
+	background: rgba(255, 255, 255, 0.86);
+	border: 1px solid rgba(0, 0, 0, 0.045);
+	overflow: hidden;
+}
+
+.delivery-list-added-product-label {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	width: fit-content;
+	max-width: 100%;
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.06);
+	color: rgba(0, 0, 0, 0.62);
+	font-size: 11px;
+	font-weight: 800;
+	line-height: 1.35;
+	letter-spacing: -0.02em;
+	white-space: nowrap;
+}
+
+.delivery-list-added-product-value {
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	color: rgba(0, 0, 0, 0.86);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.35;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+}
+
+.delivery-list-added-product-name {
+	font-weight: 900;
+}
+
+.delivery-list-added-product-quantity {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: fit-content;
+	max-width: 100%;
+	padding: 4px 9px;
+	border-radius: 999px;
+	background: rgba(25, 135, 84, 0.1);
+	color: #198754;
+	font-size: 12px;
+	font-weight: 900;
+	line-height: 1.35;
+	white-space: nowrap;
+}
+
+.delivery-list-added-product-memo {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 8px 9px;
+	border-radius: 11px;
+	background: rgba(255, 255, 255, 0.9);
+	border: 1px dashed rgba(0, 0, 0, 0.08);
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: rgba(0, 0, 0, 0.72);
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+	overflow: hidden;
+}
+
+.delivery-list-added-product-memo-text {
+	display: block;
+	flex: 1 1 auto;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	color: rgba(0, 0, 0, 0.82);
+	font-weight: 700;
+	white-space: pre-line;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+}
+
+/* =========================================================
+   리스트 아이템 레이아웃
+   - PC/태블릿: 핸들(≡) + 체크박스 + 텍스트 + 버튼 영역
+   - 모바일: 핸들/체크박스 + 텍스트 2칸 구조
+   ========================================================= */
+
+.delivery-list-added-item-content {
+	display: flex;
+	justify-content: flex-start !important;
+	gap: 12px;
+	align-items: flex-start;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+/* 텍스트 영역: 남는 공간 차지 + ellipsis 안정 */
+.delivery-list-added-item-content .text-section {
+	flex: 1 1 auto;
+	width: 0;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	box-sizing: border-box;
+}
+
+/* 액션 영역: PC/태블릿에서만 사용 */
+.delivery-list-added-item-content .delivery-list-added-action {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: 120px;
+	align-self: center;
+}
+
+/* =========================================================
+   체크박스
+   - 기존 hover CSS가 체크박스를 숨겨도 이 규칙이 우선합니다.
+   - 담당자 변경 가능: 활성화
+   - 담당자 변경 불가: disabled
+   ========================================================= */
+
+.delivery-list-added-check-wrap {
+	flex: 0 0 auto;
+	display: flex !important;
+	align-items: center;
+	justify-content: center;
+	align-self: center;
+	width: 28px;
+	min-width: 28px;
+	min-height: 28px;
+	margin-right: 2px;
+	opacity: 1 !important;
+	visibility: visible !important;
+	transform: none !important;
+	pointer-events: auto !important;
+}
+
+.delivery-list-added-handler-check,
+.delivery-card .delivery-list-added-handler-check,
+.delivery-card:hover .delivery-list-added-handler-check,
+.list-group-item:hover .delivery-list-added-handler-check {
+	display: inline-block !important;
+	position: static !important;
+	left: auto !important;
+	top: auto !important;
+	width: 18px !important;
+	height: 18px !important;
+	margin: 0 !important;
+	opacity: 1 !important;
+	visibility: visible !important;
+	transform: none !important;
+	pointer-events: auto !important;
+	z-index: 2 !important;
+	cursor: pointer;
+}
+
+.delivery-list-added-handler-check:disabled,
+.delivery-card:hover .delivery-list-added-handler-check:disabled,
+.list-group-item:hover .delivery-list-added-handler-check:disabled {
+	display: inline-block !important;
+	opacity: 0.35 !important;
+	visibility: visible !important;
+	pointer-events: none !important;
+	cursor: not-allowed !important;
+}
+
+/* =========================================================
+   스크롤 상태에서 사용하는 우측 담당자 변경 플로팅 버튼
+   ========================================================= */
+
+.delivery-list-added-floating-handler-btn {
+	position: fixed;
+	right: 18px;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 1060;
+	display: none !important;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+	border-radius: 999px;
+	min-width: 118px;
+	min-height: 42px;
+}
+
+.delivery-list-added-floating-handler-btn.is-visible {
+	display: inline-flex !important;
+}
+
+/* =========================================================
+   드래그 핸들(≡)
+   - PC/모바일 모두 핸들로만 드래그
+   - 핸들 자체도 수직 중앙정렬
+   ========================================================= */
+
+.delivery-list-added-drag-handle {
+	border: 1px solid rgba(0, 0, 0, 0.15);
+	background: #fff;
+	border-radius: 10px;
+	padding: 6px 10px;
+	font-size: 18px;
+	line-height: 1;
+	cursor: grab;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: none;
+	margin-right: 10px;
+	align-self: center;
+}
+
+.delivery-list-added-drag-handle:active {
+	cursor: grabbing;
+}
+
+/* 배송완료/기타 섹션 순서 변경 불가 핸들 */
+.delivery-list-added-drag-handle-disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+	pointer-events: none;
+}
+
+/* =========================================================
+   모달 스타일
+   ========================================================= */
+
+.delivery-list-added-modal-dialog {
+	max-width: 980px;
+}
+
+.delivery-list-added-handler-modal-dialog {
+	max-width: 520px;
+}
+
+.delivery-list-added-modal-content {
+	border-radius: 16px;
+	overflow: hidden;
+}
+
+.delivery-list-added-info-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+
+.delivery-list-added-info-item {
+	background: rgba(0, 0, 0, 0.02);
+	border: 1px solid rgba(0, 0, 0, 0.05);
+	border-radius: 14px;
+	padding: 12px 12px;
+}
+
+.delivery-list-added-info-item-wide {
+	grid-column: 1 / -1;
+}
+
+.delivery-list-added-info-label {
+	font-size: 12px;
+	color: rgba(0, 0, 0, 0.55);
+	margin-bottom: 6px;
+}
+
+.delivery-list-added-info-value {
+	font-size: 14px;
+	color: rgba(0, 0, 0, 0.88);
+	line-height: 1.35;
+}
+
+.delivery-list-added-prewrap {
+	white-space: pre-wrap;
+}
+
+.delivery-list-added-modal-product-rows {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.delivery-list-added-modal-product-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+	padding: 9px 10px;
+	border-radius: 12px;
+	background: rgba(255, 255, 255, 0.86);
+	border: 1px solid rgba(0, 0, 0, 0.055);
+}
+
+.delivery-list-added-modal-product-label {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 58px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: rgba(13, 110, 253, 0.1);
+	color: #0d6efd;
+	font-size: 11px;
+	font-weight: 900;
+	line-height: 1.35;
+}
+
+.delivery-list-added-modal-product-value {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: rgba(0, 0, 0, 0.86);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.45;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+}
+
+/* =========================================================
+   업로드(썸네일) 영역
+   ========================================================= */
+
+.delivery-list-added-upload-title {
+	font-weight: 700;
+	font-size: 14px;
+	margin-bottom: 10px;
+}
+
+.delivery-list-added-upload-actions {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.delivery-list-added-thumb-list {
+	margin-top: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.delivery-list-added-thumb-item {
+	width: 100px;
+	height: 100px;
+	border-radius: 12px;
+	border: 1px solid rgba(0, 0, 0, 0.08);
+	overflow: hidden;
+	position: relative;
+	background: #fff;
+}
+
+.delivery-list-added-thumb-item img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.delivery-list-added-thumb-remove {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	border: none;
+	background: rgba(0, 0, 0, 0.55);
+	color: #fff;
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	line-height: 1;
+}
+
+.delivery-list-added-thumb-remove:hover {
+	background: rgba(0, 0, 0, 0.75);
+}
+
+/* =========================================================
+   기존 배송 증빙 이미지 표시
+   ========================================================= */
+
+.delivery-list-added-existing-title {
+	font-weight: 600;
+	margin-bottom: 10px;
+}
+
+.delivery-list-added-existing-list {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 10px;
+}
+
+.delivery-list-added-existing-item {
+	position: relative;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 12px;
+	overflow: hidden;
+	background: #fff;
+}
+
+.delivery-list-added-existing-item a {
+	display: block;
+}
+
+.delivery-list-added-existing-item img {
+	width: 100%;
+	height: 90px;
+	object-fit: cover;
+	display: block;
+}
+
+/* =========================================================
+   배송완료 버튼 반응형 보완
+   ========================================================= */
+
+.delivery-list-added-btn-icon {
+	display: none;
+}
+
+/* =========================================================
+   모바일(hover 의존 제거)
+   ========================================================= */
+
+@media (hover: none) and (pointer: coarse) {
+
+	/* hover로만 보이던 UI가 있다면 모바일에서는 항상 노출 */
+	.delivery-card .action-btn-group {
+		opacity: 1 !important;
+		transform: none !important;
+		pointer-events: auto !important;
+	}
+
+	.delivery-list-added-check-wrap,
+	.delivery-list-added-handler-check {
+		opacity: 1 !important;
+		visibility: visible !important;
+		display: inline-flex !important;
+	}
+}
+
+/* =========================================================
+   반응형 (태블릿 이하)
+   ========================================================= */
+
+@media (max-width: 768px) {
+	.delivery-list-added-info-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.delivery-list-added-product-detail-grid,
+	.delivery-list-added-modal-product-rows {
+		grid-template-columns: 1fr 1fr;
+	}
+
+	.delivery-list-added-modal-dialog {
+		max-width: 100%;
+		margin: 12px;
+	}
+
+	/* 모바일/태블릿: 액션 버튼 살짝 컴팩트 */
+	.delivery-list-added-action .action-btn {
+		padding: 6px 8px;
+		font-size: 12px;
+		border-radius: 10px;
+	}
+}
+
+/* =========================================================
+   모바일(작은 화면)
+   - 1) 버튼 영역 제거
+   - 2) 그리드 2칸 구성: 핸들/체크박스 + 본문
+   - 3) 제품/관리자 메모 영역 카드 밖 넘침 방지
+   - 4) 관리자메모 라벨/내용 세로 표시
+   ========================================================= */
+
+@media (max-width: 576px) {
+
+	.delivery-list-added-card,
+	.delivery-card.delivery-list-added-card,
+	.list-group-item.delivery-list-added-card {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 10px 6px;
+		overflow: hidden;
+	}
+
+	.delivery-list-added-item-content {
+		display: grid;
+		grid-template-columns: 30px minmax(0, 1fr);
+		column-gap: 6px;
+		row-gap: 0;
+		align-items: start;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		overflow: hidden;
+	}
+
+	.delivery-list-added-drag-handle {
+		grid-column: 1;
+		grid-row: 1;
+		align-self: start;
+		justify-self: start;
+		width: 30px;
+		min-width: 30px;
+		max-width: 30px;
+		box-sizing: border-box;
+		padding: 4px 6px;
+		font-size: 16px;
+		border-radius: 9px;
+		margin: 0;
+		text-align: center;
+	}
+
+	.delivery-list-added-check-wrap {
+		grid-column: 1;
+		grid-row: 1;
+		align-self: start;
+		justify-self: start;
+		width: 24px;
+		min-width: 24px;
+		min-height: 24px;
+		margin: 36px 0 0 3px;
+		position: static !important;
+	}
+
+	.delivery-list-added-handler-check,
+	.delivery-card:hover .delivery-list-added-handler-check,
+	.list-group-item:hover .delivery-list-added-handler-check {
+		width: 17px !important;
+		height: 17px !important;
+	}
+
+	.delivery-list-added-item-content .text-section {
+		grid-column: 2;
+		grid-row: 1;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		overflow: hidden;
+	}
+
+	.delivery-list-added-item-content .delivery-list-added-action,
+	.action-btn-group.delivery-list-added-action,
+	.delivery-list-added-action,
+	#pendingList .delivery-list-added-action,
+	#doneList .delivery-list-added-action,
+	#otherList .delivery-list-added-action {
+		display: none !important;
+		width: 0 !important;
+		min-width: 0 !important;
+		max-width: 0 !important;
+		height: 0 !important;
+		min-height: 0 !important;
+		max-height: 0 !important;
+		padding: 0 !important;
+		margin: 0 !important;
+		gap: 0 !important;
+		overflow: hidden !important;
+		pointer-events: none !important;
+	}
+
+	.delivery-list-added-action .action-btn,
+	.delivery-list-added-open-complete-modal,
+	.delivery-list-added-open-detail-modal,
+	.action-btn.btn-complete {
+		display: none !important;
+		width: 0 !important;
+		min-width: 0 !important;
+		max-width: 0 !important;
+		height: 0 !important;
+		min-height: 0 !important;
+		max-height: 0 !important;
+		padding: 0 !important;
+		margin: 0 !important;
+		overflow: hidden !important;
+		pointer-events: none !important;
+	}
+
+	.delivery-list-added-product-box {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		overflow: hidden;
+		margin-top: 7px;
+		padding: 8px;
+		border-radius: 10px;
+	}
+
+	.delivery-list-added-product-head {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.delivery-list-added-product-detail-grid,
+	.delivery-list-added-modal-product-rows {
+		grid-template-columns: 1fr;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+
+	.delivery-list-added-product-detail-item {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 7px 8px;
+		overflow: hidden;
+	}
+
+	.delivery-list-added-product-label {
+		min-width: 0;
+		max-width: 100%;
+		padding: 2px 6px;
+		font-size: 10.5px;
+	}
+
+	.delivery-list-added-product-value,
+	.delivery-list-added-product-name {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		white-space: normal;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+
+	.delivery-list-added-product-quantity {
+		max-width: 100%;
+		font-size: 11.5px;
+		padding: 2px 7px;
+	}
+
+	.delivery-list-added-product-memo {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 5px;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 7px 8px;
+		font-size: 12px;
+		overflow: hidden;
+	}
+
+	.delivery-list-added-product-memo .delivery-list-added-product-label {
+		display: inline-flex;
+		width: fit-content;
+		max-width: 100%;
+		margin: 0;
+	}
+
+	.delivery-list-added-product-memo-text {
+		display: block;
+		flex: none;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding-left: 1px;
+		font-size: 12px;
+		white-space: pre-line;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+
+	.delivery-list-added-line,
+	.delivery-list-added-line span {
+		max-width: 100%;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+
+	/* 기존 증빙 이미지: 3열 */
+	.delivery-list-added-existing-list {
+		grid-template-columns: repeat(3, 1fr);
+	}
+
+	.delivery-list-added-existing-item img {
+		height: 84px;
+	}
+
+	.delivery-list-added-floating-handler-btn {
+		top: auto;
+		bottom: 88px;
+		right: 14px;
+		transform: none;
+		min-width: 106px;
+		min-height: 38px;
+		font-size: 13px;
+	}
+
+	.delivery-list-added-btn-text {
+		display: none !important;
+	}
+
+	.delivery-list-added-btn-icon {
+		display: none !important;
+	}
+
+	.delivery-list-added-modal-product-row {
+		flex-direction: column;
+		gap: 5px;
+	}
+}
+
+@media (max-width: 760px) {
+	.m-d-n {
+		display: none !important;
+	}
+}
+
+/* 관리자요청 버튼: 업무 카드 안에서 다른 완료 버튼과 시각적으로 구분합니다. */
+.delivery-list-added-admin-request-btn {
+	border-color: #dc3545 !important;
+	background: #fff !important;
+	color: #dc3545 !important;
+}
+
+.delivery-list-added-admin-request-btn:hover,
+.delivery-list-added-admin-request-btn:focus {
+	background: #dc3545 !important;
+	color: #fff !important;
+}
+
+/* 기존 모바일 카드가 전체 액션 영역을 숨기므로 관리자요청만 별도 노출합니다. */
+@media (max-width: 576px) {
+	.delivery-list-added-item-content .delivery-list-added-action.delivery-list-added-action-has-admin-request {
+		display: flex !important;
+		grid-column: 2;
+		grid-row: 2;
+		justify-content: flex-end;
+		width: 100% !important;
+		min-width: 0 !important;
+		max-width: 100% !important;
+		height: auto !important;
+		min-height: 34px !important;
+		max-height: none !important;
+		padding: 7px 0 0 !important;
+		margin: 0 !important;
+		gap: 6px !important;
+		overflow: visible !important;
+		pointer-events: auto !important;
+	}
+
+	.delivery-list-added-action-has-admin-request .action-btn:not(.delivery-list-added-admin-request-btn) {
+		display: none !important;
+	}
+
+	.delivery-list-added-action-has-admin-request .delivery-list-added-admin-request-btn {
+		display: inline-flex !important;
+		align-items: center;
+		justify-content: center;
+		width: auto !important;
+		min-width: 104px !important;
+		max-width: 100% !important;
+		height: auto !important;
+		min-height: 32px !important;
+		max-height: none !important;
+		padding: 6px 10px !important;
+		margin: 0 !important;
+		overflow: visible !important;
+		pointer-events: auto !important;
+	}
+
+	.delivery-list-added-admin-request-btn .delivery-list-added-btn-text,
+	.delivery-list-added-admin-request-btn .delivery-list-added-btn-icon {
+		display: inline-flex !important;
+	}
+}

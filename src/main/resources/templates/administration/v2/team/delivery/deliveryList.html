@@ -1,0 +1,738 @@
+<!-- deliveryList.html -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+
+	<div id="layout-wrapper">
+		<header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+		<div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+		<div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid">
+
+					<div class="row">
+						<div class="col-12">
+							<div class="page-title-box d-sm-flex align-items-center justify-content-between">
+								<h4 class="mb-sm-0">배송리스트</h4>
+								<div class="page-title-right">
+									<ol class="breadcrumb m-0">
+										<li class="breadcrumb-item"><a href="javascript: void(0);">팀별업무관리</a></li>
+										<li class="breadcrumb-item"><a href="javascript: void(0);">배송팀</a></li>
+										<li class="breadcrumb-item active">배송리스트</li>
+									</ol>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- 필터 폼 -->
+					<form method="get" th:action="@{/team/v2/deliveryList}" class="delivery-filter-grid" id="delivery-list-search-form">
+<div><label for="deliveryDate" class="form-label">출고일 조회</label>
+<input type="text" name="preferredDate" id="deliveryDate" class="form-control" data-provider="flatpickr" th:value="${preferredDate}"></div>
+<div><label for="delivery-status-filter" class="form-label">상태</label>
+<select class="form-select" name="status" id="delivery-status-filter">
+<option value="" th:selected="${status == null}">전체</option>
+<option th:each="st : ${availableStatuses}" th:value="${st}" th:text="${st.label}" th:selected="${status != null and status.name() == st.name()}"></option>
+</select></div>
+<div><label for="delivery-id-from" class="form-label">Order ID From</label><input id="delivery-id-from" name="orderIdFrom" type="number" min="1" step="1" class="form-control" th:value="${orderIdFrom}" placeholder="이상"></div>
+<div><label for="delivery-id-to" class="form-label">Order ID To</label><input id="delivery-id-to" name="orderIdTo" type="number" min="1" step="1" class="form-control" th:value="${orderIdTo}" placeholder="이하"></div>
+<div class="delivery-company-field">
+<label for="delivery-company-name" class="form-label">거래처명</label>
+<input id="delivery-company-name" name="companyName" class="form-control" th:value="${companyName}"
+ placeholder="거래처명 입력" autocomplete="off" role="combobox" aria-autocomplete="list"
+ aria-expanded="false" aria-controls="delivery-company-options">
+<div id="delivery-company-options" class="delivery-company-options" role="listbox" hidden></div>
+</div><button type="submit" class="btn btn-primary">검색하기</button></form>
+
+					<div class="row">
+						<div class="col-lg-12">
+							<div class="delivery-list-added-section-nav position-fixed start-0 top-50 translate-middle-y d-flex flex-column gap-2"
+								style="z-index:1040; margin-left:8px;">
+								<button type="button" class="btn btn-sm btn-warning delivery-list-added-scroll-btn"
+									data-scroll-target="#delivery-section-actionable" title="직배송 및 현장배송">직/현</button>
+								<button type="button" class="btn btn-sm btn-success delivery-list-added-scroll-btn"
+									data-scroll-target="#delivery-section-done" title="배송완료">완료</button>
+								<button type="button" class="btn btn-sm btn-secondary delivery-list-added-scroll-btn"
+									data-scroll-target="#delivery-section-other" title="기타">기타</button>
+							</div>
+
+							<div class="delivery-mobile-actions">
+<button type="button" class="btn btn-primary" data-delivery-check="true">일괄체크</button>
+<button type="button" class="btn btn-outline-primary" data-delivery-check="false">일괄체크해제</button>
+<button type="button" class="btn btn-primary delivery-list-added-floating-handler-btn"
+								id="delivery-list-added-floating-handler-btn" aria-label="선택 주문 담당자 변경">
+								담당자변경
+								<span class="badge bg-light text-primary ms-1" id="delivery-list-added-floating-selected-count-badge">0</span>
+							</button><button type="button" class="btn btn-secondary" id="delivery-mobile-top">TOP</button></div>
+
+							<div class="card">
+								<div class="card-header d-flex align-items-center justify-content-between">
+									<div class="d-flex align-items-center gap-2 flex-wrap">
+										<button type="button" class="btn btn-success" id="saveOrderIndexBtn" disabled>
+											순서 저장
+										</button>
+
+										<button type="button" class="btn btn-outline-primary" id="reorderByTaskBtn">
+											업체별정렬
+										</button>
+
+										<button type="button" class="btn btn-primary" id="delivery-list-added-open-bulk-handler-modal" disabled>
+											담당자변경
+											<span class="badge bg-light text-primary ms-1" id="delivery-list-added-selected-count-badge">0</span>
+										</button>
+
+										<button type="button" class="btn btn-outline-dark"
+											id="delivery-list-added-excelBtn">
+											엑셀출력
+										</button>
+
+										<button type="button" class="btn btn-outline-secondary"
+											id="delivery-list-added-printBtn">
+											<i class="ri-printer-line me-1"></i>인쇄
+										</button>
+
+										<button type="button" class="btn btn-outline-primary delivery-bulk-desktop" data-delivery-check="true">일괄체크</button>
+<button type="button" class="btn btn-outline-secondary delivery-bulk-desktop" data-delivery-check="false">일괄체크해제</button>
+<small class="text-muted">
+											※ 순서 변경과 업체별정렬은 <b>직배송/현장배송 + 승인완료/생산완료/출고완료</b> 건에서 가능합니다.
+											<br>
+											※ 업체별정렬은 <b>같은 업체 + 같은 실제 배송지</b>를 현재 최초 등장 순서대로 즉시 묶습니다. site 주소가 있으면 site 주소를 우선합니다.
+											<br>
+											※ 업체별정렬 또는 드래그 후 <b>순서 저장</b>을 눌러야 최종 배송순번이 DB에 반영됩니다.
+											<br>
+											※ 담당자변경은 <b>직배송/현장배송 + 승인완료/생산완료/출고완료</b> 건에서 가능하고, 배송완료 처리는 <b>생산완료</b> 건에서만 가능합니다.
+											<br>
+											※ 배송완료 건은 상세 팝업에서 증빙 이미지를 수정할 수 있습니다.
+											<br>
+											※ 모바일은 <b>핸들(≡)</b>로만 순서 변경됩니다.
+										</small>
+									</div>
+
+									<div class="m-d-n">
+										<span class="badge bg-warning-subtle text-warning me-1">직배송 및 현장배송</span>
+										<span class="badge bg-success-subtle text-success me-1">배송완료</span>
+										<span class="badge bg-secondary-subtle text-secondary">기타</span>
+									</div>
+								</div>
+
+								<div class="card-body">
+
+									<!-- 직배송 및 현장배송 섹션: 조작 가능 -->
+									<div class="mb-3" id="delivery-section-actionable">
+										<h5 class="mb-2">직배송 및 현장배송 (승인완료/생산완료/출고완료)</h5>
+
+										<div id="pendingList" class="list-group col nested-list nested-sortable">
+											<div class="list-group-item nested-1 draggable-item delivery-card delivery-list-added-card delivery-list-added-card-clickable border border-warning"
+												th:each="wrap : ${pendingOrders}"
+												th:with="o=${wrap.order},
+												         item=${wrap.order != null ? wrap.order.orderItem : null},
+												         itemQuantity=${item != null and item.quantity != 0 ? item.quantity : (wrap.order != null ? wrap.order.quantity : 0)},
+											         itemQuantityText=${itemQuantity < 0 ? '수량 ' + itemQuantity + '개' : (item != null and !#strings.isEmpty(item.deliveryQuantityText) ? item.deliveryQuantityText : (itemQuantity != 0 ? '수량 ' + itemQuantity + '개' : '수량 0개'))},
+											         categoryText=${item != null and !#strings.isEmpty(item.deliveryCategoryText) ? item.deliveryCategoryText : '-'},
+											         productNameText=${item != null and !#strings.isEmpty(item.deliveryProductName) ? item.deliveryProductName : (item != null and !#strings.isEmpty(item.productName) ? item.productName : '-')},
+											         sizeText=${item != null and !#strings.isEmpty(item.deliverySizeText) ? item.deliverySizeText : '-'},
+											         colorText=${item != null and !#strings.isEmpty(item.deliveryColorText) ? item.deliveryColorText : '-'},
+											         adminMemoText=${o != null and o.adminMemo != null and !#strings.isEmpty(#strings.trim(o.adminMemo)) ? #strings.trim(o.adminMemo) : '-'},
+											         methodName=${wrap.order != null and wrap.order.deliveryMethod != null ? wrap.order.deliveryMethod.methodName : ''},
+												         useSiteAddress=${wrap.order != null and (!#strings.isEmpty(wrap.order.siteRoadAddress) or !#strings.isEmpty(wrap.order.siteDetailAddress) or !#strings.isEmpty(wrap.order.siteDoName) or !#strings.isEmpty(wrap.order.siteSiName) or !#strings.isEmpty(wrap.order.siteGuName))},
+											         canCompleteDelivery=${o != null and o.status != null and o.status.name() == 'PRODUCTION_DONE'},
+										         canChangeDeliveryHandler=${o != null and o.status != null and (o.status.name() == 'CONFIRMED' or o.status.name() == 'PRODUCTION_DONE' or o.status.name() == 'DISPATCH_DONE')}"
+												th:attr="
+                                                    data-order-id=${o.id},
+                                                    data-task-id=${o.task != null ? o.task.id : 0},
+                                                    data-company-key=${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null and o.task.requestedBy.company.id != null ? 'COMPANY-' + o.task.requestedBy.company.id : 'ORDER-' + o.id},
+                                                    data-delivery-address-key=${o.actualDeliveryAddressKey},
+                                                    data-order-status=${o.status != null ? o.status.name() : ''},
+                                                    data-delivery-section='actionable'
+                                                ">
+
+												<div class="item-content delivery-list-added-item-content">
+
+													<button type="button" class="delivery-list-added-drag-handle"
+														aria-label="순서 변경(드래그)">
+														≡
+													</button>
+
+													<div class="delivery-list-added-check-wrap"
+                                                        th:title="${canChangeDeliveryHandler ? '담당자 변경 선택' : '담당자 변경 불가'}">
+                                                        <input type="checkbox" class="form-check-input delivery-list-added-handler-check"
+                                                            th:attr="data-order-id=${o.id},aria-label=${canChangeDeliveryHandler ? '담당자 변경 선택' : '담당자 변경 불가'}"
+                                                            th:disabled="${!canChangeDeliveryHandler}">
+                                                    </div>
+
+													<div class="text-section">
+														<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+															<strong>업체명:</strong>
+															<span class="delivery-list-added-company-value"
+																th:text="${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null ? o.task.requestedBy.company.companyName : '-'}"></span>
+
+															<span class="badge"
+																th:classappend="${o.status != null and o.status.name() == 'PRODUCTION_DONE'} ? ' bg-info' :
+                                                                               (${o.status != null and o.status.name() == 'DISPATCH_DONE'} ? ' bg-warning' : ' bg-light text-dark')"
+																th:text="${o.status != null ? o.status.label : '-'}">
+															</span>
+
+															<span class="badge bg-primary-subtle text-primary"
+																th:text="${!#strings.isEmpty(methodName) ? methodName : '배송수단 미지정'}"></span>
+
+															<small class="text-warning" th:if="${canCompleteDelivery}">
+                                                                    (순서변경 / 업체별정렬 / 배송완료 / 담당자변경 가능)
+                                                                </small>
+                                                                <small class="text-muted"
+                                                                    th:if="${!canCompleteDelivery and canChangeDeliveryHandler}">
+                                                                    (순서변경 / 업체별정렬 / 담당자변경 가능 · 배송완료는 생산완료만 가능)
+                                                                </small>
+                                                                <small class="text-muted"
+                                                                    th:if="${!canCompleteDelivery and !canChangeDeliveryHandler}">
+                                                                    (상세확인만 가능)
+                                                                </small>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주소:</strong>
+															<span class="delivery-list-added-address-value"
+																th:text="${o.actualDeliveryAddressDisplay}">
+															</span>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주문자 연락처:</strong>
+															<span
+																th:text="${!#strings.isEmpty(o.ordererPhone) ? o.ordererPhone : '-'}"></span>
+														</div>
+
+														<div class="delivery-list-added-product-box">
+																	<div class="delivery-list-added-product-head">
+																		<span class="delivery-list-added-product-quantity"
+																			th:text="${itemQuantityText}">수량 1개</span>
+																	</div>
+
+																	<div class="delivery-list-added-product-detail-grid">
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">카테고리</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${categoryText}">상부장</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">제품명</span>
+																			<span class="delivery-list-added-product-value delivery-list-added-product-name"
+																				th:text="${productNameText}">모듈</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">사이즈</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${sizeText}">500*800</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">색상</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${colorText}">HC</span>
+																		</div>
+																	</div>
+
+																	<div class="delivery-list-added-product-memo">
+																		<span class="delivery-list-added-product-label">관리자메모</span>
+																		<span class="delivery-list-added-product-memo-text"
+																			th:text="${adminMemoText}">관리자 메모</span>
+																	</div>
+																</div>
+															</div>
+
+															<div class="action-btn-group delivery-list-added-action delivery-list-added-action-has-admin-request">
+                                                            <button type="button"
+                                                                th:if="${canCompleteDelivery}"
+                                                                class="action-btn btn-complete delivery-list-added-open-complete-modal"
+                                                                th:attr="data-order-id=${o.id}">
+                                                                <span class="delivery-list-added-btn-text">배송완료</span>
+                                                                <span class="delivery-list-added-btn-icon" aria-hidden="true">✓</span>
+                                                            </button>
+                                                            <button type="button"
+                                                                th:unless="${canCompleteDelivery}"
+                                                                class="action-btn" disabled
+                                                                title="생산완료 상태의 주문만 배송완료 처리할 수 있습니다.">
+                                                                <span class="delivery-list-added-btn-text">완료 불가</span>
+                                                                <span class="delivery-list-added-btn-icon" aria-hidden="true">-</span>
+                                                            </button>
+                                                            <button type="button"
+                                                                class="action-btn delivery-list-added-admin-request-btn"
+                                                                data-order-admin-request
+                                                                data-admin-request-message="배송 누락 또는 현장 배송 문제 확인이 필요합니다."
+                                                                th:attr="data-order-id=${o.id}"
+                                                                title="발주 상태와 무관하게 이 발주의 관리자 담당자에게 긴급 확인을 요청합니다.">
+                                                                <span class="delivery-list-added-btn-text">관리자요청</span>
+                                                                <span class="delivery-list-added-btn-icon" aria-hidden="true">!</span>
+                                                            </button>
+                                                        </div>
+
+												</div>
+											</div>
+										</div>
+									</div>
+
+									<!-- 배송완료 섹션: 상세만 가능 -->
+									<div class="mt-4" id="delivery-section-done">
+										<h5 class="mb-2">배송완료</h5>
+
+										<div id="doneList" class="list-group col nested-list">
+											<div class="list-group-item nested-1 draggable-item delivery-card is-done border border-success delivery-list-added-card delivery-list-added-card-clickable"
+												th:each="wrap : ${doneOrders}"
+												th:with="o=${wrap.order},
+												         item=${wrap.order != null ? wrap.order.orderItem : null},
+												         itemQuantity=${item != null and item.quantity != 0 ? item.quantity : (wrap.order != null ? wrap.order.quantity : 0)},
+											         itemQuantityText=${itemQuantity < 0 ? '수량 ' + itemQuantity + '개' : (item != null and !#strings.isEmpty(item.deliveryQuantityText) ? item.deliveryQuantityText : (itemQuantity != 0 ? '수량 ' + itemQuantity + '개' : '수량 0개'))},
+											         categoryText=${item != null and !#strings.isEmpty(item.deliveryCategoryText) ? item.deliveryCategoryText : '-'},
+											         productNameText=${item != null and !#strings.isEmpty(item.deliveryProductName) ? item.deliveryProductName : (item != null and !#strings.isEmpty(item.productName) ? item.productName : '-')},
+											         sizeText=${item != null and !#strings.isEmpty(item.deliverySizeText) ? item.deliverySizeText : '-'},
+											         colorText=${item != null and !#strings.isEmpty(item.deliveryColorText) ? item.deliveryColorText : '-'},
+											         adminMemoText=${o != null and o.adminMemo != null and !#strings.isEmpty(#strings.trim(o.adminMemo)) ? #strings.trim(o.adminMemo) : '-'},
+											         methodName=${wrap.order != null and wrap.order.deliveryMethod != null ? wrap.order.deliveryMethod.methodName : ''},
+												         useSiteAddress=${wrap.order != null and (!#strings.isEmpty(wrap.order.siteRoadAddress) or !#strings.isEmpty(wrap.order.siteDetailAddress) or !#strings.isEmpty(wrap.order.siteDoName) or !#strings.isEmpty(wrap.order.siteSiName) or !#strings.isEmpty(wrap.order.siteGuName))}"
+												th:attr="
+                                                    data-order-id=${o.id},
+                                                    data-task-id=${o.task != null ? o.task.id : 0},
+                                                    data-company-key=${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null and o.task.requestedBy.company.id != null ? 'COMPANY-' + o.task.requestedBy.company.id : 'ORDER-' + o.id},
+                                                    data-delivery-address-key=${o.actualDeliveryAddressKey},
+                                                    data-order-status=${o.status != null ? o.status.name() : ''},
+                                                    data-delivery-section='done'
+                                                ">
+
+												<div class="item-content delivery-list-added-item-content">
+
+													<button type="button"
+														class="delivery-list-added-drag-handle delivery-list-added-drag-handle-disabled"
+														aria-label="순서 변경 불가" tabindex="-1">
+														≡
+													</button>
+
+													<div class="delivery-list-added-check-wrap" title="담당자 변경 불가">
+														<input type="checkbox" class="form-check-input delivery-list-added-handler-check"
+															th:attr="data-order-id=${o.id}" aria-label="담당자 변경 불가" disabled>
+													</div>
+
+													<div class="text-section">
+														<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+															<strong>업체명:</strong>
+															<span class="delivery-list-added-company-value"
+																th:text="${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null ? o.task.requestedBy.company.companyName : '-'}"></span>
+
+															<span class="badge bg-success"
+																th:text="${o.status != null ? o.status.label : '-'}"></span>
+
+															<span class="badge bg-primary-subtle text-primary"
+																th:text="${!#strings.isEmpty(methodName) ? methodName : '배송수단 미지정'}"></span>
+
+															<small class="text-success">
+																(배송완료: 상세확인만 가능 / 순서변경 불가 / 상태변경 불가)
+															</small>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주소:</strong>
+															<span class="delivery-list-added-address-value"
+																th:text="${o.actualDeliveryAddressDisplay}">
+															</span>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주문자 연락처:</strong>
+															<span
+																th:text="${!#strings.isEmpty(o.ordererPhone) ? o.ordererPhone : '-'}"></span>
+														</div>
+
+														<div class="delivery-list-added-product-box">
+																	<div class="delivery-list-added-product-head">
+																		<span class="delivery-list-added-product-quantity"
+																			th:text="${itemQuantityText}">수량 1개</span>
+																	</div>
+
+																	<div class="delivery-list-added-product-detail-grid">
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">카테고리</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${categoryText}">상부장</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">제품명</span>
+																			<span class="delivery-list-added-product-value delivery-list-added-product-name"
+																				th:text="${productNameText}">모듈</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">사이즈</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${sizeText}">500*800</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">색상</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${colorText}">HC</span>
+																		</div>
+																	</div>
+
+																	<div class="delivery-list-added-product-memo">
+																		<span class="delivery-list-added-product-label">관리자메모</span>
+																		<span class="delivery-list-added-product-memo-text"
+																			th:text="${adminMemoText}">관리자 메모</span>
+																	</div>
+																</div>
+															</div>
+
+																	<div class="action-btn-group delivery-list-added-action delivery-list-added-action-has-admin-request">
+																		<button type="button"
+																			class="action-btn delivery-list-added-open-detail-modal"
+																			th:attr="data-order-id=${o.id}">
+																			<span class="delivery-list-added-btn-text">배송상세</span>
+																			<span class="delivery-list-added-btn-icon" aria-hidden="true">상세</span>
+																		</button>
+																		<button type="button"
+																			class="action-btn delivery-list-added-admin-request-btn"
+																			data-order-admin-request
+																			data-admin-request-message="배송 누락 또는 현장 배송 문제 확인이 필요합니다."
+																			th:attr="data-order-id=${o.id}"
+																			title="발주 상태와 무관하게 이 발주의 관리자 담당자에게 긴급 확인을 요청합니다.">
+																			<span class="delivery-list-added-btn-text">관리자요청</span>
+																			<span class="delivery-list-added-btn-icon" aria-hidden="true">!</span>
+																		</button>
+																	</div>
+
+												</div>
+											</div>
+										</div>
+									</div>
+
+									<!-- 기타 섹션: 상세만 가능 -->
+									<div class="mt-4" id="delivery-section-other">
+										<h5 class="mb-2">기타</h5>
+
+										<div id="otherList" class="list-group col nested-list">
+											<div class="list-group-item nested-1 draggable-item delivery-card is-other border border-secondary delivery-list-added-card delivery-list-added-card-clickable"
+												th:each="wrap : ${otherOrders}"
+												th:with="o=${wrap.order},
+												         item=${wrap.order != null ? wrap.order.orderItem : null},
+												         itemQuantity=${item != null and item.quantity != 0 ? item.quantity : (wrap.order != null ? wrap.order.quantity : 0)},
+											         itemQuantityText=${itemQuantity < 0 ? '수량 ' + itemQuantity + '개' : (item != null and !#strings.isEmpty(item.deliveryQuantityText) ? item.deliveryQuantityText : (itemQuantity != 0 ? '수량 ' + itemQuantity + '개' : '수량 0개'))},
+											         categoryText=${item != null and !#strings.isEmpty(item.deliveryCategoryText) ? item.deliveryCategoryText : '-'},
+											         productNameText=${item != null and !#strings.isEmpty(item.deliveryProductName) ? item.deliveryProductName : (item != null and !#strings.isEmpty(item.productName) ? item.productName : '-')},
+											         sizeText=${item != null and !#strings.isEmpty(item.deliverySizeText) ? item.deliverySizeText : '-'},
+											         colorText=${item != null and !#strings.isEmpty(item.deliveryColorText) ? item.deliveryColorText : '-'},
+											         adminMemoText=${o != null and o.adminMemo != null and !#strings.isEmpty(#strings.trim(o.adminMemo)) ? #strings.trim(o.adminMemo) : '-'},
+											         methodName=${wrap.order != null and wrap.order.deliveryMethod != null ? wrap.order.deliveryMethod.methodName : ''},
+												         useSiteAddress=${wrap.order != null and (!#strings.isEmpty(wrap.order.siteRoadAddress) or !#strings.isEmpty(wrap.order.siteDetailAddress) or !#strings.isEmpty(wrap.order.siteDoName) or !#strings.isEmpty(wrap.order.siteSiName) or !#strings.isEmpty(wrap.order.siteGuName))}"
+												th:attr="
+                                                    data-order-id=${o.id},
+                                                    data-task-id=${o.task != null ? o.task.id : 0},
+                                                    data-company-key=${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null and o.task.requestedBy.company.id != null ? 'COMPANY-' + o.task.requestedBy.company.id : 'ORDER-' + o.id},
+                                                    data-delivery-address-key=${o.actualDeliveryAddressKey},
+                                                    data-order-status=${o.status != null ? o.status.name() : ''},
+                                                    data-delivery-section='other'
+                                                ">
+
+												<div class="item-content delivery-list-added-item-content">
+
+													<button type="button"
+														class="delivery-list-added-drag-handle delivery-list-added-drag-handle-disabled"
+														aria-label="순서 변경 불가" tabindex="-1">
+														≡
+													</button>
+
+													<div class="delivery-list-added-check-wrap" title="담당자 변경 불가">
+														<input type="checkbox" class="form-check-input delivery-list-added-handler-check"
+															th:attr="data-order-id=${o.id}" aria-label="담당자 변경 불가" disabled>
+													</div>
+
+													<div class="text-section">
+														<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+															<strong>업체명:</strong>
+															<span class="delivery-list-added-company-value"
+																th:text="${o.task != null and o.task.requestedBy != null and o.task.requestedBy.company != null ? o.task.requestedBy.company.companyName : '-'}"></span>
+
+															<span class="badge bg-secondary"
+																th:text="${o.status != null ? o.status.label : '-'}"></span>
+
+															<span class="badge bg-dark-subtle text-dark"
+																th:text="${!#strings.isEmpty(methodName) ? methodName : '배송수단 미지정'}"></span>
+
+															<small class="text-muted">
+																(기타: 상세확인만 가능 / 순서변경·상태변경·담당자변경 불가)
+															</small>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주소:</strong>
+															<span class="delivery-list-added-address-value"
+																th:text="${o.actualDeliveryAddressDisplay}">
+															</span>
+														</div>
+
+														<div class="delivery-list-added-line">
+															<strong>주문자 연락처:</strong>
+															<span
+																th:text="${!#strings.isEmpty(o.ordererPhone) ? o.ordererPhone : '-'}"></span>
+														</div>
+
+														<div class="delivery-list-added-product-box">
+																	<div class="delivery-list-added-product-head">
+																		<span class="delivery-list-added-product-quantity"
+																			th:text="${itemQuantityText}">수량 1개</span>
+																	</div>
+
+																	<div class="delivery-list-added-product-detail-grid">
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">카테고리</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${categoryText}">상부장</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">제품명</span>
+																			<span class="delivery-list-added-product-value delivery-list-added-product-name"
+																				th:text="${productNameText}">모듈</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">사이즈</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${sizeText}">500*800</span>
+																		</div>
+																		<div class="delivery-list-added-product-detail-item">
+																			<span class="delivery-list-added-product-label">색상</span>
+																			<span class="delivery-list-added-product-value"
+																				th:text="${colorText}">HC</span>
+																		</div>
+																	</div>
+
+																	<div class="delivery-list-added-product-memo">
+																		<span class="delivery-list-added-product-label">관리자메모</span>
+																		<span class="delivery-list-added-product-memo-text"
+																			th:text="${adminMemoText}">관리자 메모</span>
+																	</div>
+																</div>
+															</div>
+
+																	<div class="action-btn-group delivery-list-added-action delivery-list-added-action-has-admin-request">
+																		<button type="button"
+																			class="action-btn delivery-list-added-open-detail-modal"
+																			th:attr="data-order-id=${o.id}">
+																			<span class="delivery-list-added-btn-text">배송상세</span>
+																			<span class="delivery-list-added-btn-icon" aria-hidden="true">상세</span>
+																		</button>
+																		<button type="button"
+																			class="action-btn delivery-list-added-admin-request-btn"
+																			data-order-admin-request
+																			data-admin-request-message="배송 누락 또는 현장 배송 문제 확인이 필요합니다."
+																			th:attr="data-order-id=${o.id}"
+																			title="발주 상태와 무관하게 이 발주의 관리자 담당자에게 긴급 확인을 요청합니다.">
+																			<span class="delivery-list-added-btn-text">관리자요청</span>
+																			<span class="delivery-list-added-btn-icon" aria-hidden="true">!</span>
+																		</button>
+																	</div>
+
+												</div>
+											</div>
+										</div>
+									</div>
+
+								</div>
+							</div>
+						</div>
+					</div>
+
+				</div>
+			</div>
+
+			<footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+		</div>
+
+		<input type="hidden" id="deliveryHandlerId" th:value="${deliveryHandlerId}">
+
+		<form id="delivery-list-added-print-form" method="post"
+			th:action="@{/team/v2/deliveryPrint}" target="_blank" class="d-none">
+			<input type="hidden" th:if="${_csrf != null}"
+				th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+		</form>
+	</div>
+
+	<!-- 배송완료/배송상세 모달 -->
+	<div class="modal fade" id="delivery-list-added-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-lg delivery-list-added-modal-dialog">
+			<div class="modal-content delivery-list-added-modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title" id="delivery-list-added-modal-title">배송상세</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="delivery-list-added-modal-skeleton" id="delivery-list-added-modal-skeleton">
+						<div class="placeholder-glow">
+							<div class="placeholder col-7 mb-2"></div>
+							<div class="placeholder col-10 mb-2"></div>
+							<div class="placeholder col-12 mb-2"></div>
+							<div class="placeholder col-9 mb-2"></div>
+						</div>
+					</div>
+
+					<div class="delivery-list-added-modal-body" id="delivery-list-added-modal-body"
+						style="display:none;">
+						<div class="delivery-list-added-info-grid">
+							<div class="delivery-list-added-info-item">
+								<div class="delivery-list-added-info-label">업체명</div>
+								<div class="delivery-list-added-info-value" id="delivery-list-added-companyName">-</div>
+							</div>
+							<div class="delivery-list-added-info-item">
+								<div class="delivery-list-added-info-label">주문자</div>
+								<div class="delivery-list-added-info-value" id="delivery-list-added-requesterName">-
+								</div>
+							</div>
+							<div class="delivery-list-added-info-item">
+								<div class="delivery-list-added-info-label">업체 연락처</div>
+								<div class="delivery-list-added-info-value" id="delivery-list-added-companyContact">-
+								</div>
+							</div>
+							<div class="delivery-list-added-info-item">
+								<div class="delivery-list-added-info-label">주문자 연락처</div>
+								<div class="delivery-list-added-info-value" id="delivery-list-added-ordererPhone">-
+								</div>
+							</div>
+							<div class="delivery-list-added-info-item delivery-list-added-info-item-wide">
+								<div class="delivery-list-added-info-label">배송지 주소</div>
+								<div class="delivery-list-added-info-value" id="delivery-list-added-orderAddress">-
+								</div>
+							</div>
+							<div class="delivery-list-added-info-item delivery-list-added-info-item-wide">
+								<div class="delivery-list-added-info-label">제품 상세 정보 / 관리자 메모</div>
+								<div class="delivery-list-added-info-value delivery-list-added-prewrap"
+									id="delivery-list-added-productText">-</div>
+							</div>
+						</div>
+
+						<div id="delivery-list-image-editor" hidden></div>
+<!-- 기존 배송완료 증빙 이미지 표시 -->
+						<div class="delivery-list-added-existing-wrap" id="delivery-list-added-existing-wrap"
+							style="display:none;">
+							<hr class="my-3">
+							<div class="delivery-list-added-existing-title">배송 증빙 이미지</div>
+							<div class="delivery-list-added-existing-list" id="delivery-list-added-existing-list"></div>
+						</div>
+
+						<!-- 배송완료 모드에서만 JS가 노출하는 업로드 영역 -->
+						<div class="delivery-list-added-upload-wrap" id="delivery-list-added-upload-wrap"
+							style="display:none;">
+							<hr class="my-3">
+							<div class="delivery-list-added-upload-title">배송 증빙 이미지 첨부</div>
+
+							<div class="alert alert-info py-2 mb-3" id="delivery-list-added-target-info"
+								style="display:none;">
+								<div>
+									이 주문만 완료: 이미지 <b>1</b>장 이상 필요
+								</div>
+								<div>
+									동일주소 일괄완료:
+									완료 대상 <b id="delivery-list-added-target-count">0</b>건 /
+									이미지 <b id="delivery-list-added-required-image-count">0</b>장 이상 필요
+								</div>
+								<div class="small mt-1" id="delivery-list-added-target-help">
+									동일 업체 + 동일 주소 + 선택 주문과 같은 배송일 기준으로 계산됩니다.
+								</div>
+							</div>
+
+							<input type="hidden" id="delivery-list-added-status" value="DELIVERY_DONE">
+
+							<div class="delivery-list-added-upload-actions">
+								<button type="button" class="btn btn-outline-primary delivery-list-added-btn-camera"
+									id="delivery-list-added-btn-camera">
+									바로 사진촬영
+								</button>
+								<button type="button" class="btn btn-outline-secondary delivery-list-added-btn-gallery"
+									id="delivery-list-added-btn-gallery">
+									갤러리에서 불러오기
+								</button>
+							</div>
+
+							<input type="file" accept="image/*,.heic,.heif" capture="environment" class="d-none"
+								id="delivery-list-added-file-camera">
+							<input type="file" accept="image/*,.heic,.heif" multiple class="d-none"
+								id="delivery-list-added-file-gallery">
+
+							<div class="delivery-list-added-thumb-list" id="delivery-list-added-thumb-list"></div>
+							<div class="text-muted small mt-2">
+								※ 직배송/현장배송의 <b>생산완료 상태</b>만 배송완료 처리할 수 있습니다.<br>
+								※ 동일주소 일괄완료 시 선택한 모든 이미지가 완료 대상 주문 각각에 동일하게 저장됩니다.
+							</div>
+						</div>
+
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button>
+					<button type="button" class="btn btn-outline-success" id="delivery-list-added-btn-submit-single"
+						disabled style="display:none;">
+						이 주문만 배송완료
+					</button>
+
+					<button type="button" class="btn btn-success" id="delivery-list-added-btn-submit-bulk" disabled
+						style="display:none;">
+						동일주소 일괄완료
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- 담당자 변경 모달 -->
+	<div class="modal fade" id="delivery-list-added-handler-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered delivery-list-added-handler-modal-dialog">
+			<div class="modal-content delivery-list-added-modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title">담당자 변경</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="alert alert-primary py-2 mb-3">
+						선택된 주문 <b id="delivery-list-added-handler-selected-count">0</b>건의 담당자를 일괄 변경합니다.
+					</div>
+
+					<label for="delivery-list-added-handler-select" class="form-label">변경할 배송 담당자</label>
+					<select id="delivery-list-added-handler-select" class="form-select">
+						<option value="">담당자를 선택해주세요</option>
+						<option th:each="m : ${deliveryTeamMembers}" th:value="${m.id}"
+							th:text="${(!#strings.isEmpty(m.name) ? m.name : m.username) + ' / ' + (!#strings.isEmpty(m.phone) ? m.phone : '-')}">
+						</option>
+					</select>
+
+					<div class="text-muted small mt-2">
+						※ 변경 후 선택한 주문들은 현재 담당자의 DeliveryOrderIndex에서 제거되고, 선택한 담당자의 같은 배송일 목록 마지막 순서로 순차 추가됩니다.
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-light" data-bs-dismiss="modal">취소</button>
+					<button type="button" class="btn btn-primary" id="delivery-list-added-handler-submit">선택 주문 담당자 변경</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+	<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+	<script src="/administration/assets/libs/sortablejs/Sortable.min.js"></script>
+	<script src="/administration/assets/libs/prismjs/prism.js"></script>
+	<script src="https://cdn.lordicon.com/libs/mssddfmo/lord-icon-2.1.0.js"></script>
+	<script src="/administration/assets/js/pages/modal.init.js"></script>
+	<script src="/administration/assets/order-v2/js/imageUploadNormalizer.js?v=20260922-1"></script>
+
+	<link rel="stylesheet" href="/administration/assets/order-v2/team/delivery/deliveryList.added.css?v=20260804-6">
+	<script src="/administration/assets/order-v2/team/delivery/deliveryList.added.js?v=20260922-1"></script>
+	<script src="/administration/assets/order-v2/team/delivery/deliveryList.print.js"></script>
+
+<link rel="stylesheet" href="/administration/assets/order-v2/team/delivery/deliveryEnhancements.css?v=20260922-1">
+<script src="/administration/assets/order-v2/team/delivery/deliveryEnhancements.js?v=20260922-1"></script>
+</body>
+
+</html>

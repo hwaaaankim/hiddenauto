@@ -1,0 +1,148 @@
+<!DOCTYPE HTML>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+
+<head th:replace="~{fragments/front/orderV2 :: autoHead}">
+</head>
+
+<body class="theme-light" data-highlight="highlight-red" data-gradient="body-default">
+
+	<link rel="stylesheet" href="/front/order-v2/customer-management-v2.css?v=20261019-3">
+<link rel="stylesheet" href="/front/order-v2/customer-order-changes.css?v=20261019-4">
+
+	<th:block th:replace="~{fragments/front/orderV2 :: autoLoader}"></th:block>
+
+	<div id="page" class="container task-detail-page">
+		<th:block th:replace="~{fragments/front/orderV2 :: autoHeaderMenu}"></th:block>
+
+		<div class="page-content header-clear-medium">
+<section class="card card-style p-3">
+<h3 class="font-17" th:text="|접수 #${task.id} · 선불 잔액 ${#numbers.formatInteger(taskDue,1,'COMMA')}원|"></h3>
+<p role="status" th:if="${notice}" th:text="${notice}"></p>
+<div class="border rounded p-2 mb-2" th:each="i:${intents}">
+<b th:text="|입금 요청 #${i.id} · ${#numbers.formatInteger(i.amount,1,'COMMA')}원|"></b>
+<div th:text="|입금자 ${i.payer} · 발주 ${i.selected_ids}|"></div></div>
+<small>새 요청을 만들면 이전 안내는 무효가 됩니다. 입금 후에는 추가 송금 전 관리자에게 확인해 주세요.</small>
+<form method="post" th:action="@{/customer/v2/taskDetail/{id}/payment(id=${task.id})}">
+<input type="hidden" name="token" th:value="${paymentToken}">
+<label class="d-flex gap-2 align-items-center py-2 border-bottom" th:each="b:${bills}">
+<input type="checkbox" name="ids" th:value="${b.id}" th:disabled="${b.cancelled or b.approved}" style="width:18px;height:18px;flex:none">
+<span><b th:text="|#${b.id} · ${b.kind=='PRE'?'선불':'후불'} · ${b.label()}|"></b>
+<small class="d-block" th:unless="${b.cancelled}" th:text="|청구 ${b.charge}원 · 배분 ${b.paid}원 · 잔액 ${b.remaining()}원|"></small></span>
+</label>
+<div th:if="${taskDue gt 0}" class="my-2"><input name="payer" maxlength="100" class="form-control mb-2" placeholder="입금자명">
+<button class="btn btn-s bg-highlight rounded-s" name="action" value="full">전체 입금 안내</button>
+<button class="btn btn-s bg-highlight rounded-s" th:if="${canSelect}" name="action" value="request">선택 입금 안내</button></div>
+<details><summary>미확정 발주 변경 · 취소</summary>
+<textarea class="form-control mb-2" name="reason" placeholder="변경 신청 내용" maxlength="400"></textarea>
+<button class="btn btn-s bg-highlight rounded-s" name="action" value="modify">변경 신청</button>
+<button class="btn btn-s bg-red-dark rounded-s" name="action" value="cancel" onclick="return confirm('선택한 발주를 취소하시겠습니까?')">선택 취소</button>
+<button class="btn btn-s bg-red-dark rounded-s" name="action" value="all" onclick="return confirm('이 접수 전체를 취소하시겠습니까?')">전체 취소</button>
+</details></form>
+<div th:each="r:${requests}" th:text="|#${r.order_id} · ${r.category=='EDIT'?'변경':'취소'} · ${r.state=='OPEN'?'검토 중':r.state=='DONE'?'처리 완료':'반려'}|"></div>
+</section>
+			<div class="card card-style preload-img task-detail-hero" data-src="/front/images/pictures/18.jpg" data-card-height="104">
+				<div class="card-center ms-3 task-detail-hero-copy">
+					<h1 class="color-white mb-0 task-detail-hero-title">발주 상세 V2</h1>
+					<p class="color-white mb-0 task-detail-hero-description">Task 공통 정보와 포함된 모든 Order를 한 화면에서 확인합니다.</p>
+				</div>
+				<div class="card-center me-3">
+					<a href="/customer/v2/taskList" class="btn btn-m float-end font-800 bg-highlight task-detail-home-btn">목록</a>
+				</div>
+				<div class="card-overlay bg-black opacity-80"></div>
+			</div>
+
+			<section class="task-detail-summary-panel">
+				<div class="task-detail-section-head">
+					<div>
+						<span class="task-detail-kicker">TASK SUMMARY</span>
+						<h2><span th:text="${'TASK-' + task.id}">TASK-1</span><span class="task-delivery-date-marker" th:if="${taskSummary.mixedDeliveryDetails}" title="현재 주문에는 배송일·배송주소·배송수단이 다른 제품이 포함되어 있습니다." aria-label="배송 정보가 다른 제품 포함">*</span></h2>
+						<p class="task-delivery-date-notice" th:if="${taskSummary.mixedDeliveryDetails}">현재 주문에는 배송일·배송주소·배송수단이 다른 제품이 포함되어 있습니다. 제품별 배송정보를 확인해 주세요.</p>
+					</div>
+					<div class="task-detail-head-actions">
+						<span class="task-detail-status-badge" th:classappend="${' task-detail-status-' + #strings.toLowerCase(taskSummary.statusKey)}" th:text="${taskSummary.statusLabel}">상태</span>
+						<a href="#" data-menu="menu-manage" class="task-detail-manage-link" title="관리 메뉴"><i class="fa fa-cog fa-spin"></i></a>
+					</div>
+				</div>
+
+				<details class="customer-order-changes" th:if="${!taskSummary.changes.isEmpty()}"><summary th:title="${taskSummary.changeTooltip}" th:text="${'변경된 제품 ' + taskSummary.changedOrderCount + '건'}"></summary><ul class="customer-change-groups"><li th:each="group : ${taskSummary.recentChangeGroups}"><a th:if="${!group.deleted}" th:href="${'#task-detail-order-' + group.orderId}" data-customer-order-jump th:text="${group.productLabel}"></a><strong th:if="${group.deleted}" th:text="${group.productLabel}"></strong><span class="customer-change-short" th:text="${group.summary}"></span><details class="customer-change-history" th:if="${group.deleted}"><summary>삭제 내역 보기</summary><ol><li th:each="change : ${group.recentChanges}" th:text="${change.description}"></li></ol><details th:if="${!group.olderChanges.isEmpty()}"><summary>이전 변경 더 보기</summary><ol><li th:each="change : ${group.olderChanges}" th:text="${change.description}"></li></ol></details></details></li></ul><details class="customer-change-more" th:if="${!taskSummary.olderChangeGroups.isEmpty()}"><summary th:text="${'다른 변경 제품 ' + taskSummary.olderChangeGroups.size() + '건 더 보기'}"></summary><ul class="customer-change-groups"><li th:each="group : ${taskSummary.olderChangeGroups}"><a th:if="${!group.deleted}" th:href="${'#task-detail-order-' + group.orderId}" data-customer-order-jump th:text="${group.productLabel}"></a><strong th:if="${group.deleted}" th:text="${group.productLabel}"></strong><span class="customer-change-short" th:text="${group.summary}"></span><details class="customer-change-history" th:if="${group.deleted}"><summary>삭제 내역 보기</summary><ol><li th:each="change : ${group.recentChanges}" th:text="${change.description}"></li></ol><details th:if="${!group.olderChanges.isEmpty()}"><summary>이전 변경 더 보기</summary><ol><li th:each="change : ${group.olderChanges}" th:text="${change.description}"></li></ol></details></details></li></ul></details></details>
+<div class="task-detail-summary-grid">
+					<div class="task-detail-summary-row task-detail-summary-identity">
+						<div class="task-detail-summary-item"><span>Task ID</span><strong><span class="task-detail-id-value" th:text="${'#' + task.id}">#1</span><span class="task-delivery-date-marker" th:if="${taskSummary.mixedDeliveryDetails}" title="현재 주문에는 배송일·배송주소·배송수단이 다른 제품이 포함되어 있습니다." aria-label="배송 정보가 다른 제품 포함">*</span></strong></div>
+						<div class="task-detail-summary-item"><span>신청자</span><strong th:text="${taskSummary.requesterName}">-</strong></div>
+						
+						<div class="task-detail-summary-item"><span>발주일</span><strong th:text="${task.createdAt != null ? #temporals.format(task.createdAt, 'yyyy/MM/dd') : '-'}">-</strong></div>
+					</div>
+					<div class="task-detail-summary-row task-detail-summary-totals">
+						<div class="task-detail-summary-item"><span>총 오더수</span><strong th:text="${taskSummary.orderCount + '건'}">0건</strong></div>
+						<div class="task-detail-summary-item"><span>포장비</span><strong th:text="${#numbers.formatInteger(taskSummary.packingCost, 1, 'COMMA') + '원'}">0원</strong></div>
+						<div class="task-detail-summary-item"><span>배송비</span><strong th:text="${#numbers.formatInteger(taskSummary.deliveryCost, 1, 'COMMA') + '원'}">0원</strong></div>
+						<div class="task-detail-summary-item"><span>최종 금액</span><strong th:text="${#numbers.formatInteger(taskSummary.grandTotalPrice, 1, 'COMMA') + '원' + (taskSummary.amountReviewRequired ? ' (상세 확인 필요)' : '')}">0원</strong></div>
+					</div>
+				</div>
+
+				<div class="task-detail-category-summary" th:if="${taskSummary.categoryCounts != null and !taskSummary.categoryCounts.isEmpty()}">
+					<span class="task-detail-category-chip" th:each="category : ${taskSummary.categoryCounts}" th:text="${category.name + ' ' + category.count + '개'}">거울 1개</span>
+				</div>
+
+				<div class="task-detail-customer-note" th:if="${task.customerNote != null and !#strings.isEmpty(task.customerNote)}">
+					<span>고객 메모</span><p th:text="${task.customerNote}"></p>
+				</div>
+			</section>
+
+			<section class="task-detail-orders-panel">
+				<div class="task-detail-orders-head">
+					<div><span class="task-detail-kicker">ORDER ITEMS</span><h3>주문 제품</h3><p class="task-detail-date-help">제품별 배송희망일을 확인해 주세요. 미정은 날짜가 지정되지 않은 제품입니다.</p></div>
+					<span th:text="${taskSummary.orderCount + '건'}">0건</span>
+				</div>
+
+				<div class="customer-task-order-cards"><article class="task-list-order-detail-card" th:each="orderSummary, orderIndex : ${taskSummary.orderSummaries}" th:with="order=${taskOrders[orderIndex.index]}" th:id="|task-detail-order-${orderSummary.orderId}|">
+														<header>
+															<div><span th:text="${'ORDER #' + orderSummary.orderId}">ORDER #1</span><strong class="task-list-product-name-text" th:text="${orderSummary.productName}">제품명</strong></div>
+															<span class="task-list-status-badge" th:classappend="${' task-list-status-' + #strings.toLowerCase(orderSummary.statusKey)}" th:text="${orderSummary.statusLabel}">상태</span>
+														</header>
+														<div class="customer-order-identity"><span th:text="${'주문자: ' + orderSummary.ordererName}"></span><span th:text="${'연락처: ' + orderSummary.ordererPhone}"></span><span th:text="${'발주일: ' + (orderSummary.createdAt != null ? #temporals.format(orderSummary.createdAt, 'yyyy/MM/dd') : '-')}"></span></div>
+<a class="btn btn-s bg-highlight rounded-s my-2" th:href="@{/customer/v2/orderDetail/{id}(id=${orderSummary.orderId})}">품목 상세보기</a>
+                                                        <div class="task-list-order-detail-facts">
+															<div><span>카테고리</span><strong th:text="${orderSummary.categoryName}">-</strong></div>
+															<div><span>사이즈</span><strong th:text="${orderSummary.size}">-</strong></div>
+															<div><span>색상</span><strong th:text="${orderSummary.color}">-</strong></div>
+											<div><span>수량</span><strong th:text="${orderSummary.quantity + '개'}">1개</strong></div>
+											<div><span>단가</span><strong th:text="${#numbers.formatInteger(orderSummary.unitPrice, 1, 'COMMA') + '원'}">0원</strong></div>
+											<div><span>수량 적용금액</span><strong th:text="${#numbers.formatInteger(orderSummary.supplyPrice, 1, 'COMMA') + '원'}">0원</strong></div>
+											<div><span>최종금액</span><strong th:text="${#numbers.formatInteger(orderSummary.vatIncludedTotalPrice, 1, 'COMMA') + '원' + (orderSummary.amountReviewRequired ? ' (상세 확인 필요)' : '')}">0원</strong></div>
+															<div><span>배송수단</span><strong th:text="${orderSummary.deliveryMethodName}">-</strong></div>
+															<div><span>배송희망일</span><strong th:text="${orderSummary.deliveryDate != null ? #temporals.format(orderSummary.deliveryDate, 'yyyy/MM/dd') : '미정'}">-</strong></div>
+														</div>
+														<div class="customer-order-handler"><span>배송 담당자</span> <strong th:text="${orderSummary.deliveryHandlerName}"></strong> <a th:if="${orderSummary.deliveryHandlerContact != null}" th:href="|tel:${orderSummary.deliveryHandlerContact}|" th:text="${orderSummary.deliveryHandlerContact}"></a></div><div class="task-list-order-detail-address"><span>배송지</span><strong th:text="${orderSummary.deliveryAddress}">-</strong></div>
+														<details class="customer-order-changes customer-product-history" th:if="${!orderSummary.changes.isEmpty()}"><summary th:title="${orderSummary.changeTooltip}">변경 전·후 보기</summary><ol><li th:each="change : ${orderSummary.recentChanges}" th:text="${change.description}"></li></ol><details class="customer-change-more" th:if="${!orderSummary.olderChanges.isEmpty()}"><summary>이전 변경 더 보기</summary><ol><li th:each="change : ${orderSummary.olderChanges}" th:text="${change.description}"></li></ol></details></details><div class="task-list-order-detail-comment"><span>주문 비고</span><p th:text="${orderSummary.orderComment}">-</p></div>
+													<details class="customer-order-extra"><summary>주문 옵션 · 첨부 이미지 보기</summary><div class="task-detail-option-grid" th:if="${order.orderItem != null and order.orderItem.parsedOptionMap != null}"><div class="task-detail-option-item" th:each="entry : ${order.orderItem.parsedOptionMap}"><span th:text="${entry.key}"></span><strong th:text="${entry.value}"></strong></div></div><div class="task-detail-order-section task-detail-media-section">
+													<h5>업로드 이미지</h5>
+													<div class="row g-2">
+														<div class="col-xl-3 col-md-6" th:if="${!order.customerUploadedImages.isEmpty()}"><div class="task-detail-media-group"><div><strong>고객 업로드</strong><span th:text="${order.customerUploadedImages.size() + '장'}"></span></div><button type="button" class="task-detail-media-open" th:attr="data-media-source-id='task-detail-customer-' + ${order.id},data-media-title='고객 업로드'">슬라이드 보기</button><div class="d-none" th:id="'task-detail-customer-' + ${order.id}"><span class="task-detail-media-source-item" th:each="img : ${order.customerUploadedImages}" th:attr="data-media-url=${img.url},data-media-name=${img.filename}"></span></div></div></div>
+														<div class="col-xl-3 col-md-6" th:if="${!order.adminUploadedImages.isEmpty()}"><div class="task-detail-media-group"><div><strong>관리자 업로드</strong><span th:text="${order.adminUploadedImages.size() + '장'}"></span></div><button type="button" class="task-detail-media-open" th:attr="data-media-source-id='task-detail-management-' + ${order.id},data-media-title='관리자 업로드'">슬라이드 보기</button><div class="d-none" th:id="'task-detail-management-' + ${order.id}"><span class="task-detail-media-source-item" th:each="img : ${order.adminUploadedImages}" th:attr="data-media-url=${img.url},data-media-name=${img.filename}"></span></div></div></div>
+														<div class="col-xl-3 col-md-6" th:if="${!order.deliveryImages.isEmpty()}"><div class="task-detail-media-group"><div><strong>배송 사진</strong><span th:text="${order.deliveryImages.size() + '장'}"></span></div><button type="button" class="task-detail-media-open" th:attr="data-media-source-id='task-detail-delivery-' + ${order.id},data-media-title='배송 사진'">슬라이드 보기</button><div class="d-none" th:id="'task-detail-delivery-' + ${order.id}"><span class="task-detail-media-source-item" th:each="img : ${order.deliveryImages}" th:attr="data-media-url=${img.url},data-media-name=${img.filename}"></span></div></div></div>
+														<div class="col-xl-3 col-md-6" th:if="${!order.proofImages.isEmpty()}"><div class="task-detail-media-group"><div><strong>증빙 자료</strong><span th:text="${order.proofImages.size() + '장'}"></span></div><button type="button" class="task-detail-media-open" th:attr="data-media-source-id='task-detail-proof-' + ${order.id},data-media-title='증빙 자료'">슬라이드 보기</button><div class="d-none" th:id="'task-detail-proof-' + ${order.id}"><span class="task-detail-media-source-item" th:each="img : ${order.proofImages}" th:attr="data-media-url=${img.url},data-media-name=${img.filename}"></span></div></div></div>
+														<div class="col-12" th:if="${order.customerUploadedImages.isEmpty() and order.adminUploadedImages.isEmpty() and order.deliveryImages.isEmpty() and order.proofImages.isEmpty()}"><div class="task-detail-empty-text">등록된 이미지가 없습니다.</div></div>
+													</div>
+												</div></details></article><p th:if="${taskSummary.orderSummaries.isEmpty()}">현재 등록된 발주가 없습니다. 변경 안내를 확인해 주세요.</p></div>
+			</section>
+		</div>
+
+	</div>
+
+	<th:block th:replace="~{fragments/front/orderV2 :: autoSideBar}"></th:block>
+	<th:block th:replace="~{fragments/front/orderV2 :: autoScript}"></th:block>
+	<script src="/front/order-v2/taskDetailV2.js"></script>
+
+	<div class="modal fade task-detail-media-modal" id="task-detail-media-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-xl modal-dialog-centered">
+			<div class="modal-content task-detail-media-modal-content">
+				<div class="modal-header"><h5 class="modal-title" id="task-detail-media-modal-title">이미지 보기</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button></div>
+				<div class="modal-body"><div id="task-detail-media-modal-carousel" class="carousel slide" data-bs-interval="false"><div class="carousel-inner" id="task-detail-media-modal-inner"></div><button class="carousel-control-prev" type="button" data-bs-target="#task-detail-media-modal-carousel" data-bs-slide="prev"><span class="carousel-control-prev-icon"></span></button><button class="carousel-control-next" type="button" data-bs-target="#task-detail-media-modal-carousel" data-bs-slide="next"><span class="carousel-control-next-icon"></span></button></div></div>
+			</div>
+		</div>
+	</div>
+
+<script src="/front/order-v2/customer-order-changes.js?v=20261019-3"></script>
+</body>
+</html>

@@ -1,0 +1,497 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+
+	<div id="layout-wrapper">
+
+		<header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+
+		<div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+		<div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid product-admin-add-page">
+<div class="card p-3"><label for="appendTask">기존 접수에 발주 추가 · 선택 사항</label>
+<input class="form-control mt-1" id="appendTask" type="number" min="1" placeholder="신규 발주는 비워 두세요. 같은 업체의 진행 중인 Task 번호만 입력하세요.">
+<small>추가분의 운임과 포장비를 입력하세요. 기존 입금 배분은 유지되고 이전 입금 안내는 무효화됩니다.</small></div>
+
+					<div class="row">
+						<div class="col-12">
+							<div class="page-title-box d-sm-flex align-items-center justify-content-between">
+								<h4 class="mb-sm-0">제품발주 관리자등록</h4>
+
+								<div class="page-title-right">
+									<ol class="breadcrumb m-0">
+										<li class="breadcrumb-item"><a href="javascript:void(0);">제품발주 관리자등록</a></li>
+										<li class="breadcrumb-item active">제품발주 관리자등록</li>
+									</ol>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div class="row g-4">
+						<div class="col-12">
+							<div class="card product-admin-add-card">
+								<div class="card-header product-admin-add-card-header">
+									<div>
+										<h5 class="card-title mb-1">주문 공통 정보</h5>
+										<p class="text-muted mb-0">업체, 배송수단, 배송 희망일, 주문자 정보, 배송지를 먼저 정확하게 선택해 주세요.</p>
+									</div>
+								</div>
+
+								<div class="card-body product-admin-add-card-body">
+									<div class="row g-4 align-items-start">
+										<div class="col-12 col-lg-4 product-admin-add-autocomplete-col">
+											<label for="product-admin-add-company-input"
+												class="form-label product-admin-add-label">
+												대리점 선택
+											</label>
+
+											<div class="position-relative product-admin-add-autocomplete-wrap">
+												<input type="text" id="product-admin-add-company-input"
+													class="form-control product-admin-add-control" autocomplete="off"
+													placeholder="대리점명을 입력 후 리스트에서 선택해 주세요.">
+												<input type="hidden" id="product-admin-add-company-id">
+
+												<div id="product-admin-add-company-dropdown"
+													class="product-admin-add-autocomplete d-none"></div>
+											</div>
+											<div id="product-admin-add-company-feedback"
+												class="invalid-feedback d-block product-admin-add-feedback"></div>
+
+											<div id="product-admin-add-company-summary"
+												class="product-admin-add-selected-summary d-none"></div>
+										</div>
+
+										<div class="col-12 col-lg-3">
+											<label for="product-admin-add-delivery-method"
+												class="form-label product-admin-add-label">
+												배송수단
+											</label>
+											<select id="product-admin-add-delivery-method"
+												class="form-select product-admin-add-control">
+												<option value="">배송수단 선택</option>
+											</select>
+											<div id="product-admin-add-delivery-method-feedback"
+												class="invalid-feedback d-block product-admin-add-feedback"></div>
+										</div>
+
+										<div class="col-12 col-lg-2">
+											<label for="product-admin-add-preferred-date"
+												class="form-label product-admin-add-label">
+												배송 희망일
+											</label>
+											<input type="date" id="product-admin-add-preferred-date"
+												class="form-control product-admin-add-control">
+											<div id="product-admin-add-preferred-date-feedback"
+												class="invalid-feedback d-block product-admin-add-feedback"></div>
+										</div>
+
+										<div class="col-12 col-lg-3 product-admin-add-autocomplete-col">
+											<label for="product-admin-add-delivery-member-input"
+												class="form-label product-admin-add-label">
+												배송 담당자 선택
+											</label>
+
+											<div class="position-relative product-admin-add-autocomplete-wrap">
+												<input type="text" id="product-admin-add-delivery-member-input"
+													class="form-control product-admin-add-control" autocomplete="off"
+													placeholder="승인 시 배정합니다." disabled>
+												<input type="hidden" id="product-admin-add-delivery-member-id">
+
+												<div id="product-admin-add-delivery-member-dropdown"
+													class="product-admin-add-autocomplete d-none"></div>
+											</div>
+											<div id="product-admin-add-delivery-member-feedback"
+												class="invalid-feedback d-block product-admin-add-feedback"></div>
+
+											<p class="small text-muted mt-2 mb-1">모든 품목은 고객 발주 상태로 접수됩니다. 배송 담당자와 순번은 승인 시 배정합니다.</p>
+                                            <div id="product-admin-add-delivery-member-summary"
+												class="product-admin-add-selected-summary d-none"></div>
+										</div>
+
+										<div class="col-12">
+											<div class="product-admin-add-section-box">
+												<div class="product-admin-add-section-title">
+													<h6>배송 비용</h6>
+												</div>
+
+												<div class="row g-3">
+													<div class="col-12 col-lg-6">
+														<label for="product-admin-add-packing-cost"
+															class="form-label product-admin-add-label">포장비</label>
+														<input type="text" id="product-admin-add-packing-cost"
+															class="form-control product-admin-add-control product-admin-add-money-input"
+															inputmode="numeric" placeholder="0" value="0">
+													</div>
+													<div class="col-12 col-lg-6">
+														<label for="product-admin-add-delivery-cost"
+															class="form-label product-admin-add-label">운임비</label>
+														<input type="text" id="product-admin-add-delivery-cost"
+															class="form-control product-admin-add-control product-admin-add-money-input"
+															inputmode="numeric" placeholder="0" value="0">
+													</div>
+												</div>
+											</div>
+										</div>
+
+										<div class="col-12">
+											<div class="product-admin-add-section-box">
+												<div class="product-admin-add-section-title">
+													<h6>주문자 정보</h6>
+												</div>
+
+												<div class="product-admin-add-address-tools mb-3">
+													<div class="form-check product-admin-add-company-address-check">
+														<input type="checkbox"
+															id="product-admin-add-use-company-orderer"
+															class="form-check-input" checked>
+														<label for="product-admin-add-use-company-orderer"
+															class="form-check-label">
+															회원정보와 동일
+														</label>
+													</div>
+
+													<button type="button"
+														id="product-admin-add-company-orderer-search-btn"
+														class="btn btn-outline-secondary product-admin-add-main-btn"
+														disabled>
+														주문자정보검색
+													</button>
+												</div>
+
+												<div class="row g-3">
+													<div class="col-12 col-lg-6">
+														<label for="product-admin-add-orderer-name"
+															class="form-label product-admin-add-label">이름</label>
+														<input type="text" id="product-admin-add-orderer-name"
+															class="form-control product-admin-add-control"
+															maxlength="50" placeholder="주문자명을 입력해 주세요.">
+													</div>
+													<div class="col-12 col-lg-6">
+														<label for="product-admin-add-orderer-phone"
+															class="form-label product-admin-add-label">연락처</label>
+														<input type="text" id="product-admin-add-orderer-phone"
+															class="form-control product-admin-add-control"
+															maxlength="30" placeholder="연락처를 입력해 주세요.">
+													</div>
+												</div>
+
+												<div id="product-admin-add-orderer-feedback"
+													class="invalid-feedback d-block product-admin-add-feedback"></div>
+												<div id="product-admin-add-orderer-summary"
+													class="product-admin-add-selected-summary d-none mt-2"></div>
+											</div>
+										</div>
+
+										<div class="col-12">
+											<div class="product-admin-add-section-box">
+												<div class="product-admin-add-section-title">
+													<h6>공통 배송지</h6>
+												</div>
+
+												<div class="product-admin-add-address-tools mb-3">
+													<div class="form-check product-admin-add-company-address-check">
+														<input type="checkbox"
+															id="product-admin-add-use-company-address"
+															class="form-check-input" checked>
+														<label for="product-admin-add-use-company-address"
+															class="form-check-label">
+															회원주소와 동일
+														</label>
+													</div>
+
+													<button type="button"
+														id="product-admin-add-company-address-search-btn"
+														class="btn btn-outline-secondary product-admin-add-main-btn"
+														disabled>
+														등록주소지검색
+													</button>
+												</div>
+
+												<div class="row g-3">
+													<div class="col-12 col-lg-2">
+														<label for="product-admin-add-zip-code"
+															class="form-label product-admin-add-label">우편번호</label>
+														<input type="text" id="product-admin-add-zip-code"
+															class="form-control product-admin-add-control"
+															placeholder="주소검색" readonly>
+													</div>
+
+													<div class="col-12 col-lg-2 d-flex align-items-end">
+														<button type="button" id="product-admin-add-search-address-btn"
+															class="btn btn-outline-primary w-100 product-admin-add-main-btn">
+															주소검색
+														</button>
+													</div>
+
+													<div class="col-12 col-lg-8">
+														<label for="product-admin-add-road-address"
+															class="form-label product-admin-add-label">도로명 주소</label>
+														<input type="text" id="product-admin-add-road-address"
+															class="form-control product-admin-add-control"
+															placeholder="주소검색 버튼으로 선택해 주세요." readonly>
+													</div>
+
+													<div class="col-12">
+														<label for="product-admin-add-detail-address"
+															class="form-label product-admin-add-label">상세주소</label>
+														<input type="text" id="product-admin-add-detail-address"
+															class="form-control product-admin-add-control"
+															placeholder="상세주소를 입력해 주세요.">
+													</div>
+												</div>
+
+												<input type="hidden" id="product-admin-add-do-name">
+												<input type="hidden" id="product-admin-add-si-name">
+												<input type="hidden" id="product-admin-add-gu-name">
+
+												<div id="product-admin-add-address-feedback"
+													class="invalid-feedback d-block product-admin-add-feedback"></div>
+
+												<div id="product-admin-add-address-summary"
+													class="product-admin-add-selected-summary d-none mt-2"></div>
+											</div>
+										</div>
+
+										<div class="col-12 d-none" id="product-admin-add-site-address-section">
+											<div class="product-admin-add-section-box">
+												<div class="product-admin-add-section-title">
+													<h6>현장 배송지</h6>
+													<span class="badge bg-soft-primary text-primary">현장배송 선택 시 사용</span>
+												</div>
+
+												<div class="product-admin-add-address-tools mb-3">
+													<div class="form-check product-admin-add-company-address-check">
+														<input type="checkbox"
+															id="product-admin-add-use-common-site-address"
+															class="form-check-input" checked>
+														<label for="product-admin-add-use-common-site-address"
+															class="form-check-label">
+															공통 배송지와 동일
+														</label>
+													</div>
+
+													<button type="button"
+														id="product-admin-add-site-company-address-search-btn"
+														class="btn btn-outline-secondary product-admin-add-main-btn"
+														disabled>
+														등록주소지검색
+													</button>
+												</div>
+
+												<div class="row g-3">
+													<div class="col-12 col-lg-2">
+														<label for="product-admin-add-site-zip-code"
+															class="form-label product-admin-add-label">우편번호</label>
+														<input type="text" id="product-admin-add-site-zip-code"
+															class="form-control product-admin-add-control"
+															placeholder="주소검색" readonly>
+													</div>
+
+													<div class="col-12 col-lg-2 d-flex align-items-end">
+														<button type="button" id="product-admin-add-site-search-address-btn"
+															class="btn btn-outline-primary w-100 product-admin-add-main-btn">
+															주소검색
+														</button>
+													</div>
+
+													<div class="col-12 col-lg-8">
+														<label for="product-admin-add-site-road-address"
+															class="form-label product-admin-add-label">도로명 주소</label>
+														<input type="text" id="product-admin-add-site-road-address"
+															class="form-control product-admin-add-control"
+															placeholder="주소검색 버튼으로 선택해 주세요." readonly>
+													</div>
+
+													<div class="col-12">
+														<label for="product-admin-add-site-detail-address"
+															class="form-label product-admin-add-label">상세주소</label>
+														<input type="text" id="product-admin-add-site-detail-address"
+															class="form-control product-admin-add-control"
+															placeholder="현장 상세주소를 입력해 주세요.">
+													</div>
+												</div>
+
+												<input type="hidden" id="product-admin-add-site-do-name">
+												<input type="hidden" id="product-admin-add-site-si-name">
+												<input type="hidden" id="product-admin-add-site-gu-name">
+
+												<div id="product-admin-add-site-address-feedback"
+													class="invalid-feedback d-block product-admin-add-feedback"></div>
+
+												<div id="product-admin-add-site-address-summary"
+													class="product-admin-add-selected-summary d-none mt-2"></div>
+											</div>
+										</div>
+
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<div class="col-12">
+							<div class="card product-admin-add-card">
+								<div class="card-header product-admin-add-card-header">
+									<div
+										class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+										<div>
+											<h5 class="card-title mb-1">주문 목록</h5>
+											<p class="text-muted mb-0">규격/비규격을 선택한 뒤 옵션, 첨부파일, 가격, 수량을 입력해 주세요.</p>
+										</div>
+										<div id="product-admin-add-order-add-top-slot"
+											class="product-admin-add-order-add-top-slot">
+											<button type="button" id="product-admin-add-order-add-btn"
+												class="btn btn-primary product-admin-add-main-btn" disabled>
+												<i class="ri-add-line align-bottom me-1"></i> 주문추가
+											</button>
+										</div>
+									</div>
+								</div>
+
+								<div class="card-body product-admin-add-card-body">
+									<div id="product-admin-add-top-message"
+										class="alert alert-warning product-admin-add-top-message d-none"></div>
+
+									<div id="product-admin-add-empty-state" class="product-admin-add-empty-state">
+										<div class="product-admin-add-empty-icon">
+											<i class="ri-shopping-cart-2-line"></i>
+										</div>
+										<h6 class="mb-2">아직 추가된 주문이 없습니다.</h6>
+										<p class="text-muted mb-0">상단 공통 정보를 먼저 선택한 뒤 <strong>주문추가</strong> 버튼으로 주문을 시작해
+											주세요.</p>
+									</div>
+
+									<div id="product-admin-add-order-list" class="row g-4"></div>
+								</div>
+							</div>
+						</div>
+
+						<div class="col-12">
+							<div class="product-admin-add-bottom-bar product-admin-add-bottom-bar-expanded">
+								<div class="product-admin-add-bottom-bar-left">
+									<div class="product-admin-add-bottom-stat">
+										<span class="product-admin-add-bottom-stat-label">주문 수</span>
+										<strong id="product-admin-add-bottom-order-count">0건</strong>
+									</div>
+									<div class="product-admin-add-bottom-stat">
+										<span class="product-admin-add-bottom-stat-label">총 예상 금액</span>
+										<strong id="product-admin-add-bottom-total-price">0원</strong>
+									</div>
+								</div>
+
+								<div class="product-admin-add-bottom-summary-wrap">
+									<table
+										class="table table-sm align-middle mb-0 product-admin-add-bottom-summary-table">
+										<thead>
+											<tr>
+												<th>주문</th>
+												<th>제품명</th>
+												<th class="text-end">단가</th>
+												<th class="text-end">수량</th>
+												<th class="text-end">공급가</th>
+												<th class="text-end">부가세</th>
+												<th class="text-end">총액</th>
+											</tr>
+										</thead>
+										<tbody id="product-admin-add-bottom-order-summary-body">
+											<tr>
+												<td colspan="7" class="text-center text-muted py-3">등록된 주문이 없습니다.</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+
+								<div class="product-admin-add-bottom-bar-right">
+									<button type="button" id="product-admin-add-preview-btn"
+										class="btn btn-success product-admin-add-main-btn" disabled>
+										발주등록
+									</button>
+
+									<div id="product-admin-add-order-add-bottom-slot"
+										class="product-admin-add-order-add-bottom-slot d-none"></div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+				</div>
+			</div>
+
+			<footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+		</div>
+	</div>
+
+	<div class="modal fade" id="product-admin-add-summary-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+			<div class="modal-content product-admin-add-summary-modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title">발주 등록 확인</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+				<div class="modal-body">
+					<div id="product-admin-add-summary-content"></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-light" data-bs-dismiss="modal">취소</button>
+					<button type="button" id="product-admin-add-confirm-btn" class="btn btn-primary">
+						확인 후 저장
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade" id="product-admin-add-company-address-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+			<div class="modal-content product-admin-add-summary-modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title">등록주소지검색</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+				<div class="modal-body">
+					<div id="product-admin-add-company-address-empty" class="alert alert-light border d-none mb-0">
+						등록된 주소지가 없습니다.
+					</div>
+
+					<div id="product-admin-add-company-address-list" class="product-admin-add-company-address-list">
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade" id="product-admin-add-company-orderer-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+			<div class="modal-content product-admin-add-summary-modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title">주문자정보검색</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+				<div class="modal-body">
+					<div id="product-admin-add-company-orderer-empty" class="alert alert-light border d-none mb-0">
+						등록된 주문자 정보가 없습니다.
+					</div>
+
+					<div id="product-admin-add-company-orderer-list" class="product-admin-add-company-orderer-list">
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+	<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+	<script src="//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+	<script src="/administration/assets/order-v2/js/page/productOrderAdd.js?v=20261110-status-assignment-2"></script>
+</body>
+
+</html>

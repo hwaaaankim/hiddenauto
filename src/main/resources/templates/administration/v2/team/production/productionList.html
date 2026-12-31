@@ -1,0 +1,1404 @@
+<!-- productList.html -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel team-production-list-page">
+
+	<div id="layout-wrapper">
+		<header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+		<div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+		<div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid">
+
+					<div class="row">
+						<div class="col-12">
+							<div class="page-title-box d-sm-flex align-items-center justify-content-between">
+								<h4 class="mb-sm-0">생산팀업무현황</h4>
+								<div class="page-title-right">
+									<ol class="breadcrumb m-0">
+										<li class="breadcrumb-item"><a href="#">팀별업무관리</a></li>
+										<li class="breadcrumb-item active">생산팀</li>
+									</ol>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- ===== 필터 ===== -->
+					<form method="get" th:action="@{/team/v2/productionList}" class="row" id="team-production-filter-form">
+						<div class="col-lg-12">
+							<div class="row g-3 mb-3 team-production-filter-grid">
+								<div class="col-lg-4 col-xl-4 team-production-filter-order">
+									<label class="form-label">오더ID 범위</label>
+									
+									<div class="d-flex align-items-center gap-2">
+										<input type="number" name="orderIdFrom" class="form-control w-100"
+											id="team-production-orderIdFrom" min="1" step="1" inputmode="numeric"
+											placeholder="FROM" th:value="${orderIdFrom != null ? orderIdFrom : ''}">
+										<span class="text-muted fw-semibold">~</span>
+										<input type="number" name="orderIdTo" class="form-control w-100"
+											id="team-production-orderIdTo" min="1" step="1" inputmode="numeric"
+											placeholder="TO" th:value="${orderIdTo != null ? orderIdTo : ''}">
+									</div>
+									<div class="form-text">FROM만: 이상 / TO만: 이하 / 단건: 같은 값</div>
+								</div>
+								<div class="col-lg-4 col-xl-4 team-production-filter-keyword">
+									<label class="form-label">키워드 조회</label>
+									<div class="team-production-keyword-controls">
+										<select name="keywordType" class="form-select team-production-keyword-type"
+											id="team-production-keywordType" aria-label="키워드 구분">
+											<option value="PRODUCT_NAME" th:selected="${keywordType == null or keywordType == 'PRODUCT_NAME'}">제품명 포함</option>
+											<option value="SIZE" th:selected="${keywordType == 'SIZE'}">사이즈 포함</option>
+											<option value="COMPANY_NAME" th:selected="${keywordType == 'COMPANY_NAME'}">업체명 포함</option>
+										</select>
+										<input type="text" name="keyword" class="form-control team-production-keyword-input"
+											id="team-production-keyword" maxlength="100" placeholder="검색어를 입력하세요"
+											th:value="${keyword != null ? keyword : ''}">
+									</div>
+								</div>
+								<div class="col-lg-2 col-xl-2 team-production-filter-category">
+									<label class="form-label">제품분류</label>
+									<select name="productCategoryId" class="form-control w-100"
+										id="team-production-productCategoryId">
+										<option value="" th:selected="${productCategoryId == null}">
+											전체(기본: 내 분류)
+										</option>
+
+										<!--
+											재단(거울)은 실제 TeamCategory ID가 아닙니다.
+											Order.mirrorCuttingProduct = true 조건을 조회하기 위한 가상 필터입니다.
+										-->
+										<option th:if="${canUseMirrorCuttingFilter}"
+											th:value="${mirrorCuttingFilterValue}"
+											th:text="${mirrorCuttingFilterLabel}"
+											th:selected="${productCategoryId != null and productCategoryId == mirrorCuttingFilterValue}">
+											재단(거울)
+										</option>
+
+										<option th:each="category : ${productCategories}" th:value="${category.id}"
+											th:text="${category.name}"
+											th:selected="${productCategoryId != null and productCategoryId == category.id}">
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-xl-2 team-production-filter-date-type">
+									<label class="form-label">날짜 기준</label>
+									<select name="dateType" class="form-control w-100" id="team-production-dateType">
+										<option value="preferred"
+											th:selected="${dateType == null or dateType == 'preferred'}">
+											배송희망일
+										</option>
+										<option value="created" th:selected="${dateType == 'created'}">
+											발주일
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-8 col-xl-7 col-xxl-6 team-production-filter-date">
+									<label class="form-label">날짜조회</label>
+									<div class="team-production-date-control-line">
+										<div class="team-production-date-single-control" role="group" aria-label="단일 날짜 조회">
+											<button type="button" class="btn btn-outline-primary team-production-date-step" data-day-step="-1"
+												aria-label="하루 전 조회" title="하루 전 조회"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></button>
+											<input type="date" id="team-production-singleDate" class="form-control"
+												aria-label="단일 조회일" th:value="${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : (endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : '')}">
+											<button type="button" class="btn btn-outline-primary team-production-date-step" data-day-step="1"
+												aria-label="하루 후 조회" title="하루 후 조회"><i class="ri-arrow-right-s-line" aria-hidden="true"></i></button>
+											<button type="button" class="btn btn-outline-secondary" id="team-production-range-toggle"
+												aria-controls="team-production-range-fields" th:attr="aria-expanded=${dateRangeMode}">범위검색</button>
+										</div>
+										<div id="team-production-range-fields" class="team-production-range-fields"
+											th:classappend="${dateRangeMode} ? '' : ' d-none'">
+											<div class="filter-range-panel-field">
+												<label for="team-production-startDate">FROM</label>
+												<input type="date" name="startDate" id="team-production-startDate" class="form-control"
+													th:value="${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''}">
+											</div>
+											<span class="filter-range-panel-divider" aria-hidden="true">~</span>
+											<div class="filter-range-panel-field">
+												<label for="team-production-endDate">TO</label>
+												<input type="date" name="endDate" id="team-production-endDate" class="form-control"
+													th:value="${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''}">
+											</div>
+											<button type="submit" class="btn btn-primary filter-range-panel-submit">
+												<i class="ri-search-line" aria-hidden="true"></i> 조회
+											</button>
+										</div>
+									</div>
+								</div>
+
+								<div class="col-lg-2 col-xl-2 team-production-filter-status">
+									<label class="form-label">상태</label>
+									<select name="statusFilter" class="form-control w-100"
+										id="team-production-statusFilter">
+
+										<option value="CONFIRMED"
+											th:selected="${statusFilter == null or statusFilter == '' or statusFilter == 'CONFIRMED'}">
+											승인 완료
+										</option>
+
+										<option value="PRODUCTION_DONE"
+											th:selected="${statusFilter == 'PRODUCTION_DONE'}">
+											생산 완료
+										</option>
+
+										<option value="DISPATCH_DONE" th:selected="${statusFilter == 'DISPATCH_DONE'}">
+											출고 완료
+										</option>
+
+										<option value="DELIVERY_DONE" th:selected="${statusFilter == 'DELIVERY_DONE'}">
+											배송 완료
+										</option>
+
+										<option value="ALL" th:selected="${statusFilter == 'ALL'}">
+											전체
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-xl-2 team-production-filter-standard">
+									<label class="form-label">규격 구분</label>
+									<select name="standardType" class="form-control w-100"
+										id="team-production-standardType">
+										<option value="ALL"
+											th:selected="${standardType == null or standardType == '' or standardType == 'ALL'}">
+											전체
+										</option>
+										<option value="STANDARD" th:selected="${standardType == 'STANDARD'}">
+											규격
+										</option>
+										<option value="NON_STANDARD" th:selected="${standardType == 'NON_STANDARD'}">
+											비규격
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-xl-2 team-production-filter-size">
+									<label class="form-label">표시</label>
+									<select name="size" class="form-control w-100" id="team-production-size">
+										<option value="100" th:selected="${size == 100}">100</option>
+										<option value="200" th:selected="${size == 200}">200</option>
+										<option value="300" th:selected="${size == 300}">300</option>
+										<option value="400" th:selected="${size == 400}">400</option>
+										<option value="500" th:selected="${size == 500}">500</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-xl-2 team-production-filter-actions">
+									<label class="form-label">조회 / 초기화</label>
+									<div class="team-production-filter-action-row">
+										<button type="submit" class="btn btn-primary" id="team-production-search-btn">
+											검색
+										</button>
+										<button type="button" class="btn btn-outline-secondary"
+											id="team-production-search-reset-btn"
+											title="검색 조건만 최초 상태로 되돌리고 현재 정렬은 유지합니다.">
+											검색초기화
+										</button>
+										<button type="button" class="btn btn-outline-danger"
+											id="team-production-sort-reset-btn"
+											title="검색 조건은 유지하고 오름·내림차순 정렬만 모두 해제합니다.">
+											필터초기화
+										</button>
+									</div>
+								</div>
+
+								<div class="col-lg-12 col-xl-12 team-production-filter-operations">
+									<label class="form-label">&nbsp;</label>
+									<div class="team-production-overview-action-group">
+										<button type="button" class="btn btn-success" id="team-production-bulk-done-btn"
+											th:disabled="${!canBulkComplete}"
+											th:title="${canBulkComplete ? '선택한 주문을 생산완료 처리합니다.' : '현재 선택한 생산분류는 생산완료 처리 권한이 없습니다.'}">
+											생산완료
+										</button>
+
+										<button type="button" class="btn btn-info"
+											id="team-production-sticker-print-btn" disabled>
+											스티커출력
+										</button>
+
+										<button type="button" class="btn btn-dark"
+											id="team-production-overview-open-btn">
+											일괄보기
+										</button>
+
+										<button type="button" class="btn btn-secondary"
+											id="team-production-overview-list-open-btn">
+											일괄보기-리스트형
+										</button>
+
+										<button type="button" class="btn btn-outline-success"
+											id="team-production-excel-download-btn" disabled>
+											<i class="fa-solid fa-file-excel me-1"></i>
+											엑셀 다운로드
+										</button>
+										<button type="button" class="btn btn-outline-primary"
+											id="team-production-direct-print-btn" disabled>
+											<i class="fa-solid fa-print me-1"></i>
+											바로출력
+										</button>
+										<button type="button" class="btn btn-outline-warning"
+											id="team-production-material-cutting-btn" th:if="${canMaterialCutting}">
+											<i class="fa-solid fa-ruler-combined me-1"></i>
+											자재재단
+										</button>
+									</div>
+								</div>
+								<input type="hidden" id="team-production-can-material-cutting"
+									th:value="${canMaterialCutting}">
+								<!-- 다중 정렬 파라미터: 예) id:ASC,productName:DESC -->
+								<input type="hidden" name="sortSpec" id="team-production-sortSpec"
+									th:value="${sortSpec != null ? sortSpec : ''}">
+							</div>
+						</div>
+					</form>
+
+					<!-- 권한/제어 플래그 -->
+					<input type="hidden" id="team-production-can-bulk-complete" th:value="${canBulkComplete}">
+
+					<input type="hidden" id="team-production-selected-category-id"
+						th:value="${targetProductCategoryId}">
+
+					<!-- ===== 테이블 ===== -->
+					<div class="card">
+						<div class="card-body">
+							<div class="team-production-date-summary d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+								<div class="team-production-date-summary-title">
+									현재 조회 날짜
+								</div>
+								<div class="team-production-date-summary-value"
+									th:text="${productionDateRangeLabel != null ? productionDateRangeLabel : '-'}">
+									-
+								</div>
+							</div>
+
+							<div class="team-production-horizontal-scroll-guide">
+								<i class="ri-drag-move-2-line" aria-hidden="true"></i>
+								<small id="team-production-horizontal-scroll-status">표의 숨겨진 열은 상·하단 스크롤바 또는 드래그로 확인할 수 있습니다.</small>
+							</div>
+							<div class="team-production-table-scroll team-production-table-scroll-top d-none"
+								id="team-production-table-scroll-top" role="scrollbar" tabindex="0"
+								aria-controls="team-production-table-scroll-main" aria-label="생산 목록 상단 가로 스크롤">
+								<div id="team-production-table-scroll-spacer" class="team-production-table-scroll-spacer"></div>
+							</div>
+							<div class="team-production-table-scroll-frame" id="team-production-table-scroll-frame">
+								<span class="team-production-scroll-edge team-production-scroll-edge-left" aria-hidden="true"><i class="ri-arrow-left-s-line"></i></span>
+								<div class="table-responsive team-production-table-scroll team-production-table-scroll-main"
+									id="team-production-table-scroll-main" tabindex="0" aria-label="생산 목록 표 가로 스크롤 영역">
+								<table class="table table-hover align-middle mb-0 team-production-table"
+									id="team-production-table">
+
+									<colgroup>
+										<col style="width:4%;">
+										<col style="width:12%;">
+										<col style="width:8%;">
+										<col style="width:8%;">
+										<col style="width:7%;">
+										<col style="width:4%;">
+										<col style="width:23%;">
+										<col style="width:7%;">
+										<col style="width:7%;">
+										<col style="width:7%;">
+										<col style="width:5%;">
+										<col style="width:6%;">
+										<col style="width:2%;">
+									</colgroup>
+
+									<thead class="team-production-thead">
+										<tr>
+											<th class="team-production-th">
+												<div class="d-inline-flex align-items-center gap-1">
+													<span>ID</span>
+													<span class="team-production-sort-controls" data-sort-key="id">
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="id" data-sort-dir="ASC" aria-label="오더 ID 오름차순">
+															<span class="team-production-sort-icon">▲</span>
+														</button>
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="id" data-sort-dir="DESC" aria-label="오더 ID 내림차순">
+															<span class="team-production-sort-icon">▼</span>
+														</button>
+														<span class="team-production-sort-priority" aria-hidden="true"></span>
+													</span>
+												</div>
+											</th>
+
+											<th class="team-production-th">
+												<div class="d-inline-flex align-items-center gap-1">
+													<span>제품명</span>
+													<span class="team-production-sort-controls" data-sort-key="productName">
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="productName" data-sort-dir="ASC" aria-label="제품명 오름차순">
+															<span class="team-production-sort-icon">▲</span>
+														</button>
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="productName" data-sort-dir="DESC" aria-label="제품명 내림차순">
+															<span class="team-production-sort-icon">▼</span>
+														</button>
+														<span class="team-production-sort-priority" aria-hidden="true"></span>
+													</span>
+												</div>
+											</th>
+
+											<th class="team-production-th">
+												<div class="d-inline-flex align-items-center gap-1">
+													<span>중분류</span>
+													<span class="team-production-sort-controls" data-sort-key="productSeries">
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="productSeries" data-sort-dir="ASC" aria-label="중분류 오름차순">
+															<span class="team-production-sort-icon">▲</span>
+														</button>
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="productSeries" data-sort-dir="DESC" aria-label="중분류 내림차순">
+															<span class="team-production-sort-icon">▼</span>
+														</button>
+														<span class="team-production-sort-priority" aria-hidden="true"></span>
+													</span>
+												</div>
+											</th>
+
+											<th class="team-production-th">제품색상</th>
+											<th class="team-production-th">제품사이즈</th>
+											<th class="team-production-th text-center">수량</th>
+											<th class="team-production-th">비고</th>
+
+											<th class="team-production-th text-center">
+												<div class="d-inline-flex align-items-center justify-content-center gap-1">
+													<span>배송일</span>
+													<span class="team-production-sort-controls" data-sort-key="deliveryDate">
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="deliveryDate" data-sort-dir="ASC" aria-label="배송일 오름차순">
+															<span class="team-production-sort-icon">▲</span>
+														</button>
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="deliveryDate" data-sort-dir="DESC" aria-label="배송일 내림차순">
+															<span class="team-production-sort-icon">▼</span>
+														</button>
+														<span class="team-production-sort-priority" aria-hidden="true"></span>
+													</span>
+												</div>
+											</th>
+
+											<th class="team-production-th">카테고리</th>
+
+											<th class="team-production-th">담당직원</th>
+
+											<th class="team-production-th text-center">
+												<div
+													class="d-inline-flex align-items-center justify-content-center gap-1">
+													<span>체크</span>
+													<span class="team-production-sort-controls" data-sort-key="checked">
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="checked" data-sort-dir="ASC" aria-label="체크 오름차순">
+															<span class="team-production-sort-icon">▲</span>
+														</button>
+														<button type="button"
+															class="btn btn-sm btn-link p-0 team-production-sort-btn"
+															data-sort-key="checked" data-sort-dir="DESC" aria-label="체크 내림차순">
+															<span class="team-production-sort-icon">▼</span>
+														</button>
+														<span class="team-production-sort-priority" aria-hidden="true"></span>
+													</span>
+												</div>
+											</th>
+
+											<th class="team-production-th text-center">관리</th>
+
+											<th class="team-production-th text-center">
+												<input type="checkbox" id="team-production-check-all">
+											</th>
+										</tr>
+									</thead>
+
+									<tbody id="team-production-tbody">
+										<tr th:if="${orders == null or orders.size() == 0}">
+											<td colspan="13" class="text-center text-muted py-5">
+												조회된 생산 주문이 없습니다.
+											</td>
+										</tr>
+
+										<th:block th:each="order : ${orders}" th:with="
+                                                      checkView=${productionCheckViewMap != null ? productionCheckViewMap[order.id] : null},
+                                                      checkState=${checkView != null ? checkView.checkState : 'UNCHECKED'},
+                                                      checkStateLabel=${checkView != null ? checkView.checkStateLabel : '미확인'},
+                                                      isLatestChecked=${checkState == 'CHECKED'},
+                                                      isRevisedAfterCheck=${checkState == 'REVISED_AFTER_CHECK'},
+                                                      canOperateOrder=${productionOperationAllowedMap != null and productionOperationAllowedMap[order.id] == true},
+                                                      canSelectOrder=${canOperateOrder or isCuttingProductionMember},
+                                                      canCompleteOrder=${canOperateOrder and order.status != null and order.status.name() == 'CONFIRMED'},
+                                                      displayProductName=${productName != null and productName != '' and order.orderItem != null and order.orderItem.productName != null and order.orderItem.productName != ''
+                                                          ? order.orderItem.productName
+                                                          : (order.orderItem != null and order.orderItem.productionProductName != null and order.orderItem.productionProductName != '' ? order.orderItem.productionProductName : '-')},
+                                                      displayProductCategory=${order.orderItem != null and order.orderItem.productionCategory != null and order.orderItem.productionCategory != ''
+                                                          ? order.orderItem.productionCategory
+                                                          : (order.productCategory != null and order.productCategory.name != null and order.productCategory.name != '' ? order.productCategory.name : '미분류')}
+                                                  ">
+											<tr class="team-production-overview-row team-production-clickable-row"
+												th:classappend="${isRevisedAfterCheck} ? ' team-production-row-revised' : (${isLatestChecked} ? ' team-production-row-checked' : ' team-production-row-unchecked')"
+												th:attr="
+                    data-overview-order-id=${order.id},
+                    data-overview-status=${order.status != null ? order.status.name() : ''},
+                    data-admin-request-allowed=${canOperateOrder},
+                    data-production-operation-allowed=${canOperateOrder},
+                    data-production-can-complete=${canCompleteOrder},
+                    data-cutting-available=${cuttingEligibilityMap != null and cuttingEligibilityMap[order.id] == true},
+                    data-checked=${isLatestChecked},
+                    data-check-state=${checkState},
+                    data-check-state-label=${checkStateLabel},
+                    data-checked-by=${checkView != null ? checkView.checkedByUsername : ''},
+                    data-checked-at=${checkView != null ? checkView.checkedAtText : ''},
+                    data-revision-marked-by=${checkView != null ? checkView.revisionMarkedByUsername : ''},
+                    data-revision-marked-at=${checkView != null ? checkView.revisionMarkedAtText : ''},
+                    data-revision-reason=${checkView != null ? checkView.revisionReason : ''},
+                    data-company-name=${orderCompanyNameMap != null and orderCompanyNameMap[order.id] != null ? orderCompanyNameMap[order.id] : '-'},
+                    data-managed-by-name=${order.task != null and order.task.managedBy != null and order.task.managedBy.name != null and order.task.managedBy.name != '' ? order.task.managedBy.name : '미배정'},
+                    data-product-name=${displayProductName},
+                    data-product-category-name=${displayProductCategory},
+                    data-standard-label=${order.standard ? '규격' : '비규격'},
+                    data-date-text=${order.preferredDeliveryDate != null ? #temporals.format(order.preferredDeliveryDate, 'yyyy-MM-dd') : '-'},
+                    data-admin-memo=${(productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != null and (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != '' ? (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) : '-'},
+                    data-detail-url=@{|/team/v2/productionDetail/${order.id}|}
+                ">
+
+												<td class="team-production-td">
+													<span class="team-production-order-id" th:text="${order.id}">
+														1
+													</span>
+												</td>
+												<td class="team-production-td team-production-product-name-td">
+													<div class="team-production-product-name">
+														<span class="team-production-cutting-availability-icon"
+															th:if="${canMaterialCutting}"
+															th:classappend="${cuttingEligibilityMap != null and cuttingEligibilityMap[order.id] == true} ? ' is-available' : ' is-unavailable'"
+															th:title="${cuttingEligibilityMap != null and cuttingEligibilityMap[order.id] == true} ? '재단 가능' : '재단 불가'">
+															<i class="fa-solid fa-ruler-combined"></i>
+														</span>
+
+														<span class="team-production-product-name-text"
+															th:text="${displayProductName}"
+															th:title="${displayProductName}">
+															제품명
+														</span>
+													</div>
+												</td>
+
+												<td class="team-production-td">
+													<div class="team-production-compact-text team-production-product-series-text"
+														th:text="${order.orderItem != null and order.orderItem.productionProductSeries != null and order.orderItem.productionProductSeries != '' ? order.orderItem.productionProductSeries : '중분류없음'}"
+														th:title="${order.orderItem != null and order.orderItem.productionProductSeries != null and order.orderItem.productionProductSeries != '' ? order.orderItem.productionProductSeries : '중분류없음'}">
+														중분류없음
+													</div>
+												</td>
+
+												<td class="team-production-td">
+													<div class="team-production-compact-text"
+														th:text="${order.orderItem != null and order.orderItem.productionColor != null and order.orderItem.productionColor != '' ? order.orderItem.productionColor : '-'}"
+														th:title="${order.orderItem != null and order.orderItem.productionColor != null and order.orderItem.productionColor != '' ? order.orderItem.productionColor : '-'}">
+														색상
+													</div>
+												</td>
+
+												<td class="team-production-td">
+													<div class="team-production-size-text"
+														th:text="${order.orderItem != null and order.orderItem.productionSize != null and order.orderItem.productionSize != '' ? order.orderItem.productionSize : '-'}"
+														th:title="${order.orderItem != null and order.orderItem.productionSize != null and order.orderItem.productionSize != '' ? order.orderItem.productionSize : '-'}">
+														사이즈
+													</div>
+												</td>
+
+												<td class="team-production-td text-center">
+													<span
+														th:text="${order.orderItem != null ? order.orderItem.quantity : order.quantity}">
+														1
+													</span>
+												</td>
+
+												<td class="team-production-td team-production-admin-memo-td">
+													<div class="team-production-admin-memo"
+														th:text="${(productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != null and (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != '' ? (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) : '-'}"
+														th:title="${(productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != null and (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) != '' ? (productionNotes[order.id] != null ? productionNotes[order.id] : order.adminMemo) : '-'}">
+														-
+													</div>
+												</td>
+
+												<td class="team-production-td text-center team-production-delivery-date-td">
+													<span class="team-production-delivery-date"
+														th:text="${order.preferredDeliveryDate != null ? #temporals.format(order.preferredDeliveryDate, 'yy/MM/dd') : '-'}"
+														th:title="${order.preferredDeliveryDate != null ? #temporals.format(order.preferredDeliveryDate, 'yyyy-MM-dd') : '-'}">
+														-
+													</span>
+												</td>
+
+												<td class="team-production-td">
+													<div class="team-production-compact-text team-production-category-text"
+														th:text="${displayProductCategory == '하부장' ? displayProductCategory + '(' + (order.standard ? '규격' : '비규격') + ')' : displayProductCategory}"
+														th:title="${displayProductCategory == '하부장' ? displayProductCategory + '(' + (order.standard ? '규격' : '비규격') + ')' : displayProductCategory}">
+														하부장(규격)
+													</div>
+												</td>
+
+												<td class="team-production-td team-production-managed-by-td">
+													<div class="team-production-managed-by"
+														th:text="${order.task != null and order.task.managedBy != null and order.task.managedBy.name != null and order.task.managedBy.name != '' ? order.task.managedBy.name : '미배정'}"
+														th:title="${order.task != null and order.task.managedBy != null and order.task.managedBy.name != null and order.task.managedBy.name != '' ? '담당직원: ' + order.task.managedBy.name : '담당직원 미배정'}">
+														미배정
+													</div>
+												</td>
+
+												<td
+													class="team-production-td text-center team-production-check-status-td">
+													<span class="badge team-production-check-badge"
+														th:classappend="${isRevisedAfterCheck}
+                            ? ' bg-warning-subtle text-warning'
+                            : (${isLatestChecked} ? ' bg-success-subtle text-success' : ' bg-secondary-subtle text-secondary')" th:text="${checkStateLabel}"
+														th:title="${isRevisedAfterCheck
+                            ? '관리자 수정 후 재확인이 필요한 발주입니다.'
+                            : (isLatestChecked
+                                ? '확인자: ' + (checkView != null and checkView.checkedByUsername != null and checkView.checkedByUsername != '' ? checkView.checkedByUsername : '-')
+                                : '아직 확인하지 않은 발주입니다.')}">
+														미확인
+													</span>
+												</td>
+
+												<td class="team-production-td team-production-note-td text-center">
+													<div class="team-production-row-action-buttons">
+														<button type="button"
+															class="btn btn-sm btn-outline-primary team-production-icon-btn team-production-detail-toggle-btn"
+															th:attr="data-detail-order-id=${order.id}"
+															aria-expanded="false" title="상세보기" aria-label="상세보기">
+															<i class="fa-solid fa-circle-info"></i>
+														</button>
+
+														<button type="button"
+															class="btn btn-sm btn-outline-dark team-production-icon-btn team-production-management-image-btn"
+															th:attr="data-order-id=${order.id}" title="관리자 이미지"
+															aria-label="관리자 이미지">
+															<i class="fa-regular fa-images"></i>
+														</button>
+													</div>
+												</td>
+
+												<td class="team-production-td text-center">
+													<input type="checkbox" class="team-production-check-item" th:attr="
+                        data-order-id=${order.id},
+                        data-status=${order.status != null ? order.status.name() : ''}
+                    " th:disabled="${!canSelectOrder}"
+                      th:title="${canSelectOrder ? '출력/작업 대상으로 선택합니다.' : '현재 로그인한 생산분류에서 선택할 수 없는 주문입니다.'}">
+												</td>
+											</tr>
+
+											<tr class="team-production-detail-row"
+												th:attr="data-detail-order-id=${order.id}" style="display:none;">
+												<td colspan="13" class="team-production-detail-td">
+													<div class="team-production-inline-detail-shell">
+														<div class="team-production-inline-detail-content">
+															상세 정보를 불러오지 않았습니다.
+														</div>
+													</div>
+												</td>
+											</tr>
+										</th:block>
+									</tbody>
+								</table>
+								</div>
+								<span class="team-production-scroll-edge team-production-scroll-edge-right" aria-hidden="true"><i class="ri-arrow-right-s-line"></i></span>
+							</div>
+						</div>
+					</div>
+
+					<!-- ===== 페이지네이션 ===== -->
+					<div class="row g-0 justify-content-center mt-4 production-pagination"
+						th:if="${page != null and page.totalPages > 0}">
+						<div class="col-auto">
+							<ul class="pagination pagination-separated" th:with="
+            startPage=${page.number - 2 < 0 ? 0 : page.number - 2},
+            endPage=${page.number + 2 >= page.totalPages ? page.totalPages - 1 : page.number + 2}
+        ">
+
+								<li th:classappend="${page.first} ? 'disabled' : ''" class="page-item">
+									<a class="page-link" th:href="@{/team/v2/productionList(
+                        page=0,
+                        size=${size},
+                        orderIdFrom=${orderIdFrom},
+                        orderIdTo=${orderIdTo},
+                        productName=${productName},
+						keywordType=${keywordType},
+						keyword=${keyword},
+                        productCategoryId=${productCategoryId},
+                        standardType=${standardType},
+                        dateType=${dateType},
+                        statusFilter=${statusFilter},
+                        startDate=${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''},
+                        endDate=${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''},
+                        sortSpec=${sortSpec != null ? sortSpec : ''}
+                   )}">
+										FIRST
+									</a>
+								</li>
+
+								<li th:classappend="${page.first} ? 'disabled' : ''" class="page-item">
+									<a class="page-link" th:href="@{/team/v2/productionList(
+                        page=${page.number - 1},
+                        size=${size},
+                        orderIdFrom=${orderIdFrom},
+                        orderIdTo=${orderIdTo},
+                        productName=${productName},
+						keywordType=${keywordType},
+						keyword=${keyword},
+                        productCategoryId=${productCategoryId},
+                        standardType=${standardType},
+                        dateType=${dateType},
+                        statusFilter=${statusFilter},
+                        startDate=${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''},
+                        endDate=${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''},
+                        sortSpec=${sortSpec != null ? sortSpec : ''}
+                   )}">
+										PREVIOUS
+									</a>
+								</li>
+
+								<li th:each="i : ${#numbers.sequence(startPage, endPage)}"
+									th:classappend="${page.number == i} ? 'active' : ''" class="page-item">
+									<a class="page-link" th:text="${i + 1}" th:href="@{/team/v2/productionList(
+                        page=${i},
+                        size=${size},
+                        orderIdFrom=${orderIdFrom},
+                        orderIdTo=${orderIdTo},
+                        productName=${productName},
+						keywordType=${keywordType},
+						keyword=${keyword},
+                        productCategoryId=${productCategoryId},
+                        standardType=${standardType},
+                        dateType=${dateType},
+                        statusFilter=${statusFilter},
+                        startDate=${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''},
+                        endDate=${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''},
+                        sortSpec=${sortSpec != null ? sortSpec : ''}
+                   )}">
+										1
+									</a>
+								</li>
+
+								<li th:classappend="${page.last} ? 'disabled' : ''" class="page-item">
+									<a class="page-link" th:href="@{/team/v2/productionList(
+                        page=${page.number + 1},
+                        size=${size},
+                        orderIdFrom=${orderIdFrom},
+                        orderIdTo=${orderIdTo},
+                        productName=${productName},
+						keywordType=${keywordType},
+						keyword=${keyword},
+                        productCategoryId=${productCategoryId},
+                        standardType=${standardType},
+                        dateType=${dateType},
+                        statusFilter=${statusFilter},
+                        startDate=${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''},
+                        endDate=${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''},
+                        sortSpec=${sortSpec != null ? sortSpec : ''}
+                   )}">
+										NEXT
+									</a>
+								</li>
+
+								<li th:classappend="${page.last} ? 'disabled' : ''" class="page-item">
+									<a class="page-link" th:href="@{/team/v2/productionList(
+                        page=${page.totalPages - 1},
+                        size=${size},
+                        orderIdFrom=${orderIdFrom},
+                        orderIdTo=${orderIdTo},
+                        productName=${productName},
+						keywordType=${keywordType},
+						keyword=${keyword},
+                        productCategoryId=${productCategoryId},
+                        standardType=${standardType},
+                        dateType=${dateType},
+                        statusFilter=${statusFilter},
+                        startDate=${startDate != null ? #temporals.format(startDate,'yyyy-MM-dd') : ''},
+                        endDate=${endDate != null ? #temporals.format(endDate,'yyyy-MM-dd') : ''},
+                        sortSpec=${sortSpec != null ? sortSpec : ''}
+                   )}">
+										LAST
+									</a>
+								</li>
+
+							</ul>
+						</div>
+					</div>
+
+					<!-- ===== 생산팀 일괄보기 모달 ===== -->
+					<div class="modal fade team-production-overview-modal" id="team-production-overview-modal"
+						tabindex="-1" aria-hidden="true">
+						<div class="modal-dialog modal-fullscreen team-production-overview-dialog">
+							<div class="modal-content team-production-overview-content">
+
+								<div class="modal-header team-production-overview-header">
+									<div>
+										<div class="team-production-overview-title">
+											생산 발주 일괄보기
+										</div>
+										<div class="team-production-overview-subtitle">
+											현재 조회된 화면 기준
+											<span id="team-production-overview-counter">0 / 0</span>
+										</div>
+									</div>
+
+									<div class="team-production-overview-header-actions">
+										<button type="button" class="btn btn-success btn-sm"
+											id="team-production-overview-complete-btn" th:disabled="${!canBulkComplete}"
+											th:title="${canBulkComplete ? '승인 완료 상태의 처리 가능한 주문에서만 활성화됩니다.' : '현재 선택한 생산분류는 생산완료 처리 권한이 없습니다.'}">
+											생산완료
+										</button>
+
+										<button type="button" class="btn btn-danger btn-sm order-admin-request-btn"
+											id="team-production-overview-admin-request-btn"
+											data-order-admin-request
+											data-admin-request-allowed="false"
+											data-order-id=""
+											data-admin-request-message="생산 진행, 생산완료 또는 재생산 여부에 대한 관리자 확인이 필요합니다."
+											title="발주 상태와 무관하게 이 발주의 관리 담당자에게 긴급 확인을 요청합니다."
+											style="display:inline-flex;visibility:visible;opacity:1;">
+
+											<i class="ri-alarm-warning-line me-1"></i>관리자요청
+										</button>
+
+										<button type="button" class="btn-close" data-bs-dismiss="modal"
+											aria-label="닫기"></button>
+									</div>
+								</div>
+
+								<div class="modal-body team-production-overview-body">
+									<button type="button"
+										class="team-production-overview-order-nav team-production-overview-order-prev"
+										id="team-production-overview-prev-btn" aria-label="이전 발주">
+										‹
+									</button>
+
+									<div id="team-production-overview-slide-host"
+										class="team-production-overview-slide-host">
+									</div>
+
+									<button type="button"
+										class="team-production-overview-order-nav team-production-overview-order-next"
+										id="team-production-overview-next-btn" aria-label="다음 발주">
+										›
+									</button>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- ===== 생산팀 일괄보기 리스트형 모달 ===== -->
+					<div class="modal fade team-production-overview-list-modal" id="team-production-overview-list-modal"
+						tabindex="-1" aria-hidden="true">
+						<div class="modal-dialog modal-fullscreen team-production-overview-list-dialog">
+							<div class="modal-content team-production-overview-list-content">
+
+								<div class="modal-header team-production-overview-list-header">
+									<div>
+										<div class="team-production-overview-list-title">
+											생산 발주 일괄보기 - 리스트형
+										</div>
+										<div class="team-production-overview-list-subtitle">
+											현재 조회된 화면 기준
+											<span id="team-production-overview-list-counter">0건</span>
+										</div>
+									</div>
+
+									<div class="team-production-overview-list-header-actions">
+										<button type="button" class="btn btn-outline-primary btn-sm"
+											id="team-production-overview-list-refresh-btn">
+											새로고침
+										</button>
+
+										<button type="button" class="btn-close" data-bs-dismiss="modal"
+											aria-label="닫기"></button>
+									</div>
+								</div>
+
+								<div class="modal-body team-production-overview-list-body">
+									<div id="team-production-overview-list-host"
+										class="team-production-overview-list-host">
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- ===== 생산팀 일괄보기 리스트형 이미지 확대 모달 ===== -->
+					<div class="team-production-overview-list-image-modal"
+						id="team-production-overview-list-image-modal" aria-hidden="true">
+						<div class="team-production-overview-list-image-modal-inner">
+
+							<div class="team-production-overview-list-image-toolbar">
+								<div class="team-production-overview-list-image-title">
+									<span id="team-production-overview-list-image-counter">0 / 0</span>
+								</div>
+
+								<div class="team-production-overview-list-image-controls">
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-list-image-original-btn">
+										원본
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-list-image-zoom-in-btn">
+										확대
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-list-image-zoom-out-btn">
+										축소
+									</button>
+
+									<button type="button" class="btn btn-danger btn-sm"
+										id="team-production-overview-list-image-close-btn">
+										닫기
+									</button>
+								</div>
+							</div>
+
+							<button type="button"
+								class="team-production-overview-list-image-nav team-production-overview-list-image-prev"
+								id="team-production-overview-list-image-prev-btn" aria-label="이전 이미지">
+								‹
+							</button>
+
+							<div class="team-production-overview-list-image-stage">
+								<img id="team-production-overview-list-image-viewer" src="" alt="관리자 업로드 이미지">
+							</div>
+
+							<button type="button"
+								class="team-production-overview-list-image-nav team-production-overview-list-image-next"
+								id="team-production-overview-list-image-next-btn" aria-label="다음 이미지">
+								›
+							</button>
+						</div>
+					</div>
+
+					<!-- ===== 이미지 확대 모달 ===== -->
+					<div class="team-production-overview-image-modal" id="team-production-overview-image-modal"
+						aria-hidden="true">
+						<div class="team-production-overview-image-modal-inner">
+
+							<div class="team-production-overview-image-toolbar">
+								<div class="team-production-overview-image-title">
+									<span id="team-production-overview-image-counter">0 / 0</span>
+								</div>
+
+								<div class="team-production-overview-image-controls">
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-image-original-btn">
+										원본
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-image-zoom-in-btn">
+										확대
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-overview-image-zoom-out-btn">
+										축소
+									</button>
+
+									<button type="button" class="btn btn-danger btn-sm"
+										id="team-production-overview-image-close-btn">
+										닫기
+									</button>
+								</div>
+							</div>
+
+							<button type="button"
+								class="team-production-overview-image-nav team-production-overview-image-prev"
+								id="team-production-overview-image-prev-btn" aria-label="이전 이미지">
+								‹
+							</button>
+
+							<div class="team-production-overview-image-stage">
+								<img id="team-production-overview-image-viewer" src="" alt="관리자 업로드 이미지">
+							</div>
+
+							<button type="button"
+								class="team-production-overview-image-nav team-production-overview-image-next"
+								id="team-production-overview-image-next-btn" aria-label="다음 이미지">
+								›
+							</button>
+						</div>
+					</div>
+
+					<!-- ===== 생산팀 리스트 행 상세 이미지 확대 모달 ===== -->
+					<div class="team-production-inline-image-modal" id="team-production-inline-image-modal"
+						aria-hidden="true">
+						<div class="team-production-inline-image-modal-inner">
+
+							<div class="team-production-inline-image-toolbar">
+								<div class="team-production-inline-image-title">
+									<span id="team-production-inline-image-counter">0 / 0</span>
+								</div>
+
+								<div class="team-production-inline-image-controls">
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-inline-image-original-btn">
+										원본
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-inline-image-zoom-in-btn">
+										확대
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-inline-image-zoom-out-btn">
+										축소
+									</button>
+
+									<button type="button" class="btn btn-danger btn-sm"
+										id="team-production-inline-image-close-btn">
+										닫기
+									</button>
+								</div>
+							</div>
+
+							<button type="button"
+								class="team-production-inline-image-nav team-production-inline-image-prev"
+								id="team-production-inline-image-prev-btn" aria-label="이전 이미지">
+								‹
+							</button>
+
+							<div class="team-production-inline-image-stage">
+								<img id="team-production-inline-image-viewer" src="" alt="생산 발주 이미지">
+							</div>
+
+							<button type="button"
+								class="team-production-inline-image-nav team-production-inline-image-next"
+								id="team-production-inline-image-next-btn" aria-label="다음 이미지">
+								›
+							</button>
+						</div>
+					</div>
+					<div class="team-production-management-image-modal" id="team-production-management-image-modal"
+						aria-hidden="true">
+
+						<div class="team-production-management-image-modal-inner">
+
+							<div class="team-production-management-image-toolbar">
+								<div class="team-production-management-image-title">
+									<span id="team-production-management-image-counter">0 / 0</span>
+								</div>
+
+								<div class="team-production-management-image-controls">
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-management-image-original-btn">
+										원본
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-management-image-zoom-in-btn">
+										확대
+									</button>
+
+									<button type="button" class="btn btn-light btn-sm"
+										id="team-production-management-image-zoom-out-btn">
+										축소
+									</button>
+
+									<button type="button" class="btn btn-danger btn-sm"
+										id="team-production-management-image-close-btn" aria-label="닫기">
+										<i class="fa-solid fa-xmark"></i>
+									</button>
+								</div>
+							</div>
+
+							<button type="button"
+								class="team-production-management-image-nav team-production-management-image-prev"
+								id="team-production-management-image-prev-btn" aria-label="이전 이미지">
+								‹
+							</button>
+
+							<div class="team-production-management-image-stage"
+								id="team-production-management-image-stage">
+								<img id="team-production-management-image-viewer" src="" alt="관리자 업로드 이미지">
+							</div>
+
+							<button type="button"
+								class="team-production-management-image-nav team-production-management-image-next"
+								id="team-production-management-image-next-btn" aria-label="다음 이미지">
+								›
+							</button>
+
+							<div class="team-production-management-image-thumbs"
+								id="team-production-management-image-thumbs">
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+
+            <button type="button"
+                class="btn btn-success team-production-floating-complete-btn"
+                id="team-production-floating-bulk-done-btn"
+                th:disabled="${!canBulkComplete}"
+                aria-label="선택 주문 생산완료">
+                <i class="fa-solid fa-circle-check me-1"></i> 생산완료
+            </button>
+
+            <div class="modal fade" id="team-production-output-option-modal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <div>
+                                <h5 class="modal-title">생산 제작목록 출력 설정</h5>
+                                <div class="small text-muted mt-1">현재 화면에 조회된 주문만 같은 형식으로 출력합니다.</div>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label for="team-production-output-font-size" class="form-label fw-semibold">기준 폰트 크기</label>
+                                <select id="team-production-output-font-size" class="form-select">
+                                    <option value="8">8pt</option>
+                                    <option value="9">9pt</option>
+                                    <option value="10" selected>10pt (현재 기본)</option>
+                                    <option value="11">11pt</option>
+                                    <option value="12">12pt</option>
+                                    <option value="13">13pt</option>
+                                    <option value="14">14pt</option>
+                                </select>
+                            </div>
+                            <div class="team-production-output-option-list">
+                                <label class="team-production-output-option-item">
+                                    <input type="checkbox" class="form-check-input" id="team-production-output-company-name" checked>
+                                    <span>
+                                        <strong>거래처명 출력</strong>
+                                        <small>기본값으로 거래처명을 함께 출력합니다.</small>
+                                    </span>
+                                </label>
+                                <label class="team-production-output-option-item">
+                                    <input type="checkbox" class="form-check-input" id="team-production-output-delivery-date">
+                                    <span>
+                                        <strong>출고일 출력</strong>
+                                        <small>배송희망일을 출고일 열로 표시합니다.</small>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="alert alert-light border mt-3 mb-0 small" id="team-production-output-filter-preview"></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">취소</button>
+                            <button type="button" class="btn btn-primary" id="team-production-output-confirm-btn">진행</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal fade" id="team-production-revision-notice-modal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <div class="modal-header bg-warning-subtle">
+                            <div>
+                                <h5 class="modal-title">확인 이후 변경된 내용</h5>
+                                <div class="small text-muted mt-1">아래 내용을 확인한 시점으로 개인 확인상태가 갱신되었습니다.</div>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+                        </div>
+                        <div class="modal-body" id="team-production-revision-notice-body"></div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-warning" data-bs-dismiss="modal">내용 확인</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+			<footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+		</div>
+	</div>
+
+
+	<style>
+		.team-production-row-revised>td {
+			background-color: #fff8e1 !important;
+		}
+
+		.team-production-row-revised .team-production-check-badge {
+			font-weight: 700;
+		}
+
+		.team-production-row-revised .team-production-order-id::after {
+			content: " 재수정";
+			display: inline-block;
+			margin-left: 4px;
+			font-size: 10px;
+			font-weight: 700;
+			color: #b58100;
+		}
+
+
+		.team-production-admin-memo {
+			font-weight: 700;
+		}
+
+
+		.team-production-product-name {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-width: 0;
+		}
+
+		.team-production-product-name-text {
+			display: block;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.team-production-product-series-text {
+			font-weight: 700;
+			color: #374151;
+		}
+
+		.team-production-cutting-availability-icon {
+			flex: 0 0 auto;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 18px;
+			height: 18px;
+			border-radius: 999px;
+			font-size: 10px;
+		}
+
+		.team-production-cutting-availability-icon.is-available {
+			color: #198754;
+			background: #e8f7ef;
+			border: 1px solid #a7dfbd;
+		}
+
+		.team-production-cutting-availability-icon.is-unavailable {
+			color: #9ca3af;
+			background: #f3f4f6;
+			border: 1px solid #d1d5db;
+		}
+
+		.team-production-date-summary {
+			padding: 10px 14px;
+			border: 1px solid #e5e7eb;
+			border-radius: 8px;
+			background: #f8fafc;
+		}
+
+		.team-production-date-summary-title {
+			font-size: 13px;
+			font-weight: 700;
+			color: #374151;
+		}
+
+		.team-production-date-summary-value {
+			font-size: 14px;
+			font-weight: 800;
+			color: #111827;
+		}
+
+		.team-production-delivery-date {
+			display: inline-block;
+			min-width: 62px;
+			font-weight: 700;
+			white-space: nowrap;
+		}
+
+		.team-production-managed-by {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 58px;
+			max-width: 100%;
+			padding: 4px 8px;
+			border: 1px solid #c7d2fe;
+			border-radius: 999px;
+			background: #eef2ff;
+			color: #3730a3;
+			font-size: 12px;
+			font-weight: 800;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+
+        .team-production-product-name-highlight {
+            text-decoration: underline;
+            text-decoration-thickness: 2px;
+            text-underline-offset: 3px;
+            font-weight: 800;
+            background: transparent;
+            color: inherit;
+        }
+
+        .team-production-floating-complete-btn {
+            position: fixed;
+            right: 28px;
+            bottom: 50px;
+            z-index: 9999;
+            display: none;
+            min-width: 122px;
+            box-shadow: 0 10px 28px rgba(25, 135, 84, .28);
+        }
+
+        .team-production-floating-complete-btn.is-visible {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .team-production-output-option-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .team-production-output-option-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 13px 14px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            cursor: pointer;
+            background: #fff;
+        }
+
+        .team-production-output-option-item small {
+            display: block;
+            margin-top: 3px;
+            color: #6b7280;
+        }
+
+        .team-production-revision-event {
+            border: 1px solid #f0d98a;
+            border-radius: 10px;
+            padding: 14px;
+            background: #fffdf5;
+        }
+
+        .team-production-revision-event + .team-production-revision-event {
+            margin-top: 12px;
+        }
+
+        .team-production-revision-fields {
+            width: 100%;
+            margin-top: 10px;
+            border-collapse: collapse;
+        }
+
+        .team-production-revision-fields th,
+        .team-production-revision-fields td {
+            padding: 7px 8px;
+            border: 1px solid #eadfae;
+            vertical-align: middle;
+        }
+
+        .team-production-revision-fields th {
+            width: 19%;
+            background: #fff8d9;
+        }
+
+        .team-production-sort-controls {
+            display: inline-flex;
+            align-items: center;
+            gap: 1px;
+            min-width: 38px;
+        }
+
+        .team-production-sort-btn {
+            width: 15px;
+            min-width: 15px;
+            line-height: 1;
+            color: #9ca3af;
+            text-decoration: none !important;
+            opacity: .72;
+        }
+
+        .team-production-sort-btn:hover {
+            color: #2563eb;
+            opacity: 1;
+        }
+
+        .team-production-sort-btn.is-active {
+            color: #0d6efd;
+            opacity: 1;
+            font-weight: 900;
+        }
+
+        .team-production-sort-priority {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 999px;
+            background: #0d6efd;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .team-production-sort-priority.is-visible {
+            display: inline-flex;
+        }
+
+	</style>
+
+	<link rel="stylesheet" th:href="@{/administration/assets/order-v2/css/teamActionFeedback.css(v='20260806-1')}">
+<script th:src="@{/administration/assets/order-v2/js/teamActionFeedback.js(v='20260806-1')}"></script>
+
+<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+	<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+	<script th:inline="javascript">
+		window.teamProductionOverviewConfig = {
+			overviewUrl: /*[[@{/team/v2/productionList/overview-data}]]*/ "/team/v2/productionList/overview-data",
+			completeUrlPrefix: /*[[@{/team/v2/productionList/}]]*/ "/team/v2/productionList/",
+			checkUrlPrefix: /*[[@{/team/v2/productionList/}]]*/ "/team/v2/productionList/",
+			managementImageUrlPrefix: /*[[@{/team/v2/productionList/}]]*/ "/team/v2/productionList/",
+			excelUrl: /*[[@{/team/v2/productionList/excel}]]*/ "/team/v2/productionList/excel",
+            printUrl: /*[[@{/team/v2/productionList/print}]]*/ "/team/v2/productionList/print",
+			keywordType: /*[[${keywordType != null ? keywordType : 'PRODUCT_NAME'}]]*/ "PRODUCT_NAME",
+			productNameKeyword: /*[[${keyword != null ? keyword : ''}]]*/ "",
+			cuttingUrl: /*[[@{/team/v2/productionList/cutting}]]*/ "/team/v2/productionList/cutting",
+			canCompleteProduction: /*[[${canBulkComplete}]]*/ false,
+			isCuttingProductionMember: /*[[${isCuttingProductionMember}]]*/ false
+		};
+	</script>
+
+	<script th:src="@{/administration/assets/order-v2/team/production/productionList.js(v='20260906-5')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionPrint.js(v='20260906-1')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionOrderCheck.js}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionListDetail.js(v='20260809-3')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionOverview.js(v='20260809-3')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionOverviewList.js(v='20260809-3')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionListImageExcel.js(v='20260906-1')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/production/productionCuttingOpen.js}"></script>
+
+</body>
+
+</html>

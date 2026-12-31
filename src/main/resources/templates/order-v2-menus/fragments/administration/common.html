@@ -1,0 +1,885 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="ko"
+	data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none"
+	data-preloader="disable">
+
+<head th:fragment="autoAdminHead">
+	<meta charset="utf-8" />
+	<title>HIDDENBATH AUTO TASK</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta content="#" name="description" />
+	<meta content="#" name="author" />
+	<link rel="shortcut icon" href="/administration/assets/images/favicon.ico">
+	<link href="/administration/assets/libs/jsvectormap/css/jsvectormap.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/libs/swiper/swiper-bundle.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/bootstrap.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/icons.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/app.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/custom.css?v=20260906-5" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/add.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/dispatch.css?v=20260906-2" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/orderNotificationCenter.css?v=20260831-3" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/internalProfileModal.css?v=20260903-1" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/page/productMaster/productMaster.css?v=20260903-5" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/page/member/memberManagement.css?v=20260908-2" rel="stylesheet" type="text/css" />
+	<script src="/administration/assets/js/layout.js"></script>
+	<link href="/administration/assets/libs/dropzone/dropzone.css" rel="stylesheet" type="text/css" />
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+
+	<header id="page-topbar" th:fragment="autoAdminHeader">
+		<div class="layout-width">
+			<div class="navbar-header">
+				<div class="d-flex">
+					<div class="navbar-brand-box horizontal-logo">
+						<a href="/common/main" class="logo logo-dark">
+							<span class="logo-sm">
+								HiddenBath
+							</span>
+							<span class="logo-lg">
+								HiddenBath
+							</span>
+						</a>
+
+						<a href="/common/main" class="logo logo-light">
+							<span class="logo-sm">
+								HiddenBath
+							</span>
+							<span class="logo-lg">
+								HiddenBath
+							</span>
+						</a>
+					</div>
+
+					<button type="button" class="btn btn-sm px-3 fs-16 header-item vertical-menu-btn topnav-hamburger"
+						id="topnav-hamburger-icon">
+						<span class="hamburger-icon">
+							<span></span>
+							<span></span>
+							<span></span>
+						</span>
+					</button>
+				</div>
+
+				<div class="d-flex align-items-center">
+					<div class="ms-1 header-item order-notification-bell-wrap"
+						sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')">
+						<button type="button"
+							class="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle order-notification-bell-btn"
+							id="order-notification-bell-btn"
+							aria-label="업무 알림 열기">
+							<i class="bx bx-bell fs-22"></i>
+							<span id="order-notification-badge" class="order-notification-badge is-empty">0</span>
+						</button>
+					</div>
+
+					<div class="ms-1 header-item d-none d-sm-flex">
+						<button type="button" class="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle"
+							data-toggle="fullscreen">
+							<i class='bx bx-fullscreen fs-22'></i>
+						</button>
+					</div>
+
+					<div class="dropdown ms-sm-3 header-item topbar-user">
+						<button type="button" class="btn" id="page-header-user-dropdown" data-bs-toggle="dropdown"
+							aria-haspopup="true" aria-expanded="false">
+							<span class="d-flex align-items-center">
+								<span class="text-start" style="margin-left:10px; margin-right:10px;">
+									<span class="d-none d-xl-inline-block ms-1 fw-semibold user-name-text"
+										sec:authentication="name">회원이름</span>
+
+									<span class="d-none d-xl-block ms-1 fs-12 user-name-sub-text">
+										<span sec:authorize="hasAuthority('ROLE_ADMIN')">관리자</span>
+										<span sec:authorize="hasAuthority('ROLE_MANAGEMENT')">운영진</span>
+										<span sec:authorize="hasAuthority('ROLE_INTERNAL_EMPLOYEE')">현장팀</span>
+										<span sec:authorize="hasAuthority('ROLE_CUSTOMER_REPRESENTATIVE')">고객대표</span>
+										<span sec:authorize="hasAuthority('ROLE_CUSTOMER_EMPLOYEE')">고객직원</span>
+									</span>
+								</span>
+							</span>
+						</button>
+
+						<div class="dropdown-menu dropdown-menu-end">
+							<button type="button" class="dropdown-item" id="admin-my-profile-open-btn"
+								data-bs-toggle="modal" data-bs-target="#admin-my-profile-modal"
+								sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')">
+								<i class="mdi mdi-account-circle text-muted fs-16 align-middle me-1"></i>
+								<span class="align-middle">내 정보</span>
+							</button>
+							<div class="dropdown-divider"
+								sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')"></div>
+							<a class="dropdown-item" href="/logout">
+								<i class="mdi mdi-logout text-muted fs-16 align-middle me-1"></i>
+								<span class="align-middle" data-key="t-logout">Logout</span>
+							</a>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</header>
+
+	<th:block th:fragment="autoAdminModal">
+		<div class="modal fade internal-profile-modal" id="admin-my-profile-modal" tabindex="-1"
+			aria-labelledby="admin-my-profile-title" aria-hidden="true"
+			sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')">
+			<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+				<div class="modal-content">
+					<div class="modal-header internal-profile-header">
+						<div class="internal-profile-heading">
+							<span class="internal-profile-heading-icon" aria-hidden="true">
+								<i class="ri-user-settings-line"></i>
+							</span>
+							<div>
+								<h5 class="modal-title" id="admin-my-profile-title">내 정보</h5>
+								<p>개인정보를 확인하고 필요한 항목만 수정할 수 있습니다.</p>
+							</div>
+						</div>
+						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+					</div>
+
+					<div class="modal-body internal-profile-body">
+						<div class="alert alert-info internal-profile-status" id="admin-my-profile-status"
+							role="status" aria-live="polite">
+							정보를 불러오는 중입니다.
+						</div>
+
+						<form id="admin-my-profile-form" novalidate>
+							<fieldset id="admin-my-profile-fields" disabled>
+								<section class="internal-profile-section" aria-labelledby="admin-my-profile-basic-title">
+									<div class="internal-profile-section-head">
+										<h6 id="admin-my-profile-basic-title">기본 정보</h6>
+										<span>아이디는 변경할 수 없습니다.</span>
+									</div>
+									<div class="internal-profile-grid">
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-username">아이디</label>
+											<div class="internal-profile-readonly-wrap">
+												<input type="text" class="form-control" id="admin-my-profile-username"
+													readonly autocomplete="username" aria-readonly="true">
+												<i class="ri-lock-line" aria-hidden="true"></i>
+											</div>
+										</div>
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-name">
+												이름 <span class="text-danger">*</span>
+											</label>
+											<input type="text" class="form-control" id="admin-my-profile-name"
+												maxlength="255" autocomplete="name" required>
+										</div>
+									</div>
+								</section>
+
+								<section class="internal-profile-section" aria-labelledby="admin-my-profile-contact-title">
+									<div class="internal-profile-section-head">
+										<h6 id="admin-my-profile-contact-title">연락 정보</h6>
+										<span>비어 있는 항목은 빈값으로 저장됩니다.</span>
+									</div>
+									<div class="internal-profile-grid">
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-phone">휴대전화</label>
+											<input type="tel" class="form-control" id="admin-my-profile-phone"
+												maxlength="255" autocomplete="tel" placeholder="010-0000-0000">
+										</div>
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-telephone">유선전화</label>
+											<input type="tel" class="form-control" id="admin-my-profile-telephone"
+												maxlength="255" autocomplete="tel-national" placeholder="02-0000-0000">
+										</div>
+										<div class="internal-profile-field internal-profile-field-wide">
+											<label class="form-label" for="admin-my-profile-email">이메일</label>
+											<input type="email" class="form-control" id="admin-my-profile-email"
+												maxlength="255" autocomplete="email" placeholder="email@example.com">
+										</div>
+									</div>
+								</section>
+
+								<section class="internal-profile-section" aria-labelledby="admin-my-profile-password-title">
+									<div class="internal-profile-section-head">
+										<h6 id="admin-my-profile-password-title">비밀번호 변경</h6>
+										<span>변경할 경우에만 두 항목을 모두 입력해 주세요.</span>
+									</div>
+									<div class="internal-profile-grid">
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-password">새 비밀번호</label>
+											<div class="input-group internal-profile-password-group">
+												<input type="password" class="form-control" id="admin-my-profile-password"
+													maxlength="72" autocomplete="new-password" placeholder="변경할 경우에만 입력">
+												<button type="button" class="btn btn-outline-secondary" data-admin-password-toggle
+													data-password-target="admin-my-profile-password"
+													aria-controls="admin-my-profile-password" aria-label="새 비밀번호 표시" aria-pressed="false">
+													<i class="ri-eye-line" aria-hidden="true"></i>
+												</button>
+											</div>
+										</div>
+										<div class="internal-profile-field">
+											<label class="form-label" for="admin-my-profile-password-confirm">비밀번호 확인</label>
+											<div class="input-group internal-profile-password-group">
+												<input type="password" class="form-control" id="admin-my-profile-password-confirm"
+													maxlength="72" autocomplete="new-password" placeholder="새 비밀번호 다시 입력">
+												<button type="button" class="btn btn-outline-secondary" data-admin-password-toggle
+													data-password-target="admin-my-profile-password-confirm"
+													aria-controls="admin-my-profile-password-confirm" aria-label="비밀번호 확인 표시" aria-pressed="false">
+													<i class="ri-eye-line" aria-hidden="true"></i>
+												</button>
+											</div>
+										</div>
+									</div>
+									<p class="internal-profile-password-note" id="admin-my-profile-password-help">
+										<i class="ri-shield-check-line" aria-hidden="true"></i>
+										기존 비밀번호는 화면에 표시되지 않으며, 새 비밀번호를 입력한 경우에만 변경됩니다.
+									</p>
+								</section>
+							</fieldset>
+						</form>
+					</div>
+
+					<div class="modal-footer internal-profile-footer">
+						<p><i class="ri-information-line" aria-hidden="true"></i> 소속·권한·팀 카테고리·담당구역은 변경되지 않습니다.</p>
+						<div class="internal-profile-actions">
+							<button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button>
+							<button type="submit" class="btn btn-primary" id="admin-my-profile-save-btn"
+								form="admin-my-profile-form" disabled>
+								<i class="ri-save-line me-1" aria-hidden="true"></i>변경사항 저장
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="removeNotificationModal" class="modal fade zoomIn" tabindex="-1" aria-hidden="true">
+			<div class="modal-dialog modal-dialog-centered">
+				<div class="modal-content">
+					<div class="modal-header">
+						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"
+							id="NotificationModalbtn-close"></button>
+					</div>
+					<div class="modal-body">
+						<div class="mt-2 text-center">
+							<lord-icon src="https://cdn.lordicon.com/gsqxdxog.json" trigger="loop"
+								colors="primary:#495057,secondary:#f06548" style="width:100px;height:100px"></lord-icon>
+							<div class="mt-4 pt-2 fs-15 mx-4 mx-sm-5">
+								<h4 class="fw-bold">업무 리스트 삭제</h4>
+								<p class="text-muted mx-4 mb-0">해당 알림을 삭제 하시겠습니까?</p>
+							</div>
+						</div>
+						<div class="d-flex gap-2 justify-content-center mt-4 mb-2">
+							<button type="button" class="btn w-sm btn-light" data-bs-dismiss="modal">닫기</button>
+							<button type="button" class="btn w-sm btn-danger" id="delete-notification">삭제</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="modal fade order-notification-modal" id="order-notification-center-modal"
+			tabindex="-1" aria-labelledby="order-notification-center-title" aria-hidden="true"
+			sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')">
+			<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+				<div class="modal-content">
+					<div class="modal-header">
+						<div>
+							<h5 class="modal-title" id="order-notification-center-title">
+								<i class="bx bx-bell me-1"></i> 업무 알림
+							</h5>
+							<p class="text-muted mb-0 mt-1 fs-12" id="order-notification-center-description">발주 및 AS 업무 변경 알림을 확인합니다.</p>
+						</div>
+						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+					</div>
+					<div class="modal-body">
+						<span id="order-notification-management-mode" class="d-none"
+							sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT')"
+							th:if="${#authentication.principal.member.role.name() == 'ADMIN' or (#authentication.principal.member.role.name() == 'MANAGEMENT' and #authentication.principal.teamName == '관리팀')}"
+							aria-hidden="true"></span>
+						<span id="order-notification-current-user" class="d-none" aria-hidden="true"
+							th:data-username="${#authentication.name}"
+							th:data-team-id="${#authentication.principal.member.team != null ? #authentication.principal.member.team.id : ''}"
+							th:data-team-name="${#authentication.principal.member.team != null ? #authentication.principal.member.team.name : ''}"></span>
+						<div class="order-notification-tabs order-notification-tabs-management" role="tablist"
+							sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT')"
+							th:if="${#authentication.principal.member.role.name() == 'ADMIN' or (#authentication.principal.member.role.name() == 'MANAGEMENT' and #authentication.principal.teamName == '관리팀')}">
+							<button type="button" class="order-notification-tab active" data-order-notification-filter="PRODUCTION">
+								생산팀 <span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab" data-order-notification-filter="DELIVERY">
+								배송팀 <span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab" data-order-notification-filter="DISPATCH">
+								출고팀 <span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab" data-order-notification-filter="EMERGENCY">
+								긴급 <span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab" data-order-notification-filter="AS"
+								th:if="${#authentication.name == 'manager_02' or #authentication.name == 'admin'}">
+								AS <span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab order-notification-tab-important" data-order-notification-filter="IMPORTANT">
+								중요알림 <span class="order-notification-tab-count">0</span>
+							</button>
+						</div>
+
+						<div class="order-notification-tabs order-notification-tabs-team" role="tablist"
+							sec:authorize="hasAnyAuthority('ROLE_INTERNAL_EMPLOYEE','ROLE_MANAGEMENT')"
+							th:if="${#authentication.principal.member.role.name() == 'INTERNAL_EMPLOYEE' or (#authentication.principal.member.role.name() == 'MANAGEMENT' and #authentication.principal.teamName != '관리팀')}">
+							<button type="button" class="order-notification-tab active" data-order-notification-filter="ALL">
+								<span th:text="${#authentication.principal.member.team != null and #authentication.principal.member.team.id == 4 ? '내 AS 알림' : '전체'}">전체</span>
+								<span class="order-notification-tab-count">0</span>
+							</button>
+							<button type="button" class="order-notification-tab order-notification-tab-important" data-order-notification-filter="IMPORTANT">
+								<span th:text="${#authentication.principal.member.team != null and #authentication.principal.member.team.id == 4 ? '긴급요청' : '중요알림'}">중요알림</span>
+								<span class="order-notification-tab-count">0</span>
+							</button>
+						</div>
+						<div id="order-notification-new-arrival" class="order-notification-new-arrival d-none" aria-live="polite"></div>
+						<div id="order-notification-list" class="order-notification-list"></div>
+						<div id="order-notification-load-more-wrap" class="order-notification-load-more-wrap d-none">
+							<button type="button" class="btn btn-sm btn-outline-primary" id="order-notification-load-more-btn">
+								<i class="ri-arrow-down-line me-1"></i>30개 더보기
+							</button>
+						</div>
+					</div>
+					<div class="modal-footer order-notification-footer">
+						<button type="button" class="btn btn-outline-primary" id="order-notification-refresh-btn">
+							<i class="ri-refresh-line me-1"></i>새로고침
+						</button>
+						<button type="button" class="btn btn-primary" id="order-notification-read-all-btn">
+							<i class="ri-check-double-line me-1"></i>현재 표시 알림 일괄확인
+						</button>
+						<button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div id="order-important-notification-overlay" class="order-important-notification-overlay d-none" hidden
+			role="dialog" aria-modal="true" aria-labelledby="order-important-notification-title" aria-hidden="true"
+			sec:authorize="hasAnyAuthority('ROLE_ADMIN','ROLE_MANAGEMENT','ROLE_INTERNAL_EMPLOYEE')">
+			<div class="order-important-notification-panel" role="document">
+				<div class="order-important-notification-header">
+					<div class="order-important-notification-icon" aria-hidden="true">!</div>
+					<div class="order-important-notification-heading">
+						<div class="order-important-notification-eyebrow">IMPORTANT WORK NOTICE</div>
+						<h2 id="order-important-notification-title">중요 업무 알림을 확인해 주세요.</h2>
+						<p>업무에 영향이 있는 중요알림입니다. 아래 내용을 확인한 뒤 <strong>확인</strong> 버튼을 눌러야 화면을 다시 사용할 수 있습니다.</p>
+					</div>
+				</div>
+				<div class="order-important-notification-summary">
+					<span>현재 확인 필요 <strong id="order-important-notification-count">0</strong>건</span>
+					<span id="order-important-notification-more" class="d-none">확인 후 다음 중요알림을 계속 표시합니다.</span>
+				</div>
+				<div id="order-important-notification-list" class="order-important-notification-list" aria-live="assertive"></div>
+				<div id="order-important-notification-error" class="order-important-notification-error d-none" role="alert"></div>
+				<div class="order-important-notification-footer">
+					<p><i class="ri-information-line me-1"></i>이 확인은 강제 팝업만 닫습니다. 종 모양 알림의 <strong>중요알림</strong>은 별도로 읽음 처리하기 전까지 유지됩니다.</p>
+					<button type="button" class="btn btn-danger" id="order-important-notification-confirm-btn">
+						<i class="ri-check-double-line me-1"></i>위 중요알림 모두 확인
+					</button>
+				</div>
+			</div>
+		</div>
+	</th:block>
+
+	<div class="app-menu navbar-menu" th:fragment="autoAdminSideMenu">
+		<div class="navbar-brand-box">
+			<a href="/common/main" class="logo logo-dark">
+				<span class="logo-sm">
+					HiddenBath
+				</span>
+				<span class="logo-lg">
+					HiddenBath
+				</span>
+			</a>
+
+			<a href="/common/main" class="logo logo-light">
+				<span class="logo-sm">
+					HiddenBath
+				</span>
+				<span class="logo-lg">
+					HiddenBath
+				</span>
+			</a>
+
+			<button type="button" class="btn btn-sm p-0 fs-20 header-item float-end btn-vertical-sm-hover"
+				id="vertical-hover">
+				<i class="ri-record-circle-line"></i>
+			</button>
+		</div>
+
+		<div id="scrollbar">
+			<div class="container-fluid">
+				<div id="two-column-menu"></div>
+
+				<ul class="navbar-nav" id="navbar-nav"
+					th:with="
+						memberRole=${#authentication.principal.member.role.name()},
+						teamName=${#authentication.principal.teamName != null ? #authentication.principal.teamName : ''},
+						isAdmin=${memberRole == 'ADMIN'},
+						isManagement=${memberRole == 'MANAGEMENT'},
+						isManagementTeam=${teamName == '관리팀'},
+						canUseManagementPages=${isAdmin or (isManagement and isManagementTeam)},
+						isTeamRole=${memberRole == 'MANAGEMENT' or memberRole == 'INTERNAL_EMPLOYEE'}">
+
+					<li class="menu-title">
+						<span data-key="t-menu">MENU</span>
+					</li>
+
+					<li class="nav-item" th:if="${canUseManagementPages}">
+						<a class="nav-link menu-link" href="#sidebarDashboards" data-bs-toggle="collapse" role="button"
+							aria-expanded="false" aria-controls="sidebarDashboards">
+							<i class="ri-dashboard-2-line"></i>
+							<span data-key="t-dashboards">Dashboards</span>
+						</a>
+
+						<div class="collapse menu-dropdown" id="sidebarDashboards">
+							<ul class="nav nav-sm flex-column">
+								<li class="nav-item">
+									<a href="/common/main" class="nav-link" data-key="t-home">
+										홈
+									</a>
+								</li>
+
+								<li class="nav-item">
+									<a href="#sidebarMemberManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarMemberManager"
+										data-key="t-membermanager">
+										직원관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarMemberManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/employeeList" class="nav-link"
+													data-key="t-memberlist">
+													직원리스트
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/management/employeeInsertForm" class="nav-link"
+													data-key="t-memberadd">
+													직원등록
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item">
+									<a href="#sidebarAgencyManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarAgencyManager"
+										data-key="t-agencymanager">
+										대리점관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarAgencyManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/clientList" class="nav-link"
+													data-key="t-agencylist">
+													대리점리스트
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+							</ul>
+						</div>
+					</li>
+
+					<li class="nav-item" th:if="${isAdmin}">
+							<a class="nav-link menu-link" href="#pm-sidebar-product-master" data-bs-toggle="collapse"
+								role="button" aria-expanded="false" aria-controls="pm-sidebar-product-master">
+							<i class="ri-archive-drawer-line"></i>
+								<span>제품관리</span>
+						</a>
+
+							<div class="collapse menu-dropdown" id="pm-sidebar-product-master">
+							<ul class="nav nav-sm flex-column">
+								<li class="nav-item">
+									<a href="/admin/product-master/groups" class="nav-link">
+										코드 그룹 관리
+									</a>
+								</li>
+								<li class="nav-item">
+									<a href="/admin/product-master/products/new" class="nav-link">
+										제품 등록
+									</a>
+								</li>
+									<li class="nav-item">
+										<a href="/admin/product-master/products" class="nav-link">
+											규격 제품 관리
+										</a>
+									</li>
+									<li class="nav-item"><a href="/admin/product-master/subcategories" class="nav-link">중분류 관리</a></li>
+                                    <li class="nav-item"><a href="/admin/product-master/non-standard" class="nav-link">비규격 제품 관리</a></li>
+							</ul>
+						</div>
+					</li>
+
+                    <li class="nav-item" th:if="${canUseManagementPages and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
+                        <a class="nav-link menu-link" href="#orderV2Manager" data-bs-toggle="collapse" role="button"
+                           aria-expanded="false" aria-controls="orderV2Manager">
+                            <i class="ri-file-list-3-line"></i><span>발주관리 V2</span>
+                        </a>
+                        <div class="collapse menu-dropdown" id="orderV2Manager">
+                            <ul class="nav nav-sm flex-column">
+                                <li class="nav-item"><a href="/management/v2/nonStandardTaskList" class="nav-link">발주관리</a></li>
+                                <li class="nav-item"><a href="/management/v2/productOrderAdd" class="nav-link">발주등록</a></li>
+                                <li class="nav-item"><a href="/management/v2/order-excel-upload" class="nav-link">발주엑셀등록</a></li>
+                                <li class="nav-item"><a href="/management/v2/accounts" class="nav-link">입금 · 발주 정산</a></li>
+                                <li class="nav-item"><a href="/management/v2/returns" class="nav-link">반품 신청 관리</a></li>
+                            </ul>
+                        </div>
+                    </li>
+                    <li class="nav-item" th:if="${isTeamRole and teamName == '생산팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
+                        <a class="nav-link menu-link" href="#orderV2Production" data-bs-toggle="collapse" role="button"
+                           aria-expanded="false" aria-controls="orderV2Production">
+                            <i class="ri-file-list-3-line"></i><span>생산팀 V2</span>
+                        </a>
+                        <div class="collapse menu-dropdown" id="orderV2Production">
+                            <ul class="nav nav-sm flex-column">
+                                <li class="nav-item"><a href="/team/v2/productionList" class="nav-link">생산관리리스트</a></li>
+                            </ul>
+                        </div>
+                    </li>
+                    <li class="nav-item" th:if="${isTeamRole and teamName == '출고팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
+                        <a class="nav-link menu-link" href="#orderV2Dispatch" data-bs-toggle="collapse" role="button"
+                           aria-expanded="false" aria-controls="orderV2Dispatch">
+                            <i class="ri-file-list-3-line"></i><span>출고팀 V2</span>
+                        </a>
+                        <div class="collapse menu-dropdown" id="orderV2Dispatch">
+                            <ul class="nav nav-sm flex-column">
+                                <li class="nav-item"><a href="/team/v2/dispatchList" class="nav-link">출고관리</a></li>
+                            </ul>
+                        </div>
+                    </li>
+                    <li class="nav-item" th:if="${isTeamRole and teamName == '배송팀' and @environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true')}">
+                        <a class="nav-link menu-link" href="#orderV2Delivery" data-bs-toggle="collapse" role="button"
+                           aria-expanded="false" aria-controls="orderV2Delivery">
+                            <i class="ri-file-list-3-line"></i><span>배송팀 V2</span>
+                        </a>
+                        <div class="collapse menu-dropdown" id="orderV2Delivery">
+                            <ul class="nav nav-sm flex-column">
+                                <li class="nav-item"><a href="/team/v2/deliveryList" class="nav-link">배송 리스트</a></li>
+                                <li class="nav-item"><a href="/team/v2/deliveryRoute" class="nav-link">업체별 오늘 배송</a></li>
+                                <li class="nav-item"><a href="/team/v2/deliveryManager" class="nav-link">배송 관리</a></li>
+                            </ul>
+                        </div>
+                    </li>
+					<li class="nav-item">
+						<a class="nav-link menu-link" href="#sidebarTask" data-bs-toggle="collapse" role="button"
+							aria-expanded="false" aria-controls="sidebarTask">
+							<i class="ri-apps-2-line"></i>
+							<span data-key="t-apps">TASK</span>
+						</a>
+
+						<div class="collapse menu-dropdown" id="sidebarTask">
+							<ul class="nav nav-sm flex-column">
+
+								<li class="nav-item" th:if="${canUseManagementPages}">
+									<a href="#sidebarOrderManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarOrderManager"
+										data-key="t-ordermanager">
+										발주관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarOrderManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/nonStandardTaskList" class="nav-link"
+													data-key="t-dumpmanager">
+													발주관리
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/management/productOrderAdd" class="nav-link"
+													data-key="t-dumpmanager">
+													발주등록
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/management/order-excel-upload" class="nav-link"
+													data-key="t-dumpmanager">
+													발주엑셀등록
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item" th:if="${canUseManagementPages}">
+									<a href="#sidebarAdminAsManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarAdminAsManager"
+										data-key="t-ordermanager">
+										AS관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarAdminAsManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/asList" class="nav-link" data-key="t-orderadd">
+													AS 관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item" th:if="${canUseManagementPages}">
+									<a href="#sidebarAdminDeliveryManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarAdminDeliveryManager"
+										data-key="t-ordermanager">
+										배송관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarAdminDeliveryManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/deliveryList" class="nav-link"
+													data-key="t-orderadd">
+													배송 관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item" th:if="${canUseManagementPages}">
+									<a href="#sidebarAdminProductionManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false"
+										aria-controls="sidebarAdminProductionManager" data-key="t-ordermanager">
+										생산관리
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarAdminProductionManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/management/productionList" class="nav-link"
+													data-key="t-orderadd">
+													생산관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item"
+								th:if="${isTeamRole and teamName == '배송팀'}">
+									<a href="#sidebarDeliveryTaskManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarDeliveryTaskManager"
+										data-key="t-membertaskmanager">
+										배송팀
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarDeliveryTaskManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/team/deliveryList" class="nav-link" data-key="t-salesteam">
+													배송 리스트
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/team/deliveryRoute" class="nav-link" data-key="t-salesteam-route">
+													업체별 오늘 배송
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/team/deliveryManager" class="nav-link" data-key="t-salesteam">
+													배송 관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item"
+								th:if="${isTeamRole and teamName == '출고팀'}">
+									<a href="#sidebarDispatchTaskManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarDispatchTaskManager"
+										data-key="t-membertaskmanager">
+										출고팀
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarDispatchTaskManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/team/dispatchList" class="nav-link"
+													data-key="t-dispatch-list">
+													출고관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item"
+								th:if="${isTeamRole and teamName == '생산팀'}">
+									<a href="#sidebarProductionTaskManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarProductionTaskManager"
+										data-key="t-membertaskmanager">
+										생산팀
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarProductionTaskManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/team/productionList" class="nav-link" data-key="t-salesteam">
+													생산관리리스트
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+								<li class="nav-item"
+								th:if="${isTeamRole and teamName == 'AS팀'}">
+									<a href="#sidebarASTaskManager" class="nav-link" data-bs-toggle="collapse"
+										role="button" aria-expanded="false" aria-controls="sidebarASTaskManager"
+										data-key="t-membertaskmanager">
+										AS팀
+									</a>
+
+									<div class="collapse menu-dropdown" id="sidebarASTaskManager">
+										<ul class="nav nav-sm flex-column">
+											<li class="nav-item">
+												<a href="/team/asList" class="nav-link" data-key="t-salesteam">
+													AS리스트
+												</a>
+											</li>
+											<li class="nav-item">
+												<a href="/team/asManagement" class="nav-link" data-key="t-salesteam">
+													AS업무관리
+												</a>
+											</li>
+										</ul>
+									</div>
+								</li>
+
+							</ul>
+						</div>
+					</li>
+
+					<li class="nav-item" th:if="${canUseManagementPages}">
+						<a class="nav-link menu-link" href="#sidebarManagement" data-bs-toggle="collapse" role="button"
+							aria-expanded="false" aria-controls="sidebarManagement">
+							<i class="ri-settings-3-line"></i>
+							<span data-key="t-manager">MANAGEMENT</span>
+						</a>
+
+						<div class="collapse menu-dropdown" id="sidebarManagement">
+							<ul class="nav nav-sm flex-column">
+								<li class="nav-item">
+									<a href="/management/popupManager" class="nav-link" data-key="t-manager">
+										팝업관리
+									</a>
+								</li>
+
+								<li class="nav-item" th:if="${isAdmin}">
+									<a href="/analytics" class="nav-link" data-key="t-manager">
+										매출분석
+									</a>
+								</li>
+                                <li class="nav-item" th:if="${isAdmin}"><a href="/as-analytics" class="nav-link" data-key="t-manager">AS 분석</a></li>
+
+								<li class="nav-item">
+									<a href="/admin/process/processMaker" class="nav-link" data-key="t-manager">
+										발주프로세스등록
+									</a>
+								</li>
+
+								<li class="nav-item">
+									<a href="/admin/process/processTest" class="nav-link" data-key="t-manager">
+										발주프로세스실행
+									</a>
+								</li>
+
+								<li class="nav-item" th:if="${isAdmin}">
+									<a href="/admin/order-notification-policy" class="nav-link" data-key="t-manager">
+										발주 로깅알림 관리
+									</a>
+								</li>
+
+								<li class="nav-item" th:if="${isAdmin}">
+									<a href="/admin/as-notification-policy" class="nav-link" data-key="t-manager">
+										AS 로깅알림 관리
+									</a>
+								</li>
+
+								<li class="nav-item" th:if="${isAdmin}">
+									<a href="/admin/notification/test" class="nav-link" data-key="t-manager">
+										카카오톡발송
+									</a>
+								</li>
+							</ul>
+						</div>
+					</li>
+
+                
+
+                <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                    <a class="nav-link menu-link" href="/admin/customer-order-example">
+                        <i class="ri-shopping-bag-3-line"></i><span>고객주문예시</span>
+                    </a>
+                </li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="sidebar-background"></div>
+	</div>
+
+	<th:block th:fragment="autoAdminSetting">
+		<button onclick="topFunction()" class="btn btn-danger btn-icon" id="back-to-top">
+			<i class="ri-arrow-up-line"></i>
+		</button>
+
+		<div id="preloader">
+			<div id="status">
+				<div class="spinner-border text-primary avatar-sm" role="status">
+					<span class="visually-hidden">Loading...</span>
+				</div>
+			</div>
+		</div>
+	</th:block>
+
+	<footer class="footer" th:fragment="autoAdminFooter">
+		<div class="container-fluid">
+			<div class="row">
+				<div class="col-sm-6">
+					<script>document.write(new Date().getFullYear())</script> © HiddenBath.
+				</div>
+				<div class="col-sm-6">
+					<div class="text-sm-end d-none d-sm-block">
+						Design & Develop by HiddenBath
+					</div>
+				</div>
+			</div>
+		</div>
+	</footer>
+
+	<th:block th:fragment="authAdminScript">
+		<script src="/administration/assets/libs/bootstrap/js/bootstrap.bundle.min.js"></script>
+		<script src="/administration/assets/libs/simplebar/simplebar.min.js"></script>
+		<script src="/administration/assets/libs/node-waves/waves.min.js"></script>
+		<script src="/administration/assets/libs/feather-icons/feather.min.js"></script>
+		<script src="/administration/assets/js/pages/plugins/lord-icon-2.1.0.js"></script>
+		<script src="/administration/assets/js/plugins.js"></script>
+		<script src="/administration/assets/libs/apexcharts/apexcharts.min.js"></script>
+		<script src="/administration/assets/libs/jsvectormap/js/jsvectormap.min.js"></script>
+		<script src="/administration/assets/libs/jsvectormap/maps/world-merc.js"></script>
+		<script src="/administration/assets/libs/swiper/swiper-bundle.min.js"></script>
+		<script src="/administration/assets/js/pages/dashboard-ecommerce.init.js"></script>
+		<script src="/administration/assets/libs/list.js/list.min.js"></script>
+		<script src="/administration/assets/libs/list.pagination.js/list.pagination.min.js"></script>
+		<script src="/administration/assets/libs/sweetalert2/sweetalert2.min.js"></script>
+		<script src="/administration/assets/js/app.js?v=20261012-drawing-1"></script>
+		<script src="/administration/assets/js/orderNotificationCenter.js?v=20261103-manager-4"></script>
+		<script src="/administration/assets/js/internalProfileModal.js?v=20260903-1"></script>
+	</th:block>
+
+</body>
+
+</html>

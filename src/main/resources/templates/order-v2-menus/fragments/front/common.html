@@ -1,0 +1,383 @@
+<!DOCTYPE HTML>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+
+<head th:fragment="autoHead">
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+	<meta name="viewport"
+		content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" />
+	<title>AUTO TASK</title>
+	<link
+		href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,500,500i,700,700i,900,900i|Source+Sans+Pro:300,300i,400,400i,600,600i,700,700i,900,900i&display=swap"
+		rel="stylesheet">
+	<link rel="apple-touch-icon" sizes="180x180" href="/front/app/icons/icon-192x192.png">
+	<link rel="stylesheet" type="text/css" href="/front/styles/bootstrap.css">
+	<link rel="stylesheet" type="text/css" href="/front/styles/style.css">
+	<link rel="stylesheet" type="text/css" href="/front/fonts/css/fontawesome-all.min.css">
+	<link rel="stylesheet" type="text/css" href="/front/styles/detail.css">
+	<link href='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css' rel='stylesheet' />
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.css" />
+	<script src="https://kit.fontawesome.com/4cf4a6c1f5.js" crossorigin="anonymous"></script>
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
+</head>
+
+<th:block th:fragment="autoLoader">
+	<div id="preloader">
+		<div class="spinner-border color-highlight" role="status"></div>
+	</div>
+</th:block>
+<th:block th:fragment="autoFooterMenu">
+	<div id="footer-bar" class="footer-bar-1">
+		<a href="/index"><i class="fa fa-home"></i><span>홈</span></a>
+		<a href="#" data-menu="bottombar-task"><i class="fa-solid fa-list-check"></i><span>업무관리</span></a>
+		<a href="#" data-menu="bottombar-order"><i class="fa-brands fa-product-hunt"></i><span>발주관리</span></a>
+		<a href="#" data-menu="bottombar-as"><i class="fa-solid fa-screwdriver-wrench"></i><span>AS관리</span></a>
+		<a href="#" data-menu="bottombar-account"><i class="fa-solid fa-id-card"></i><span>계정관리</span></a>
+		<!--<a href="/search"><i class="fa fa-search"></i><span>제품검색</span></a>-->
+	</div>
+</th:block>
+<th:block th:fragment="autoHeaderMenu">
+    <th:block th:if="${@storePreviewAccess.allowed(#authentication?.principal)}">
+        <link rel="stylesheet" href="/front/customer-store/counts.css?v=20261120-purchase-r2">
+        <script src="/front/customer-store/counts.js?v=20261120-purchase-r2" defer></script>
+    </th:block>
+	<div class="header header-demo header-logo-center mb-3">
+		<a href="/index" class="header-logo">HIDDEN BATH</a>
+		<div id="header-icon-4-group">
+			<a class="header-icon header-icon-6 store-count-link" th:if="${@storePreviewAccess.allowed(#authentication?.principal)}"
+                data-store-count="cart" th:attr="data-store-user=${@storePreviewAccess.company(#authentication.principal) + ':' + #authentication.principal.id}"
+                th:href="@{/customer/store-preview(view='cart')}" aria-label="장바구니" title="장바구니">
+                <i class="font-18 fa-solid fa-bag-shopping" aria-hidden="true"></i>
+            </a>
+            <a class="header-icon header-icon-5 store-count-link" th:if="${@storePreviewAccess.allowed(#authentication?.principal)}"
+                data-store-count="interest" th:attr="data-store-user=${@storePreviewAccess.company(#authentication.principal) + ':' + #authentication.principal.id}"
+                th:href="@{/customer/store-preview(view='interest')}" aria-label="관심상품" title="관심상품">
+                <i class="font-18 fa-solid fa-heart" aria-hidden="true"></i>
+            </a>
+            <a class="header-icon header-icon-3 store-count-link" th:if="${@storePreviewAccess.allowed(#authentication?.principal)}"
+                data-store-count="bookmark" th:attr="data-store-user=${@storePreviewAccess.company(#authentication.principal) + ':' + #authentication.principal.id}"
+                th:href="@{/customer/store-preview(view='bookmark')}" aria-label="임시저장" title="임시저장">
+                <i class="font-18 fa-solid fa-bookmark" aria-hidden="true"></i>
+            </a>
+			<a class="header-icon header-icon-4" aria-label="메뉴 열기" data-menu="menu-sidebar-left-4" href="#">
+				<i class="font-18 fas fa-bars"></i>
+			</a>
+		</div>
+	</div>
+</th:block>
+<th:block th:fragment="beforeHeaderMenu">
+	<div class="header header-demo header-logo-center mb-3">
+		<a href="/index" class="header-logo">HIDDEN BATH</a>
+	</div>
+</th:block>
+<th:block th:fragment="autoScript">
+	<script type="text/javascript" src="/front/scripts/bootstrap.min.js"></script>
+	<script type="text/javascript" src="/front/scripts/custom.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+	<script src="/front/scripts/script.js"></script>
+	<script th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" src="/front/cart.js"></script>
+</th:block>
+
+<th:block th:fragment="autoCartScript">
+	<script type="text/javascript" src="/front/scripts/bootstrap.min.js"></script>
+	<script type="text/javascript" src="/front/scripts/nonLoader.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+	<script src="/front/scripts/script.js"></script>
+	<script th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" src="/front/cart.js"></script>
+</th:block>
+<th:block th:fragment="beforeLoginScript">
+	<script type="text/javascript" src="/front/scripts/bootstrap.min.js"></script>
+	<script type="text/javascript" src="/front/scripts/custom.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+	<script src="/front/scripts/script.js"></script>
+</th:block>
+<th:block th:fragment="autoBottomMenu">
+	<div id="bottombar-account" class="menu menu-box-bottom menu-box-detached">
+		<div class="divider divider-margins mb-n2"></div>
+		<div class="content">
+			<div class="list-group list-custom-large">
+				<a href="/customer/memberList" sec:authorize="hasAuthority('ROLE_CUSTOMER_REPRESENTATIVE')">
+					<span>직원리스트</span>
+					<strong>직원에 대한 관리 기능을 제공합니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+				<a href="/customer/myInfo">
+					<span>계정정보</span>
+					<strong>내 계정 정보를 확인할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+			</div>
+		</div>
+	</div>
+	<div id="bottombar-order" class="menu menu-box-bottom menu-box-detached">
+		<div class="divider divider-margins mb-n2"></div>
+		<div class="content">
+			<div class="list-group list-custom-large">
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop}"><i class="fa fa-shopping-bag"></i><span>발주하기 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop?view=cart}"><i class="fa fa-shopping-cart"></i><span>장바구니 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/taskList}">
+                    <i class="fa fa-list-alt font-14 color-blue-dark" aria-hidden="true"></i><span>발주관리 V2</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+				<a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/store-preview}">
+                    <i class="fa fa-shopping-bag font-14 color-green-dark" aria-hidden="true"></i><span>발주하기</span>
+                    <i class="fa fa-angle-right"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="cart" th:href="@{/customer/store-preview(view='cart')}">
+                    <i class="fa-solid fa-bag-shopping font-14 color-green-dark" aria-hidden="true"></i><span>장바구니</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="interest" th:href="@{/customer/store-preview(view='interest')}">
+                    <i class="fa-solid fa-heart font-14 color-green-dark" aria-hidden="true"></i><span>관심상품</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="bookmark" th:href="@{/customer/store-preview(view='bookmark')}">
+                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>임시저장</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                				<!--<a href="/standardOrderProduct">
+					<span>규격 제품발주</span>
+					<strong>내가 원하는 형태의 제품을 주문할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+				<a href="/nonStandardOrderProduct">
+					<span>비규격 제품발주</span>
+					<strong>내가 원하는 형태의 제품을 주문할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>-->
+				<!--<a href="/customer/productMarkList">
+					<span>임시저장</span>
+					<strong>임시저장한 제품을 빠르게 발주할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>-->
+			</div>
+		</div>
+	</div>
+	<div id="bottombar-as" class="menu menu-box-bottom menu-box-detached">
+		<div class="divider divider-margins mb-n2"></div>
+		<div class="content">
+			<div class="list-group list-custom-large">
+				<a href="/customer/asRequest">
+					<span>AS신청</span>
+					<strong>AS를 신청할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+			</div>
+		</div>
+	</div>
+	<div id="bottombar-task" class="menu menu-box-bottom menu-box-detached">
+		<div class="divider divider-margins mb-n2"></div>
+		<div class="content">
+			<div class="list-group list-custom-large">
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop}"><i class="fa fa-shopping-bag"></i><span>발주하기 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop?view=cart}"><i class="fa fa-shopping-cart"></i><span>장바구니 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/taskList}">
+                    <i class="fa fa-list-alt font-14 color-blue-dark" aria-hidden="true"></i><span>발주관리 V2</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+				<a th:href="@{/customer/taskList}">
+					<span>발주 관리</span>
+					<strong>히든바스 AUTO TASK를 통해 진행된 업무 현황을 파악할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+				<a th:href="@{/customer/asList}">
+					<span>AS 관리</span>
+					<strong>히든바스 AUTO TASK를 통해 진행된 업무 현황을 파악할 수 있습니다.</strong>
+					<i class="fa fa-angle-right"></i>
+				</a>
+			</div>
+		</div>
+	</div>
+</th:block>
+<th:block th:fragment="autoSideBar">
+	<div id="menu-sidebar-left-4" class="bg-white menu menu-box-left" data-menu-width="310">
+
+		<div class="divider mb-3"></div>
+
+		<!-- 로그인 사용자 정보 -->
+		<div class="ps-3 pe-3 pt-2 mb-4">
+			<div class="d-flex">
+				<div class="flex-grow-1 align-self-center ps-2">
+					<h1 class="font-20 font-700 mb-0" th:text="${#authentication.principal.name}">
+						회원명
+					</h1>
+
+					<p class="mt-n2 mb-0 font-10 font-400" th:text="${#authentication.principal.company.companyName}">
+						회사명
+					</p>
+				</div>
+			</div>
+		</div>
+
+		<div class="divider divider-margins mb-0"></div>
+
+
+		<!-- ==================================================
+			메인
+		================================================== -->
+		<div class="me-3 ms-3">
+			<div class="list-group list-custom-small list-icon-0">
+
+				<a href="/index">
+					<i class="fa fa-home font-14 color-blue-dark"></i>
+					<span>메인</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+			</div>
+		</div>
+
+
+		<!-- ==================================================
+			업무관리
+		================================================== -->
+		<div class="me-3 ms-3 mt-4 pt-2">
+
+			<span class="text-uppercase font-900 font-11 opacity-30">
+				업무관리
+			</span>
+
+			<div class="list-group list-custom-small list-icon-0">
+
+				<!-- 발주 관리 -->
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop}"><i class="fa fa-shopping-bag"></i><span>발주하기 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/shop?view=cart}"><i class="fa fa-shopping-cart"></i><span>장바구니 V2</span></a>
+				<a th:if="${@environment.getProperty('hiddenauto.order-v2.enabled','false').equalsIgnoreCase('true') and @v2StorePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/v2/taskList}">
+                    <i class="fa fa-list-alt font-14 color-blue-dark" aria-hidden="true"></i><span>발주관리 V2</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+				<a th:href="@{/customer/taskList}">
+					<i class="fa fa-list-check font-14 color-blue-dark"></i>
+					<span>발주 관리</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+				<!-- AS 관리 -->
+				<a th:href="@{/customer/asList}">
+					<i class="fa fa-screwdriver-wrench font-14 color-red-dark"></i>
+					<span>AS 관리</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+			</div>
+		</div>
+
+
+		<!-- ==================================================
+			발주관리
+		================================================== -->
+		<div class="me-3 ms-3 mt-4 pt-2">
+
+			<span class="text-uppercase font-900 font-11 opacity-30">
+				발주관리
+			</span>
+
+			<div class="list-group list-custom-small list-icon-0">
+
+				<a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" th:href="@{/customer/store-preview}">
+                    <i class="fa fa-shopping-bag font-14 color-green-dark" aria-hidden="true"></i><span>발주하기</span>
+                    <i class="fa fa-angle-right"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="cart" th:href="@{/customer/store-preview(view='cart')}">
+                    <i class="fa-solid fa-bag-shopping font-14 color-green-dark" aria-hidden="true"></i><span>장바구니</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="interest" th:href="@{/customer/store-preview(view='interest')}">
+                    <i class="fa-solid fa-heart font-14 color-green-dark" aria-hidden="true"></i><span>관심상품</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                <a th:if="${@storePreviewAccess.allowed(#authentication?.principal)}" class="store-count-menu" data-store-count="bookmark" th:href="@{/customer/store-preview(view='bookmark')}">
+                    <i class="fa-solid fa-bookmark font-14 color-green-dark" aria-hidden="true"></i><span>임시저장</span>
+                    <i class="fa fa-angle-right" aria-hidden="true"></i>
+                </a>
+                <!--
+				<a href="/standardOrderProduct">
+					<i class="fa fa-box font-14 color-green-dark"></i>
+					<span>규격 제품발주</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+				<a href="/nonStandardOrderProduct">
+					<i class="fa fa-ruler-combined font-14 color-orange-dark"></i>
+					<span>비규격 제품발주</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+-->
+				<!--
+				현재 autoFooterMenu에서도 주석 처리되어 있으므로
+				사이드바에서도 활성화하지 않음
+
+				<a href="/customer/productMarkList">
+					<i class="fa fa-star font-14 color-yellow-dark"></i>
+					<span>임시저장</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+				-->
+
+			</div>
+		</div>
+
+
+		<!-- ==================================================
+			AS관리
+		================================================== -->
+		<div class="me-3 ms-3 mt-4 pt-2">
+
+			<span class="text-uppercase font-900 font-11 opacity-30">
+				AS관리
+			</span>
+
+			<div class="list-group list-custom-small list-icon-0">
+
+				<a href="/customer/asRequest">
+					<i class="fa fa-wrench font-14 color-green-dark"></i>
+					<span>AS 접수</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+			</div>
+		</div>
+
+
+		<!-- ==================================================
+			계정관리
+		================================================== -->
+		<div class="me-3 ms-3 mt-4 pt-2">
+
+			<span class="text-uppercase font-900 font-11 opacity-30">
+				계정관리
+			</span>
+
+			<div class="list-group list-custom-small list-icon-0">
+
+				<!-- 내 계정 -->
+				<a href="/customer/myInfo">
+					<i class="fa fa-user-circle font-14 color-blue-dark"></i>
+					<span>계정정보</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+				<!-- 대표 계정만 직원관리 노출 -->
+				<a href="/customer/memberList" sec:authorize="hasAuthority('ROLE_CUSTOMER_REPRESENTATIVE')">
+					<i class="fa fa-users font-14 color-green-dark"></i>
+					<span>직원관리</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+				<!-- 로그아웃 -->
+				<a href="/logout" class="border-0">
+					<i class="fa fa-sign-out-alt font-14 color-red-dark"></i>
+					<span>로그아웃</span>
+					<i class="fa fa-angle-right"></i>
+				</a>
+
+			</div>
+		</div>
+
+	</div>
+</th:block>
+
+<th:block th:fragment="autoFooter">
+	<div class="footer">
+		<p class="footer-copyright">Copyright &copy; Enabled <span id="copyright-year"></span>. All Rights Reserved.</p>
+	</div>
+</th:block>

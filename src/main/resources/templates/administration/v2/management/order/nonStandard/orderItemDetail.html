@@ -1,0 +1,78 @@
+<!-- taskList.html -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+<link rel="stylesheet" href="/administration/assets/order-v2/css/page/taskListConsole.css?v=20261104-manager-9">
+<link rel="stylesheet" href="/administration/assets/order-v2/css/page/taskListCompanyEditor.css?v=20261121-3">
+	<div id="admin-task-list-second-loading-overlay" class="admin-task-list-second-loading-overlay is-active"
+		aria-hidden="false">
+		<div class="admin-task-list-second-loading-box">
+			<div class="admin-task-list-second-loading-title">데이터를 불러오는 중입니다.</div>
+			<div class="admin-task-list-second-loading-desc" id="admin-task-list-second-loading-message">
+				잠시만 기다려 주세요.
+			</div>
+			<div class="admin-task-list-second-progress">
+				<div class="admin-task-list-second-progress-bar"></div>
+			</div>
+		</div>
+	</div>
+	<div id="layout-wrapper">
+		<header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+		<div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+		<div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid admin-task-list-second-page">
+                    <a class="btn btn-light mb-3" th:href="@{/management/v2/nonStandardTaskList}">발주 목록</a>
+                    <table class="table w-100"><tbody>
+                        <th:block th:replace="~{administration/v2/management/order/nonStandard/taskListOrderDetailFragment :: orderDetailRow(${row})}"></th:block>
+                    </tbody></table>
+                </div>
+            </div>
+            <footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+        </div>
+    </div>
+    <div id="admin-task-list-second-picker-modal" class="admin-task-list-second-picker-modal" aria-hidden="true">
+		<div class="admin-task-list-second-picker-overlay"></div>
+		<div class="admin-task-list-second-picker-dialog" role="dialog" aria-modal="true">
+			<div class="admin-task-list-second-picker-head">
+				<div>
+					<h5 id="admin-task-list-second-picker-title">검색</h5>
+					<p id="admin-task-list-second-picker-desc">등록된 항목 중 하나를 선택해 주세요.</p>
+				</div>
+				<button type="button" class="admin-task-list-second-picker-close-btn" aria-label="닫기">×</button>
+			</div>
+
+			<div class="admin-task-list-second-picker-search">
+				<input type="text" class="form-control" id="admin-task-list-second-picker-keyword"
+					placeholder="검색어를 입력하세요.">
+			</div>
+
+			<div id="admin-task-list-second-picker-list" class="admin-task-list-second-picker-list"></div>
+		</div>
+	</div>
+
+	<script id="admin-task-list-second-daum-postcode-script" src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+
+	<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+	<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+	<script th:if="${message != null}" th:inline="javascript">
+		document.addEventListener("DOMContentLoaded", function () {
+			const message = /*[[${message}]]*/ "";
+			alert(message);
+		});
+	</script>
+	<script src="/administration/assets/order-v2/js/page/taskList.js?v=20261104-manager-9"></script>
+	<script src="/administration/assets/order-v2/js/page/taskListOrderEditExtension.js?v=20261123-company-points"></script>
+
+
+
+</body>
+
+</html>

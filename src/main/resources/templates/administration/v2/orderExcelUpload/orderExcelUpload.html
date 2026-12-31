@@ -1,0 +1,171 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+      data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+
+<div id="layout-wrapper">
+    <header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+    <div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+    <div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+    <div class="vertical-overlay"></div>
+
+    <div class="main-content">
+        <div class="page-content">
+            <div class="container-fluid order-excel-upload-page">
+
+                <div class="row">
+                    <div class="col-12">
+                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
+                            <h4 class="mb-sm-0">엑셀 발주 대량 등록</h4>
+                            <div class="page-title-right">
+                                <ol class="breadcrumb m-0">
+                                    <li class="breadcrumb-item"><a href="javascript:void(0);">제품발주</a></li>
+                                    <li class="breadcrumb-item active">엑셀 대량 등록</li>
+                                </ol>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-12">
+                        <div class="card order-excel-upload-card">
+                            <div class="card-header d-flex flex-column flex-lg-row justify-content-between gap-3">
+                                <div>
+                                    <h5 class="card-title mb-1">1. 엑셀 업로드</h5>
+                                    <p class="text-muted mb-0">
+                                        업로드 후 바로 저장하지 않고, 아래 미리보기 표에서 수정한 뒤 최종 저장합니다.
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <form id="order-excel-upload-form" class="row g-3 align-items-end">
+                                    <div class="col-12 col-xl-4">
+                                        <label for="order-excel-file" class="form-label">엑셀 파일</label>
+                                        <input type="file" id="order-excel-file" class="form-control" accept=".xlsx,.xls" required>
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <label for="order-excel-direct-method" class="form-label">주소 행 없는 묶음 기본 배송수단</label>
+                                        <select id="order-excel-direct-method" class="form-select">
+                                            <option value="">DB에서 직배송 자동 선택</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <label for="order-excel-site-method" class="form-label">주소 행 있는 묶음 기본 배송수단</label>
+                                        <select id="order-excel-site-method" class="form-select">
+                                            <option value="">DB에서 현장배송 자동 선택</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-xl-2 d-grid">
+                                        <button type="submit" id="order-excel-preview-btn" class="btn btn-primary">
+                                            미리보기 생성
+                                        </button>
+                                    </div>
+                                </form>
+
+                                <div class="order-excel-upload-help mt-3">
+                                    <strong>지원 양식</strong>
+                                    <span>기존 19열과 신규 20열을 제목으로 자동 구분합니다. 신규 양식은 C열 Company 거래처명 옆 D열에 사업자번호로 매칭한 지역 포함 거래처명을 표시합니다. D열은 참고용이며, 업체 등록에는 C열 거래처명과 T열 사업자번호를 사용합니다. D열 제목 ‘거래처명(지역 포함)’을 유지해 주세요.</span>
+                                    <strong>배송수단 규칙</strong>
+                                    <span>기존 19열 J / 신규 20열 K열 규칙: 이름=직배송 담당자, ㅇ=현장배송, ㅎ=화물, ㅂ=방문, ㄷ=택배, ㅅ=미배송입니다. 배송 담당자 열의 값은 초기 배송수단을 결정하며, 미리보기에서 DB에 등록된 다른 배송수단으로 변경할 수 있습니다. V2는 모든 품목을 고객 발주 상태로 등록합니다. 배송 담당자는 결제 조건을 확인하고 발주를 승인할 때 배정합니다. 기본/현장 배송지는 주소검색 또는 등록주소지검색 후 우편번호·도/시·시/군·구/군·주소 필수값을 검증하며, 검증되지 않은 주소는 최종 저장할 수 없습니다. 품목명에 주소·운임비·포장비가 있으면 같은 배송 블록에 적용되고, 주소 또는 최초 배송수단이 달라지면 별도 Task로 생성됩니다. 반품·회수용 음수 수량 등록은 기존 엑셀 등록 화면을 이용해 주세요. 기타 품목은 욕실용품으로, 기타 중 판재는 상부장으로 분류됩니다. 욕실용품은 승인 이후에만 생산 단계를 생략합니다. 엑셀 대분류가 상부장·플랩장 등으로 명시된 경우에는 품목명에 판재가 있어도 엑셀 분류를 그대로 사용합니다. 거울 대분류 중 품목명에 LED가 포함된 품목은 LED거울 대분류로 자동 분류됩니다. 기존 19열 S / 신규 20열 T열 사업자등록번호는 하이픈을 제거한 숫자 10자리로 업체를 조회합니다. 주문 이미지는 jpg, jpeg, jfif, png, gif, webp, bmp 형식만 가능하며 각 이미지 영역과 저장 버튼 옆에 표시되는 파일당/전체 최대 용량 이하로 첨부해 주세요. 최대 용량은 서버 YML 설정값을 화면에서 자동으로 불러옵니다.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <div id="order-excel-message" class="alert d-none mb-0"></div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="card order-excel-upload-card">
+                            <div class="card-header d-flex flex-column flex-lg-row justify-content-between gap-3">
+                                <div>
+                                    <h5 class="card-title mb-1">2. 저장 전 미리보기 / 수정</h5>
+                                    <p class="text-muted mb-0">
+                                        엑셀처럼 셀을 직접 수정하거나 셀렉트로 값을 선택한 뒤 저장해 주세요.
+                                    </p>
+                                </div>
+                                <div class="order-excel-summary" id="order-excel-preview-summary">
+                                    미리보기 없음
+                                </div>
+                            </div>
+                            <div class="card-body p-0">
+                                <div id="order-excel-empty" class="order-excel-empty">
+                                    <div class="order-excel-empty-icon"><i class="ri-file-excel-2-line"></i></div>
+                                    <h6>아직 업로드된 엑셀이 없습니다.</h6>
+                                    <p class="text-muted mb-0">엑셀 파일을 선택한 뒤 미리보기를 생성해 주세요.</p>
+                                </div>
+                                <div id="order-excel-preview-wrap" class="order-excel-preview-wrap d-none"></div>
+                            </div>
+                            <div class="card-footer order-excel-footer d-none" id="order-excel-footer">
+                                <div>
+                                    <span id="order-excel-footer-summary" class="text-muted">저장 대기 중</span>
+                                </div>
+                                <div class="d-flex gap-2 align-items-center order-excel-footer-actions">
+                                    <button type="button" id="order-excel-collapse-all" class="btn btn-outline-secondary">전체 접기</button>
+                                    <button type="button" id="order-excel-expand-all" class="btn btn-outline-secondary">전체 펼치기</button>
+                                    <span id="order-excel-image-size-summary" class="order-excel-image-size-summary" title="서버 설정을 불러오는 중입니다.">이미지 0개 · 0 B / 최대용량 확인 중</span>
+                                    <button type="button" id="order-excel-save-btn" class="btn btn-success">수정 내용 저장</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <datalist id="order-excel-manager-list"></datalist>
+                <datalist id="order-excel-delivery-handler-list"></datalist>
+            </div>
+        </div>
+
+        <footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+    </div>
+</div>
+
+<div class="modal fade" id="order-excel-company-address-modal" tabindex="-1" aria-labelledby="order-excel-company-address-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="order-excel-company-address-modal-title">등록주소지 선택</h5>
+                    <p class="text-muted small mb-0 mt-1">업체 기본주소와 추가 배송지 중 하나를 현재 배송주소에 적용합니다.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+            </div>
+            <div class="modal-body">
+                <div id="order-excel-company-address-loading" class="order-excel-company-address-loading">
+                    <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></div>
+                    <span>등록주소지를 불러오는 중입니다.</span>
+                </div>
+                <div id="order-excel-company-address-empty" class="alert alert-warning d-none mb-0"></div>
+                <div id="order-excel-company-address-list" class="order-excel-company-address-list"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="order-excel-loading-overlay" class="order-excel-loading-overlay d-none" aria-hidden="true" aria-live="polite" aria-busy="true">
+    <div class="order-excel-loading-box" role="status">
+        <div class="spinner-border text-primary order-excel-loading-spinner" aria-hidden="true"></div>
+        <div id="order-excel-loading-title" class="order-excel-loading-title">작업 처리 중입니다.</div>
+        <div id="order-excel-loading-desc" class="order-excel-loading-desc">작업이 완전히 끝날 때까지 화면을 닫지 말아 주세요.</div>
+        <div class="progress order-excel-loading-progress" aria-hidden="true">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+        </div>
+    </div>
+</div>
+
+<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+<link rel="stylesheet" href="/administration/assets/order-v2/css/page/orderExcelUpload/orderExcelUpload.css?v=20260805-stackoverflow-capacity-fix">
+<script src="//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+<script src="/administration/assets/order-v2/js/page/orderExcelUpload/orderExcelUpload.js?v=20261103-improvements-1"></script>
+</body>
+</html>

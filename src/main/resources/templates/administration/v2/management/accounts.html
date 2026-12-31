@@ -1,0 +1,92 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="fragments/administration/orderV2 :: autoAdminHead"></head>
+
+<body class="twocolumn-panel">
+
+
+	<div id="layout-wrapper" class="admin-task-detail-page">
+		<header th:replace="fragments/administration/common :: autoAdminHeader"></header>
+
+		<div th:replace="fragments/administration/common :: autoAdminModal"></div>
+		<div th:replace="fragments/administration/common :: autoAdminSideMenu"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid">
+					
+<style>
+.hb-ledger{max-width:1360px;margin:auto;color:#1b3347}.hb-ledger section{background:var(--vz-card-bg,#fff);padding:20px;margin:16px 0;border-radius:12px;border:1px solid #dce4eb}
+.hb-ledger form,.hb-links{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.hb-ledger input:not([type=checkbox]),.hb-ledger select{border:1px solid #bccad7;padding:8px;border-radius:6px;max-width:100%}
+.hb-ledger button,.hb-links a{background:#17547a;color:white;padding:9px 14px;border:0;border-radius:7px}
+.hb-links a{color:#12476a;background:#edf4fa}.hb-ledger .hb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:16px}
+.hb-kpis div{background:#f0f5f9;padding:12px;border-radius:9px}.hb-kpis b{display:block;font-size:18px}
+.hb-ledger td,.hb-ledger th{white-space:nowrap;padding:10px}.hb-ledger .hb-warn{background:#a13928}
+</style>
+<div class="hb-ledger">
+<h3>입금 · 발주 정산</h3>
+<p>V2 접수분만 집계합니다. 등록하지 않은 업체는 선불입니다. 거래 조건을 변경하면 이후 접수분부터 적용됩니다.</p>
+<div class="alert alert-warning" th:if="${mismatches!=null and !mismatches.isEmpty()}">
+<strong>발주와 정산 상태를 확인해 주세요.</strong>
+<p>최근 불일치 내역을 최대 30건 표시합니다. 기존 화면에서 처리한 내역은 자동으로 정산되지 않습니다.</p>
+<div th:each="x:${mismatches}"><a th:href="@{/management/v2/accounts(company=${x.company_id},task=${x.task_id})}"
+th:text="|거래처 #${x.company_id} · Task #${x.task_id} · 발주 #${x.order_id} · ${x.reason}|"></a></div></div>
+<div class="alert alert-success" th:if="${message}" th:text="${message}"></div>
+<div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
+<section>
+<form><input name="search" placeholder="업체명 검색" aria-label="업체명"><button>검색</button></form>
+<form class="mt-2"><select name="company" required aria-label="거래처"><option value="">거래처 선택</option>
+<option th:each="c:${companies}" th:value="${c.id}" th:text="|${c.name} (#${c.id})|"></option></select><button>거래처 조회</button></form>
+<details class="mt-3" th:open="${co==null}"><summary>최근 접수</summary><div class="hb-links mt-2"><a th:each="r:${recent}" th:href="@{/management/v2/accounts(company=${r.company_id},task=${r.task_id})}" th:text="|${r.name} · #${r.task_id}|"></a></div></details>
+</section>
+<th:block th:if="${co!=null}">
+<section><h4 th:text="|${co.name} · 거래처 #${co.id}|"></h4>
+<form method="post"><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}">
+<select name="kind" aria-label="거래 구분"><option value="PRE" th:selected="${co.terms=='PRE'}">선불</option><option value="POST" th:selected="${co.terms=='POST'}">후불</option></select>
+<select name="cycle" aria-label="정산 주기"><option value="DAY" th:selected="${co.freq=='DAY'}">일별</option><option value="WEEK" th:selected="${co.freq=='WEEK'}">주별</option><option value="MONTH" th:selected="${co.freq=='MONTH'}">월별</option></select>
+<button name="action" value="terms">거래 조건 저장</button></form>
+<hr><form><input type="hidden" name="company" th:value="${co.id}"><input type="date" name="date" th:value="${first}" required>
+<select name="period" aria-label="조회 기간"><option value="DAY" th:selected="${period=='DAY'}">일별</option><option value="WEEK" th:selected="${period=='WEEK'}">주별</option><option value="MONTH" th:selected="${period=='MONTH'}">월별</option></select><button>조회</button>
+<span th:text="|${first} ~ ${last} · 원|"></span></form>
+<div class="hb-kpis"><div>전잔액<b th:text="${prev}"></b></div><div>확정 매출<b th:text="${totals.sales}"></b></div><div>입금<b th:text="${totals.deposits}"></b></div><div>기초등록·환불<b th:text="${totals.other}"></b></div><div>기말 잔액<b th:text="${balance}"></b></div><div>미수금<b th:text="${debt}"></b></div><div>선수금<b th:text="${credit}"></b></div><div>확정 후 미완료<b th:text="${expected}"></b></div></div>
+</section>
+<section><h4>발주 묶음</h4><form><input type="hidden" name="company" th:value="${co.id}"><input type="number" min="1" name="task" th:value="${tid}" placeholder="현재 Task 번호" required><button>조회</button></form>
+<details class="mt-3"><summary>최근 50개 묶음 · 입금 배분액 / 청구액</summary><div class="hb-links mt-2"><a th:each="r:${tasks}" th:href="@{/management/v2/accounts(company=${co.id},task=${r.task_id})}" th:text="|#${r.task_id} · ${r.paid} / ${r.due}|"></a></div></details>
+</section>
+<section><h4>입금 요청 · 변경 심사</h4><form method="post" class="my-2" ><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><select name="kind"><option value="SELECT" th:selected="${canSelect}">전체 및 선택 입금</option><option value="FULL" th:selected="${!canSelect}">전체만 허용</option></select><button name="action" value="policy">전체 거래처 정책 적용</button></form><div th:each="x:${requests}" th:text="|요청 #${x.id} · Task #${x.task_id} · 발주 ${x.selected_ids} · ${x.payer} · ${x.amount}원|"></div><form method="post" class="my-2" th:each="x:${reviews}"><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input type="hidden" name="order" th:value="${x.order_id}"><span th:text="|발주 #${x.order_id} · ${x.reason}|"></span>
+<button name="action" value="cancelReview" th:if="${x.category=='CANCEL'}">취소 승인</button>
+<button name="action" value="done" th:if="${x.category=='EDIT'}">수정 반영 후 완료</button>
+<button name="action" value="reject">반려</button></form><details><summary>기초 미수 · 정산 정정 · 배분 변경</summary><form method="post" class="my-2" ><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input type="number" name="amount" required placeholder="금액(원)"><button name="action" value="opening">기초 미수 1회 등록</button></form><form method="post" class="my-2" ><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input name="order" type="number" min="1" required placeholder="발주 번호"><input type="number" name="amount" required placeholder="금액(원)"><input name="reference" required maxlength="64" placeholder="고유 처리번호"><input name="reason" required placeholder="정정 사유"><button name="action" value="adjust">매출 증감 정정</button></form><form method="post" class="my-2" ><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input name="order" type="number" min="1" required placeholder="발주 번호"><input type="number" name="amount" required placeholder="금액(원)"><input type="number" name="target" required placeholder="받을 발주 번호"><button name="action" value="reallocate">후불 수금 재배분</button></form><form method="post" class="my-2" ><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input name="order" type="number" min="1" required placeholder="발주 번호"><button class="hb-warn" name="action" value="adminCancel" onclick="return confirm('해당 미확정 발주를 취소하시겠습니까?')">미확정 발주 취소</button></form><form method="post" class="my-2" th:if="${tid!=null and pool gt 0}"><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input type="number" name="amount" required placeholder="금액(원)"><input name="reference" required maxlength="64" placeholder="고유 처리번호"><input type="number" name="target" placeholder="받을 Task 번호"><button name="action" value="move">미배분금 이동</button><button class="hb-warn" name="action" value="refund">DEV 환불 기록</button></form></details><details><summary>DEV 문자 기록 · 실제 발송 없음</summary><div th:each="x:${sms}" th:text="|${x.created_at} · 회원 #${x.recipient} · 접수 #${x.task_id} · ${x.reason} · ${x.amount}원|"></div></details></section><section th:if="${sim}"><h4>DEV 모의 입금</h4><p>실제 은행으로 전송하지 않습니다. 선불은 해당 Task를 선택하고 후불 거래처 입금은 Task 번호를 비워 주세요. 성공한 입금은 정산에 반영됩니다.</p>
+<form method="post"><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}">
+<input type="number" name="intent" min="1" placeholder="선택 입금 요청 번호"><input name="reference" placeholder="고유 거래번호" maxlength="64" required><input name="payer" placeholder="입금자명" maxlength="100" required>
+<input type="number" name="task" min="1" th:value="${tid}" placeholder="선불 Task 번호">
+<input type="number" name="amount" min="1" required placeholder="입금액"><button name="action" value="success">입금 성공</button><button class="hb-warn" name="action" value="failure">입금 실패</button></form></section>
+<section th:if="${tid!=null}">
+<h4 th:text="|Task #${tid} · 선불 미배분 잔액 ${pool}원|"></h4>
+<p>부분 입금은 입금 내역을 확인하고 품목을 직접 선택하세요. 배분 후 발주관리에서 담당자를 지정해 승인합니다.</p>
+<form method="post"><input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}">
+<div class="table-responsive w-100"><table class="table"><thead><tr><th>배분</th><th>발주</th><th>상품</th><th>구분</th><th>포인트</th><th>청구</th><th>배분액</th><th>진행 상태</th></tr></thead>
+<tbody><tr th:each="r:${lines}"><td><input type="checkbox" name="ids" th:value="${r.order_id}" th:if="${r.payment_kind=='PRE' and r.cancelled_at==null and r.approved_at==null and r.pending_fee==0 and r.paid lt r.charge}"></td>
+<td th:text="${r.order_id}"></td><td th:text="${r.product_name}"></td><td th:text="${r.payment_kind=='PRE'?'선불':'후불'}"></td><td th:text="${r.used_points}"></td><td th:text="${r.charge}"></td><td th:text="${r.paid}"></td>
+<td th:text="${r.cancelled_at!=null?'취소':r.finalized_at!=null?'확정':r.approved_at!=null?'매출 확정':r.pending_fee!=0?'운임 미확정':r.payment_kind=='POST' or r.paid==r.charge?'승인 가능':'입금 대기'}"></td></tr></tbody></table></div>
+<button name="action" value="manual" th:if="${pool gt 0}">선택한 발주에 입금 배분</button><a href="/management/v2/nonStandardTaskList">발주관리 열기</a></form>
+<th:block th:each="r:${lines}"><form method="post" class="mt-2" th:if="${r.pending_fee!=0 and r.cancelled_at==null and #strings.toString(r.order_id)==r.shipment}">
+<b th:text="|#${r.order_id} 배송 묶음 비용 확정|"></b>
+<input type="hidden" name="token" th:value="${token}"><input type="hidden" name="company" th:value="${co.id}"><input type="hidden" name="task" th:value="${tid}"><input type="hidden" name="order" th:value="${r.order_id}">
+<label>배송비 <input type="number" name="delivery" min="0" required th:readonly="${r.store_method==6}" th:value="${r.store_method==6?0:null}"></label>
+<label>포장비 <input type="number" name="packing" min="0" required></label><button name="action" value="fees">비용 확정</button></form></th:block>
+</section>
+<section><h4>기간 내 처리 이력</h4>
+<div class="table-responsive"><table class="table"><thead><tr><th>일시</th><th>종류</th><th>거래번호</th><th>Task</th><th>Order</th><th>금액 / P</th><th>비고</th><th>처리자</th></tr></thead>
+<tbody><tr th:each="r,state:${logs}" th:if="${state.index lt 50}"><td th:text="${r.occurred_at}"></td><td th:text="${r.label}"></td><td th:text="${r.ref_code}"></td><td th:text="${r.task_id}"></td><td th:text="${r.order_id}"></td><td th:text="${r.amount}"></td><td th:text="${r.note}"></td><td th:text="${r.actor}"></td></tr></tbody></table></div>
+<div class="hb-links"><a th:if="${num gt 0}" th:href="@{/management/v2/accounts(company=${co.id},period=${period},date=${first},page=${num - 1})}">이전</a><a th:if="${#lists.size(logs) gt 50}" th:href="@{/management/v2/accounts(company=${co.id},period=${period},date=${first},page=${num + 1})}">다음</a></div>
+</section>
+</th:block></div>
+</div></div><footer th:replace="fragments/administration/common :: autoAdminFooter"></footer></div></div>
+<th:block th:replace="fragments/administration/common :: autoAdminSetting"></th:block>
+<th:block th:replace="fragments/administration/orderV2 :: authAdminScript"></th:block>
+</body></html>

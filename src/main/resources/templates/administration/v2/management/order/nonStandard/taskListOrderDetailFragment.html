@@ -1,0 +1,904 @@
+
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+
+<body>
+	<th:block th:fragment="orderDetailRow(row)">
+		<tr class="admin-task-list-second-detail-row" th:attr="data-order-id=${row.orderId}">
+			<td colspan="11">
+				<div class="admin-task-list-second-detail-panel">
+                    <strong th:text="|최초 접수 #${receipt} · 현재 Task #${row.taskId}|"></strong>
+                    <a class="btn btn-sm btn-outline-primary ms-2" th:if="${row.companyId!=null}" th:href="@{/management/v2/accounts(company=${row.companyId},task=${row.taskId})}">입금·승인 가능 여부 확인</a>
+
+					<div class="admin-task-list-second-detail-sources d-none">
+
+						<div class="admin-task-list-second-company-source">
+							<button type="button"
+								th:each="company : ${companyOptions}"
+								th:attr="data-company-id=${company.companyId},
+								         data-company-name=${company.companyName},
+								         data-representative-name=${company.representativeName},
+								         data-zip-code=${company.zipCode},
+								         data-do-name=${company.doName},
+								         data-si-name=${company.siName},
+								         data-gu-name=${company.guName},
+								         data-road-address=${company.roadAddress},
+								         data-detail-address=${company.detailAddress}">
+							</button>
+						</div>
+
+						<div class="admin-task-list-second-member-source">
+							<button type="button"
+								th:each="member : ${companyMemberOptions}"
+								th:attr="data-company-id=${member.companyId},
+								         data-member-id=${member.memberId},
+								         data-member-name=${member.memberName}">
+							</button>
+						</div>
+
+						<div class="admin-task-list-second-delivery-address-source">
+							<button type="button"
+								th:each="address : ${companyDeliveryAddressOptions}"
+								th:attr="data-company-id=${address.companyId},
+								         data-address-id=${address.addressId},
+								         data-zip-code=${address.zipCode},
+								         data-do-name=${address.doName},
+								         data-si-name=${address.siName},
+								         data-gu-name=${address.guName},
+								         data-road-address=${address.roadAddress},
+								         data-detail-address=${address.detailAddress},
+								         data-full-address=${address.fullAddress}">
+							</button>
+						</div>
+
+						<div class="admin-task-list-second-orderer-source">
+							<button type="button"
+								th:each="orderer : ${companyOrdererInfoOptions}"
+								th:attr="data-company-id=${orderer.companyId},
+								         data-orderer-info-id=${orderer.ordererInfoId},
+								         data-orderer-name=${orderer.ordererName},
+								         data-orderer-phone=${orderer.ordererPhone}">
+							</button>
+						</div>
+					</div>
+
+					<div class="admin-task-list-second-detail-head">
+						<div>
+							<h5 class="admin-task-list-second-detail-title">
+								주문 상세 수정
+								<span th:text="|ORDER ${row.orderId}|">ORDER</span>
+							</h5>
+							<p class="admin-task-list-second-detail-desc">
+								목록 화면에서 오더의 금액, 배송정보, 현장주소, 담당자, 옵션, 첨부파일을 바로 수정합니다.
+							</p>
+						</div>
+
+						<div class="admin-task-list-second-detail-link-wrap">
+							<a class="btn btn-sm btn-light"
+								th:href="@{/management/v2/nonStandardTaskDetail/{taskId}(taskId=${row.taskId})}">
+								Task 상세
+							</a>
+							<a th:unless="${standaloneOrderDetail == true}" class="btn btn-sm btn-primary"
+								th:href="@{/management/v2/nonStandardOrderItemDetail/{orderId}(orderId=${row.orderId})}">
+								Order 상세
+							</a>
+						</div>
+					</div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-xl-4">
+                            <div class="card h-100 border">
+                                <div class="card-header bg-light">
+                                    <strong>생산팀 개인 확인현황</strong>
+                                </div>
+                                <div class="card-body p-0">
+                                    <div class="text-muted small p-3"
+                                        th:if="${productionMemberCheckStates == null or productionMemberCheckStates.isEmpty()}">
+                                        아직 개인 확인기록이 없습니다.
+                                    </div>
+                                    <div class="table-responsive"
+                                        th:if="${productionMemberCheckStates != null and !productionMemberCheckStates.isEmpty()}">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>직원</th>
+                                                    <th class="text-center">상태</th>
+                                                    <th>최종확인</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr th:each="checkState : ${productionMemberCheckStates}">
+                                                    <td>
+                                                        <div class="fw-semibold"
+                                                            th:text="${checkState.memberName != null and checkState.memberName != '' ? checkState.memberName : checkState.username}">
+                                                            직원
+                                                        </div>
+                                                        <div class="small text-muted"
+                                                            th:if="${checkState.username != null and checkState.username != ''}"
+                                                            th:text="${checkState.username}">username</div>
+                                                    </td>
+                                                    <td class="text-center">
+                                                        <span class="badge"
+                                                            th:classappend="${checkState.checkState == 'REVISED_AFTER_CHECK'}
+                                                                ? ' bg-danger-subtle text-danger'
+                                                                : ' bg-success-subtle text-success'"
+                                                            th:text="${checkState.checkStateLabel}">확인</span>
+                                                    </td>
+                                                    <td class="small" th:text="${checkState.checkedAtText != null and checkState.checkedAtText != '' ? checkState.checkedAtText : '-'}">-</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-xl-8">
+                            <div class="card h-100 border">
+                                <div class="card-header bg-light d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <strong>오더 변경이력</strong>
+                                        <span class="badge bg-secondary-subtle text-secondary"
+                                            th:text="${orderChangeHistory != null ? orderChangeHistory.size() : 0} + '건'">0건</span>
+                                    </div>
+                                    <button type="button"
+                                        class="btn btn-sm btn-outline-secondary admin-task-list-second-history-toggle-btn"
+                                        aria-expanded="false"
+                                        th:attr="aria-controls=|admin-task-list-second-history-body-${row.orderId}|,
+                                                 data-target-id=|admin-task-list-second-history-body-${row.orderId}|">
+                                        <i class="fa-solid fa-chevron-down me-1" aria-hidden="true"></i>
+                                        <span class="admin-task-list-second-history-toggle-label">펼치기</span>
+                                    </button>
+                                </div>
+                                <div class="card-body d-none admin-task-list-second-history-body"
+                                    th:id="|admin-task-list-second-history-body-${row.orderId}|">
+                                    <div class="text-muted small"
+                                        th:if="${orderChangeHistory == null or orderChangeHistory.isEmpty()}">
+                                        기록된 변경이력이 없습니다.
+                                    </div>
+
+                                    <div class="vstack gap-3"
+                                        th:if="${orderChangeHistory != null and !orderChangeHistory.isEmpty()}">
+                                        <div class="border rounded p-3" th:each="history : ${orderChangeHistory}">
+                                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                                <div>
+                                                    <strong th:text="${history.summary}">변경내용</strong>
+                                                    <span class="badge bg-info-subtle text-info ms-1"
+                                                        th:text="${history.sourceAreaLabel}">관리팀</span>
+                                                </div>
+                                                <span class="small text-muted" th:text="${history.changedAtText}">일시</span>
+                                            </div>
+                                            <div class="small mt-1">
+                                                수정자:
+                                                <strong th:text="${history.actorDisplayName != null and history.actorDisplayName != '' ? history.actorDisplayName : history.actorUsername}">관리자</strong>
+                                                <span class="text-muted ms-2" th:text="${history.operationLabel}">수정</span>
+                                            </div>
+                                            <div class="small text-muted mt-1"
+                                                th:if="${history.requestPath != null and history.requestPath != ''}"
+                                                th:text="|처리 경로: ${history.requestPath}|">처리 경로</div>
+
+                                            <div class="table-responsive mt-2 admin-task-list-second-history-table-wrap"
+                                                th:if="${history.fields != null and !history.fields.isEmpty()}">
+                                                <table class="table table-sm table-bordered align-middle mb-0 admin-task-list-second-history-table">
+                                                    <colgroup>
+                                                        <col class="admin-task-list-second-history-col-field">
+                                                        <col class="admin-task-list-second-history-col-before">
+                                                        <col class="admin-task-list-second-history-col-after">
+                                                    </colgroup>
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th scope="col">항목</th>
+                                                            <th scope="col">변경 전</th>
+                                                            <th scope="col">변경 후</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        <tr th:each="field : ${history.fields}">
+                                                            <th scope="row" th:text="${field.fieldLabel}">항목</th>
+                                                            <td class="admin-task-list-second-history-before"
+                                                                th:text="${field.beforeValue}">변경 전</td>
+                                                            <td class="admin-task-list-second-history-after"
+                                                                th:text="${field.afterValue}">변경 후</td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+					<div class="d-flex flex-wrap gap-2 mb-2" th:if="${v2Attachments!=null and !v2Attachments.isEmpty()}">
+                        <strong>고객 첨부</strong>
+                        <a th:each="f:${v2Attachments}" th:href="@{/management/v2/order-attachment/{oid}/{aid}(oid=${row.orderId},aid=${f.id})}" th:text="${f.original_name}" class="text-break"></a>
+                    </div>
+                    <form th:action="@{'/management/v2/nonStandardOrderItemUpdate/' + ${row.orderId}}"
+						method="POST"
+						enctype="multipart/form-data"
+						class="admin-task-list-second-update-form">
+
+						<input type="hidden" name="returnUrl" th:value="${currentListUrl}">
+
+						<div class="alert alert-info admin-task-list-second-edit-notice" role="alert">
+							<strong>수정 안내</strong>
+							<div>
+								고객 발주 또는 취소 상태에서는 배송수단과 관계없이 배송담당자를 지정할 수 없으며,
+								기존 배송담당자와 배송순서 정보도 저장 시 자동 삭제됩니다.
+								승인 완료·생산 완료·출고 완료·배송 완료 상태에서는 직배송, 현장배송의 배송팀 담당자 지정이 필수입니다.
+								배송수단 미지정·화물·택배·방문·미배송은 배송팀 담당자를 지정하지 않으며 기존 담당자와 배송순서도 저장 시 삭제됩니다. 그 밖의 배송수단은 기존 정책대로 담당자 지정이 선택사항입니다.
+								단, 순서변경/업체별정렬/배송완료/담당자변경은 기존 배송팀 정책에 따라 가능한 건만 처리됩니다.
+							</div>
+						</div>
+
+						<div class="row g-3 align-items-stretch">
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field" data-company-editor>
+									<span class="admin-task-list-second-label">대리점명</span>
+									<div class="task-company-line">
+										<strong data-company-caption
+											th:text="${#strings.isEmpty(row.companyName) ? '대리점 미지정' : row.companyName}">대리점 미지정</strong>
+										<div data-company-picker hidden>
+											<input type="search" class="form-control" data-company-query
+												aria-label="업체명 검색" placeholder="업체명 검색" autocomplete="off"
+												role="combobox" aria-autocomplete="list" aria-expanded="false"
+												th:attr="aria-controls=|task-company-results-${row.orderId}|">
+											<div data-company-results role="listbox" aria-label="업체 검색 결과" hidden
+												th:id="|task-company-results-${row.orderId}|"></div>
+										</div>
+										<button type="button" class="btn task-company-action" data-company-edit>변경</button>
+									</div>
+									<div class="task-company-controls" data-company-controls hidden>
+										<label class="task-company-all">
+											<input type="checkbox" class="form-check-input" data-company-all>
+											<span>같은 발주의 모든 오더에 적용</span>
+										</label>
+										<button type="button" class="task-company-link" data-company-cancel>취소</button>
+										<small>체크하지 않으면 현재 오더 한 건에 적용됩니다.</small>
+									</div>
+									<div class="task-company-feedback">
+										<span role="status" aria-live="polite" data-company-status hidden></span>
+										<button type="button" class="task-company-link" data-company-revert hidden>원래 업체로 되돌리기</button>
+									</div>
+									<input type="hidden" name="companyScope" value="">
+									<input type="hidden" name="originalCompanyId" th:value="${row.companyId}">
+									<input type="hidden" name="originalTaskId" th:value="${row.taskId}">
+									<input type="hidden" name="originalOrderVersion" th:value="${originalOrderVersion}">
+									<select hidden class="form-select admin-task-list-second-company-select"
+										name="companyId"
+										th:attr="data-selected-company-id=${row.companyId},
+										         data-order-id=${row.orderId}">
+										<option value="">대리점 선택</option>
+										<option th:each="company : ${companyOptions}"
+											th:value="${company.companyId}"
+											th:text="${company.companyName}"
+											th:selected="${row.companyId != null and row.companyId == company.companyId}">
+										</option>
+									</select>
+									<div class="form-text task-company-effects">
+										신청자는 새 업체 대표회원으로 바뀌며, 현재 주문자·수취인·배송지는 유지됩니다.
+										오더에 기록된 배송비·포장비도 함께 이동합니다. 과거 여러 행에 중복 기록된 공통비는 남은 발주에 한 번만 반영합니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">신청자</label>
+									<select class="form-select admin-task-list-second-requester-select"
+										name="requesterMemberId"
+										th:attr="data-selected-member-id=${row.requesterMemberId},
+										         data-order-id=${row.orderId}">
+										<option value="">신청자 선택</option>
+									</select>
+									<div class="form-text">
+										신청자를 비워두고 대리점만 선택하면 대표회원 기준으로 저장됩니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">발주상태</label>
+									<select class="form-select" name="status">
+										<option th:each="status : ${orderStatuses}" th:disabled="${linkedBill == true and row.statusName != status.name()}"
+											th:value="${status.name()}"
+											th:text="${status.label}"
+											th:selected="${row.statusName == status.name()}">
+										</option>
+									</select>
+									<div class="form-text">
+										고객 발주 또는 취소 상태로 저장하면 배송담당자와 배송순서 정보가 자동 삭제됩니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">생산팀 카테고리</label>
+									<select class="form-select" name="productCategoryId">
+										<option value="" th:selected="${row.productCategoryId == null}">
+											배정 필요함
+										</option>
+										<option th:each="category : ${productionTeamCategories}"
+											th:value="${category.id}"
+											th:text="${category.name}"
+											th:selected="${row.productCategoryId != null and row.productCategoryId == category.id}">
+										</option>
+									</select>
+									<div class="form-text">
+										생산팀이 확인해야 하는 분류입니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<div class="d-flex align-items-center justify-content-between gap-3">
+										<div>
+											<label class="admin-task-list-second-label mb-0"
+												th:for="|admin-task-list-second-mirror-cutting-${row.orderId}|">
+												거울 재단 상품
+											</label>
+											<div class="form-text mt-1">
+												켜짐으로 저장하면 생산/관리 기준에서 거울 재단 상품으로 관리됩니다.
+											</div>
+										</div>
+
+										<div class="form-check form-switch m-0">
+											<input type="checkbox"
+												class="form-check-input admin-task-list-second-mirror-cutting-switch"
+												name="mirrorCuttingProduct"
+												value="true"
+												role="switch"
+												th:id="|admin-task-list-second-mirror-cutting-${row.orderId}|"
+												th:checked="${row.mirrorCuttingProduct}">
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12">
+								<div class="admin-task-list-second-money-box">
+									<div class="admin-task-list-second-money-head">
+										<div>
+											<strong>금액 계산</strong>
+											<p>
+												단가·수량·공급가를 변경하면 공급가 기준으로 부가세와 총비용을 계산합니다. 업체만 변경하면 기존 금액을 유지합니다.
+											</p>
+										</div>
+										<span>자동계산</span>
+									</div>
+
+									<div class="row g-2">
+										<div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">단가</label>
+											<input type="number"
+												min="0" th:attr="min=${row.productCost lt 0 ? row.productCost : 0}"
+												step="1"
+												class="form-control admin-task-list-second-money-input"
+												name="productCost"
+												data-money-role="unit"
+												th:value="${row.productCost}">
+										</div>
+
+										<div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">수량</label>
+											<input type="number"
+												step="1"
+												class="form-control admin-task-list-second-money-input"
+												name="quantity"
+												data-money-role="quantity"
+												title="반품·회수 수량은 -1, -2처럼 음수로 입력할 수 있습니다."
+												th:value="${row.quantity}">
+										</div>
+
+										<div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">공급가</label>
+											<input type="number"
+												step="1"
+												class="form-control admin-task-list-second-money-input"
+												name="supplyPrice"
+												data-money-role="supply"
+												th:value="${row.supplyPrice}">
+										</div>
+
+										<div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">부가세</label>
+											<input type="number"
+												class="form-control admin-task-list-second-money-input"
+												data-money-role="vat"
+												th:value="${row.vatPrice}"
+												readonly>
+										</div>
+
+										<div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">총비용</label>
+											<input type="number"
+												step="1"
+												class="form-control admin-task-list-second-money-input"
+												name="totalAmount"
+												data-money-role="total"
+												th:value="${row.totalAmount}"
+												readonly>
+										</div>
+
+										<div class="col-xl-1 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">배송비</label>
+											<input type="number"
+												min="0"
+												step="1"
+												class="form-control"
+												name="deliveryCost"
+												data-money-role="delivery"
+												th:value="${row.deliveryCost}">
+										</div>
+
+										<div class="col-xl-1 col-lg-3 col-md-4 col-sm-6">
+											<label class="admin-task-list-second-label">포장비</label>
+											<input type="number"
+												min="0"
+												step="1"
+												class="form-control"
+												name="packingCost"
+												data-money-role="packing"
+												th:value="${row.packingCost}">
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-3 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">배송희망일</label>
+									<input type="date"
+										class="form-control"
+										name="preferredDeliveryDate"
+										th:value="${row.preferredDeliveryDate != null ? #temporals.format(row.preferredDeliveryDate, 'yyyy-MM-dd') : ''}">
+									<div class="form-text">
+										담당자가 지정된 경우 이 날짜 기준으로 배송순서가 관리됩니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-5 col-lg-4 col-md-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">배송수단</label>
+									<select class="form-select admin-task-list-second-delivery-method-select"
+										name="deliveryMethodId">
+										<option value=""
+											data-delivery-method-name=""
+											th:selected="${row.deliveryMethodId == null}">
+											미지정
+										</option>
+										<option th:each="method : ${deliveryMethods}"
+											th:value="${method.id}"
+											th:text="${method.methodName + ' (금액: ' + method.methodPrice + ')'}"
+											th:attr="data-delivery-method-name=${method.methodName}"
+											th:selected="${row.deliveryMethodId != null and row.deliveryMethodId == method.id}">
+										</option>
+									</select>
+									<div class="form-text admin-task-list-second-delivery-method-help">
+										승인 완료·생산 완료·출고 완료·배송 완료 상태에서 직배송, 현장배송은 담당자 지정이 필수입니다. 배송수단 미지정·화물·택배·방문·미배송은 담당자를 지정하지 않으며, 그 밖의 배송수단은 선택사항입니다. 고객 발주·취소 상태에서는 지정할 수 없습니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-xl-4 col-lg-4 col-md-12">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">배송팀 담당자</label>
+									<select class="form-select admin-task-list-second-delivery-handler-select"
+										name="assignedDeliveryHandlerId">
+										<option value="" th:selected="${row.assignedDeliveryHandlerId == null}">
+											배정 필요함
+										</option>
+										<option th:each="member : ${deliveryTeamMembers}"
+											th:value="${member.id}"
+											th:text="${member.name != null and member.name != '' and member.username != null and member.username != ''
+												? member.name + '(' + member.username + ')'
+												: (member.name != null and member.name != '' ? member.name : (member.username != null and member.username != '' ? member.username : '이름없음'))}"
+											th:selected="${row.assignedDeliveryHandlerId != null and row.assignedDeliveryHandlerId == member.id}">
+										</option>
+									</select>
+									<div class="form-text admin-task-list-second-delivery-handler-help">
+										고객 발주·취소 상태에서는 지정할 수 없습니다. 그 외 상태에서는 직배송·현장배송이 필수이고, 배송수단 미지정·화물·택배·방문·미배송은 지정하지 않으며, 그 밖의 배송수단은 선택사항입니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12">
+								<div class="admin-task-list-second-field admin-task-list-second-address-section admin-task-list-second-normal-address-section"
+									data-address-target="normal">
+
+									<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+										<div>
+											<label class="admin-task-list-second-label mb-0">배송주소</label>
+											<div class="form-text mt-1">
+												현장배송이 아닌 경우 필수 주소입니다. 대리점 기본주소, 등록 배송지, Daum 주소검색으로 입력할 수 있습니다.
+											</div>
+										</div>
+
+										<div class="d-flex flex-wrap gap-1">
+											<button type="button"
+												class="btn btn-sm btn-outline-info admin-task-list-second-company-address-same-btn"
+												data-address-target="normal">
+												회원주소 동일
+											</button>
+											<button type="button"
+												class="btn btn-sm btn-outline-primary admin-task-list-second-address-search-btn"
+												data-address-target="normal">
+												주소검색
+											</button>
+											<button type="button"
+												class="btn btn-sm btn-outline-secondary admin-task-list-second-address-book-btn"
+												data-address-target="normal">
+												등록 주소지 검색
+											</button>
+										</div>
+									</div>
+
+									<input type="hidden"
+										name="zipCode"
+										class="admin-task-list-second-zip-code"
+										th:value="${row.zipCode}">
+									<input type="hidden"
+										name="doName"
+										class="admin-task-list-second-do-name"
+										th:value="${row.doName}">
+									<input type="hidden"
+										name="siName"
+										class="admin-task-list-second-si-name"
+										th:value="${row.siName}">
+									<input type="hidden"
+										name="guName"
+										class="admin-task-list-second-gu-name"
+										th:value="${row.guName}">
+
+									<div class="row g-2">
+										<div class="col-lg-8 col-md-12">
+											<input type="text"
+												class="form-control admin-task-list-second-road-address"
+												name="roadAddress"
+												placeholder="도로명주소"
+												readonly
+												th:value="${row.roadAddress}">
+                                                <small class="d-block">지번주소: <span th:text="${row.jibunAddress}"></span></small>
+										</div>
+										<div class="col-lg-4 col-md-12">
+											<input type="text"
+												class="form-control admin-task-list-second-detail-address"
+												name="detailAddress"
+												placeholder="상세주소"
+												th:value="${row.detailAddress}">
+										</div>
+									</div>
+
+									<div class="admin-task-list-second-address-preview mt-2"
+										th:text="${row.fullAddress}">
+										주소
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12 admin-task-list-second-site-address-section"
+								data-address-target="site"
+								th:attr="data-initial-site-visible=${row.deliveryMethodName == '현장배송'}">
+
+								<div class="admin-task-list-second-field admin-task-list-second-address-section">
+									<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+										<div>
+											<label class="admin-task-list-second-label mb-0">
+												현장주소
+												<span class="badge bg-danger-subtle text-danger ms-1">현장배송 필수</span>
+											</label>
+											<div class="form-text mt-1">
+												배송수단이 현장배송인 경우에만 사용됩니다. 현장배송에서 다른 배송수단으로 변경하면 저장 시 현장주소는 삭제됩니다.
+											</div>
+										</div>
+
+										<div class="d-flex flex-wrap gap-1">
+											<button type="button"
+												class="btn btn-sm btn-outline-info admin-task-list-second-company-address-same-btn"
+												data-address-target="site">
+												회원주소 동일
+											</button>
+											<button type="button"
+												class="btn btn-sm btn-outline-primary admin-task-list-second-address-search-btn"
+												data-address-target="site">
+												주소검색
+											</button>
+											<button type="button"
+												class="btn btn-sm btn-outline-secondary admin-task-list-second-address-book-btn"
+												data-address-target="site">
+												등록 주소지 검색
+											</button>
+										</div>
+									</div>
+
+									<input type="hidden"
+										name="siteZipCode"
+										class="admin-task-list-second-site-zip-code"
+										th:value="${row.siteZipCode}">
+									<input type="hidden"
+										name="siteDoName"
+										class="admin-task-list-second-site-do-name"
+										th:value="${row.siteDoName}">
+									<input type="hidden"
+										name="siteSiName"
+										class="admin-task-list-second-site-si-name"
+										th:value="${row.siteSiName}">
+									<input type="hidden"
+										name="siteGuName"
+										class="admin-task-list-second-site-gu-name"
+										th:value="${row.siteGuName}">
+
+									<div class="row g-2">
+										<div class="col-lg-8 col-md-12">
+											<input type="text"
+												class="form-control admin-task-list-second-site-road-address"
+												name="siteRoadAddress"
+												placeholder="현장 도로명주소"
+												readonly
+												th:value="${row.siteRoadAddress}">
+                                                <small class="d-block">현장 지번주소: <span th:text="${row.siteJibunAddress}"></span></small>
+										</div>
+										<div class="col-lg-4 col-md-12">
+											<input type="text"
+												class="form-control admin-task-list-second-site-detail-address"
+												name="siteDetailAddress"
+												placeholder="현장 상세주소"
+												th:value="${row.siteDetailAddress}">
+										</div>
+									</div>
+
+									<div class="admin-task-list-second-site-address-preview mt-2">
+										-
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-6">
+								<div class="admin-task-list-second-field">
+									<div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+										<div>
+											<label class="admin-task-list-second-label mb-0">주문자 정보</label>
+											<div class="form-text mt-1">
+												선택한 대리점에 등록된 주문자 정보를 불러올 수 있습니다.
+											</div>
+										</div>
+										<button type="button"
+											class="btn btn-sm btn-outline-secondary admin-task-list-second-orderer-search-btn">
+											주문자검색
+										</button>
+									</div>
+
+									<div class="row g-2">
+										<div class="col-md-6">
+											<input type="text"
+												class="form-control admin-task-list-second-orderer-name"
+												name="ordererName"
+												placeholder="주문자 이름"
+												th:value="${row.ordererName}">
+										</div>
+										<div class="col-md-6">
+											<input type="text"
+												class="form-control admin-task-list-second-orderer-phone"
+												name="ordererPhone"
+												placeholder="주문자 연락처"
+												th:value="${row.ordererPhone}">
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-6">
+								<div class="admin-task-list-second-field admin-task-list-second-readonly-field">
+									<label class="admin-task-list-second-label">요청 메모</label>
+									<textarea class="form-control admin-task-list-second-textarea"
+										readonly
+										th:text="${row.orderComment}"></textarea>
+									<div class="form-text">
+										고객 또는 발주자가 입력한 요청 메모입니다. 관리자 화면에서는 수정하지 않습니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">관리자 남김말</label>
+									<textarea class="form-control admin-task-list-second-textarea"
+										name="adminMemo"
+										th:text="${row.adminMemo}"></textarea>
+									<div class="form-text">
+										생산팀/출고팀/배송팀 확인에 필요한 내부 메모입니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-6">
+								<div class="admin-task-list-second-field">
+									<label class="admin-task-list-second-label">출고완료 메시지</label>
+
+									<input type="hidden" name="dispatchCompleteMessageSubmitted" value="true">
+
+									<textarea class="form-control admin-task-list-second-textarea"
+										name="dispatchCompleteMessage"
+										placeholder="출고완료 시 전달할 메시지를 입력해 주세요."
+										th:text="${row.dispatchCompleteMessage}"></textarea>
+									<div class="form-text">
+										출고완료 처리 시 함께 전달할 안내 메시지입니다.
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12">
+								<section th:if="${linkedBill == true}" class="border rounded p-3">
+                                    <h6>접수한 제품 옵션</h6>
+                                    <p class="text-muted small">결제에 연결된 제품과 금액은 여기에서 변경할 수 없습니다. 승인과 완료 처리는 해당 업무 화면에서 진행해 주세요.</p>
+                                    <div th:each="entry : ${row.optionMap}"><b th:text="${entry.key}"></b> · <span th:text="${entry.value}"></span></div>
+                                </section>
+                                <div th:unless="${linkedBill == true}" class="admin-task-list-second-option-box">
+									<div class="admin-task-list-second-option-head">
+										<div>
+											<strong>제품 옵션</strong>
+											<p>
+												카테고리/제품시리즈/제품시리즈ID는 DB 연동값이라 수정할 수 없습니다.
+												단, 제품시리즈ID가 없는 규격제품도 기존 값 그대로 정상 저장할 수 있습니다.
+												제품명은 필수입니다. 사이즈와 색상은 수정 버튼을 눌러 값을 비운 뒤 저장할 수 있습니다.
+											</p>
+										</div>
+										<span>EDITABLE</span>
+									</div>
+
+									<input type="hidden"
+										name="optionJson"
+										class="admin-task-list-second-option-json-input">
+
+									<div class="admin-task-list-second-option-edit-list">
+										<div class="admin-task-list-second-option-edit-item"
+											th:each="entry : ${row.optionMap}"
+											th:classappend="${entry.key == '카테고리' or entry.key == '제품시리즈' or entry.key == '제품시리즈ID'} ? ' admin-task-list-second-option-edit-item-locked' : ''"
+											th:attr="data-option-key=${entry.key},
+											         data-option-editable=${!(entry.key == '카테고리' or entry.key == '제품시리즈' or entry.key == '제품시리즈ID')},
+											         data-option-deletable=${!(entry.key == '카테고리' or entry.key == '제품시리즈' or entry.key == '제품시리즈ID' or entry.key == '제품명' or entry.key == '사이즈' or entry.key == '색상')},
+											         data-option-optional=${entry.key == '제품시리즈ID'}">
+											<div class="admin-task-list-second-option-key" th:text="${entry.key}">
+												옵션명
+											</div>
+
+											<div class="admin-task-list-second-option-value-wrap">
+												<input type="text"
+													class="form-control form-control-sm admin-task-list-second-option-value-input"
+													th:value="${entry.value}"
+													th:placeholder="${entry.key == '제품시리즈ID'} ? '연결 ID 없음 (저장 가능)' : ''"
+													disabled>
+											</div>
+
+											<div class="admin-task-list-second-option-actions">
+												<button type="button"
+													class="btn btn-sm btn-outline-primary admin-task-list-second-option-edit-btn"
+													th:if="${!(entry.key == '카테고리' or entry.key == '제품시리즈' or entry.key == '제품시리즈ID')}">
+													수정
+												</button>
+												<button type="button"
+													class="btn btn-sm btn-outline-danger admin-task-list-second-option-delete-btn"
+													th:if="${!(entry.key == '카테고리' or entry.key == '제품시리즈' or entry.key == '제품시리즈ID' or entry.key == '제품명' or entry.key == '사이즈' or entry.key == '색상')}">
+													삭제
+												</button>
+												<span class="admin-task-list-second-option-lock-text"
+													th:if="${entry.key == '카테고리' or entry.key == '제품시리즈' or (entry.key == '제품시리즈ID' and entry.value != null and !#strings.isEmpty(#strings.trim(entry.value)))}">
+													고정
+												</span>
+												<span class="admin-task-list-second-option-lock-text"
+													th:if="${entry.key == '제품시리즈ID' and (entry.value == null or #strings.isEmpty(#strings.trim(entry.value)))}">
+													ID 없음·저장 가능
+												</span>
+											</div>
+										</div>
+
+										<div class="admin-task-list-second-empty-option"
+											th:if="${#maps.isEmpty(row.optionMap)}">
+											옵션 정보가 없습니다.
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12">
+								<div class="admin-task-list-second-image-section"
+									th:attr="data-order-id=${row.orderId}">
+
+									<div class="admin-task-list-second-image-head">
+										<div>
+											<strong>관리자 첨부파일</strong>
+											<p>
+												기존 이미지는 X 처리 후 저장하면 삭제됩니다.
+												새 이미지는 선택 즉시 아래에 미리보기로 표시됩니다.
+											</p>
+										</div>
+									</div>
+
+									<div class="admin-task-list-second-existing-image-wrap">
+										<div class="admin-task-list-second-image-subtitle">
+											현재 등록된 이미지
+										</div>
+
+										<div class="admin-task-list-second-image-grid"
+											th:if="${row.adminImages != null and !#lists.isEmpty(row.adminImages)}">
+
+											<div class="admin-task-list-second-image-card admin-task-list-second-existing-image-card"
+												th:each="image : ${row.adminImages}"
+												th:attr="data-image-id=${image.id}">
+												<button type="button"
+													class="admin-task-list-second-image-remove-btn admin-task-list-second-existing-image-remove-btn"
+													th:attr="data-image-id=${image.id}">
+													×
+												</button>
+
+												<img th:src="${image.url}" th:alt="${image.filename}" loading="lazy">
+
+												<div class="admin-task-list-second-image-name"
+													th:text="${image.filename}">
+													filename.jpg
+												</div>
+											</div>
+										</div>
+
+										<div class="admin-task-list-second-image-empty"
+											th:if="${row.adminImages == null or #lists.isEmpty(row.adminImages)}">
+											현재 등록된 관리자 이미지가 없습니다.
+										</div>
+									</div>
+
+									<div class="admin-task-list-second-new-image-wrap">
+										<label class="admin-task-list-second-label">
+											새 첨부파일 추가
+										</label>
+
+										<input type="file"
+											class="form-control admin-task-list-second-admin-image-input"
+											name="adminImages"
+											accept="image/*"
+											multiple>
+
+										<div class="admin-task-list-second-image-subtitle mt-3">
+											새로 추가할 이미지
+										</div>
+
+										<div class="admin-task-list-second-image-grid admin-task-list-second-new-image-preview">
+										</div>
+
+										<div class="admin-task-list-second-image-empty admin-task-list-second-new-image-empty">
+											새로 추가할 이미지가 없습니다.
+										</div>
+									</div>
+
+									<div class="admin-task-list-second-delete-image-holder">
+									</div>
+								</div>
+							</div>
+
+							<div class="col-lg-12">
+								<div class="admin-task-list-second-detail-actions">
+									<button type="submit" class="btn btn-success px-4">
+										저장
+									</button>
+									<button type="button"
+										th:unless="${standaloneOrderDetail == true}" class="btn btn-outline-secondary px-4 admin-task-list-second-wide-close-btn"
+										th:attr="data-order-id=${row.orderId}">
+										닫기
+									</button>
+								</div>
+							</div>
+
+						</div>
+					</form>
+				</div>
+			</td>
+		</tr>
+	</th:block>
+</body>
+
+</html>

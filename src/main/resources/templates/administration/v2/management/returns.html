@@ -1,0 +1,43 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="fragments/administration/orderV2 :: autoAdminHead"></head>
+
+<body class="twocolumn-panel">
+
+
+	<div id="layout-wrapper" class="admin-task-detail-page">
+		<header th:replace="fragments/administration/common :: autoAdminHeader"></header>
+
+		<div th:replace="fragments/administration/common :: autoAdminModal"></div>
+		<div th:replace="fragments/administration/common :: autoAdminSideMenu"></div>
+		<div class="vertical-overlay"></div>
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid">
+					
+<h3>규격제품 반품 신청</h3>
+<p>승인과 반려 결과는 고객에게 표시됩니다. 회수와 환불은 별도 처리해 주세요.</p>
+<div class="card card-body" th:if="${#lists.isEmpty(rows)}">신청 내역이 없습니다.</div>
+<article class="card card-body" th:each="r : ${rows}">
+  <h5><a th:if="${r.task_id != null}" th:href="@{/management/v2/nonStandardTaskDetail/{id}(id=${r.task_id})}" th:text="|Task #${r.task_id} · |"></a>
+  <span th:text="|발주 #${r.order_id} · 업체 #${r.company_id}|"></span></h5>
+  <small th:text="|신청자 #${r.member_id} · ${r.requested_at}|"></small>
+  <p class="text-break my-3" th:text="${r.reason}"></p>
+  <form th:if="${r.state == 'PENDING'}" method="post" th:action="@{/management/v2/returns/{id}(id=${r.order_id})}">
+    <input type="hidden" name="token" th:value="${returnToken}">
+    <label class="w-100">고객에게 전달할 검토 결과<textarea name="responseText" class="form-control mb-2" required maxlength="500"></textarea></label>
+    <button class="btn btn-primary" name="decision" value="APPROVED">승인</button>
+    <button class="btn btn-outline-danger" name="decision" value="DECLINED">반려</button>
+  </form>
+  <div th:unless="${r.state == 'PENDING'}"><strong th:text="${r.state == 'APPROVED' ? '승인' : '반려'}"></strong>
+    <span th:text="|담당자 #${r.reviewer_id} · ${r.reviewed_at}|"></span><p class="text-break" th:text="${r.response_text}"></p></div>
+</article>
+<a class="btn btn-light" th:if="${page > 0}" th:href="@{/management/v2/returns(page=${page - 1})}">이전</a>
+<a class="btn btn-light" th:if="${more}" th:href="@{/management/v2/returns(page=${page + 1})}">다음</a>
+</div></div><footer th:replace="fragments/administration/common :: autoAdminFooter"></footer></div></div>
+<th:block th:replace="fragments/administration/common :: autoAdminSetting"></th:block>
+<th:block th:replace="fragments/administration/orderV2 :: authAdminScript"></th:block>
+</body></html>

@@ -1,0 +1,22 @@
+USE hiddenauto_dev;
+-- DEV database only. No triggers. CREATE LIKE preserves columns and indexes, not foreign keys.
+CREATE TABLE IF NOT EXISTS tb_v2_task LIKE tb_task;
+CREATE TABLE IF NOT EXISTS tb_v2_task_history LIKE tb_task_history;
+CREATE TABLE IF NOT EXISTS tb_v2_order LIKE tb_order;
+CREATE TABLE IF NOT EXISTS tb_v2_order_history LIKE tb_order_history;
+CREATE TABLE IF NOT EXISTS tb_v2_order_item LIKE tb_order_item;
+CREATE TABLE IF NOT EXISTS tb_v2_order_image LIKE tb_order_image;
+CREATE TABLE IF NOT EXISTS tb_v2_order_change_event LIKE tb_order_change_event;
+CREATE TABLE IF NOT EXISTS tb_v2_order_change_field LIKE tb_order_change_field;
+CREATE TABLE IF NOT EXISTS tb_v2_order_change_impact LIKE tb_order_change_impact;
+CREATE TABLE IF NOT EXISTS tb_v2_order_check_status LIKE tb_order_check_status;
+CREATE TABLE IF NOT EXISTS tb_v2_order_member_check_status LIKE tb_order_member_check_status;
+CREATE TABLE IF NOT EXISTS tb_v2_order_work_revision LIKE tb_order_work_revision;
+CREATE TABLE IF NOT EXISTS tb_v2_order_notification LIKE tb_order_notification;
+CREATE TABLE IF NOT EXISTS tb_v2_order_notification_policy LIKE tb_order_notification_policy;
+CREATE TABLE IF NOT EXISTS tb_v2_delivery_order_index LIKE tb_delivery_order_index;
+CREATE TABLE IF NOT EXISTS tb_v2_task_company_note_archive LIKE tb_task_company_note_archive;
+CREATE TABLE IF NOT EXISTS tb_v2_store_preview_saved LIKE tb_store_preview_saved;
+INSERT INTO tb_v2_order_notification_policy SELECT p.* FROM tb_order_notification_policy p WHERE NOT EXISTS(SELECT 1 FROM tb_v2_order_notification_policy);
+CREATE TABLE IF NOT EXISTS tb_v2_wallet (id bigint PRIMARY KEY,point int NOT NULL DEFAULT 0 CHECK(point>=0)) ENGINE=InnoDB;
+INSERT IGNORE INTO tb_v2_wallet SELECT id,COALESCE(point,0) FROM tb_company;

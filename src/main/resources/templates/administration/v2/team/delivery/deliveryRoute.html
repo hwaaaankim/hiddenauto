@@ -1,0 +1,819 @@
+<!-- deliveryRoute.html -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light"
+      data-sidebar-size="lg" data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+<div id="layout-wrapper">
+    <header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+    <div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+    <div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+    <div class="vertical-overlay"></div>
+
+    <div class="main-content">
+        <div class="page-content delivery-route-page"
+             id="delivery-route-page"
+             th:attr="data-handler-id=${routePage.handlerId},data-delivery-date=${selectedDate}">
+            <div class="container-fluid">
+
+                <div class="row">
+                    <div class="col-12">
+                        <div class="page-title-box d-sm-flex align-items-center justify-content-between gap-3">
+                            <div>
+                                <h4 class="mb-1">업체별 오늘 배송</h4>
+                                <p class="text-muted mb-0">
+                                    업체명·동일 실제 배송지·동일 배송일 기준으로 주문을 묶어 확인합니다. site 주소가 있으면 site 주소를 우선합니다.
+                                </p>
+                            </div>
+                            <div class="page-title-right">
+                                <ol class="breadcrumb m-0">
+                                    <li class="breadcrumb-item">팀별업무관리</li>
+                                    <li class="breadcrumb-item">배송팀</li>
+                                    <li class="breadcrumb-item active">업체별 배송</li>
+                                </ol>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card delivery-route-filter-card">
+                    <div class="card-body">
+                        <form class="delivery-filter-grid delivery-route-filter-grid" id="delivery-route-search-form" method="get" th:action="@{/team/v2/deliveryRoute}">
+<div class="delivery-route-date-field">
+<label for="delivery-route-date" class="form-label">배송일</label>
+<div class="delivery-date-controls">
+<a class="btn btn-outline-secondary" aria-label="이전 날짜" th:href="@{/team/v2/deliveryRoute(deliveryDate=${previousDate},orderIdFrom=${orderIdFrom},orderIdTo=${orderIdTo},companyName=${companyName})}">‹</a>
+<input type="date" class="form-control" id="delivery-route-date" name="deliveryDate" th:value="${selectedDate}" required>
+<a class="btn btn-outline-secondary" aria-label="다음 날짜" th:href="@{/team/v2/deliveryRoute(deliveryDate=${nextDate},orderIdFrom=${orderIdFrom},orderIdTo=${orderIdTo},companyName=${companyName})}">›</a>
+<a class="btn btn-outline-primary" th:href="@{/team/v2/deliveryRoute(deliveryDate=${today},orderIdFrom=${orderIdFrom},orderIdTo=${orderIdTo},companyName=${companyName})}">오늘</a>
+</div></div>
+<div><label for="delivery-route-order-id-from" class="form-label">Order ID From</label><input type="number" min="1" step="1" class="form-control" id="delivery-route-order-id-from" name="orderIdFrom" th:value="${orderIdFrom}" placeholder="이상"></div>
+<div><label for="delivery-route-order-id-to" class="form-label">Order ID To</label><input type="number" min="1" step="1" class="form-control" id="delivery-route-order-id-to" name="orderIdTo" th:value="${orderIdTo}" placeholder="이하"></div>
+<div class="delivery-company-field">
+<label for="delivery-company-name" class="form-label">거래처명</label>
+<input id="delivery-company-name" name="companyName" class="form-control" th:value="${companyName}"
+ placeholder="거래처명 입력" autocomplete="off" role="combobox" aria-autocomplete="list"
+ aria-expanded="false" aria-controls="delivery-company-options">
+<div id="delivery-company-options" class="delivery-company-options" role="listbox" hidden></div>
+</div><div class="delivery-filter-buttons"><button type="submit" class="btn btn-primary">조회</button>
+<a class="btn btn-outline-secondary" th:href="@{/team/v2/deliveryRoute(deliveryDate=${selectedDate},companyName=${companyName})}">ID 초기화</a></div>
+</form>
+<p class="delivery-route-order-id-help mb-0 mt-2 text-center">
+                            From만 입력하면 해당 ID 이상, To만 입력하면 해당 ID 이하, 단건은 From과 To를 같은 값으로 입력합니다.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="delivery-route-summary-grid">
+                    <div class="delivery-route-summary-card">
+                        <span class="delivery-route-summary-label">조회일</span>
+                        <strong th:text="${selectedDate}">2026-07-13</strong>
+                    </div>
+                    <div class="delivery-route-summary-card">
+                        <span class="delivery-route-summary-label">담당자</span>
+                        <strong th:text="${routePage.handlerName}">배송담당자</strong>
+                    </div>
+                    <div class="delivery-route-summary-card">
+                        <span class="delivery-route-summary-label">방문 묶음</span>
+                        <strong><span th:text="${routePage.totalGroupCount}">0</span>곳</strong>
+                    </div>
+                    <div class="delivery-route-summary-card">
+                        <span class="delivery-route-summary-label">배송 / 회수 주문</span>
+                        <strong class="delivery-route-work-counts">
+                            <span>배송 <b th:text="${routePage.deliveryOrderCount}">0</b>건,</span>
+                            <span>회수 <b th:text="${routePage.collectionOrderCount}">0</b>건</span>
+                        </strong>
+                    </div>
+                    <div class="delivery-route-summary-card">
+                        <span class="delivery-route-summary-label">배송완료</span>
+                        <strong><span id="delivery-route-summary-done-count" th:text="${routePage.deliveryDoneCount}">0</span>건</strong>
+                    </div>
+                </div>
+                <p class="delivery-route-count-help">건수는 주문별로 집계합니다. 음수 수량 주문은 회수로 구분하며, 제품 수량은 배송·회수 각각의 개수로 표시합니다.</p>
+
+                <div class="delivery-route-toolbar">
+                    <div class="delivery-route-toolbar-copy">
+                        <strong>업체명 - 동일 실제 배송지 - 동일 배송일</strong>
+                        <span>같은 업체와 실제 배송지의 주문을 하나의 묶음으로 확인하고, 생산완료 주문만 선택해 배송완료 처리할 수 있습니다.</span>
+                    </div>
+                    <div class="delivery-route-toolbar-actions">
+                        <div class="delivery-route-statement-button-group" aria-label="명세서 출력 및 다운로드">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    id="delivery-route-statement-site-horizontal-print-button">
+                                <i class="ri-printer-line me-1"></i>현장명세서출력
+                            </button>
+
+                            <!--
+                            배송팀에서는 택배명세서를 사용하지 않습니다.
+                            출고팀에서만 택배명세서를 출력/다운로드합니다.
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-info"
+                                    id="delivery-route-statement-parcel-horizontal-print-button">
+                                <i class="ri-printer-line me-1"></i>택배명세서출력
+                            </button>
+                            -->
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    id="delivery-route-statement-site-horizontal-download-button">
+                                <i class="ri-file-excel-2-line me-1"></i>현장명세서다운로드
+                            </button>
+
+                            <!--
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    id="delivery-route-statement-parcel-horizontal-download-button">
+                                <i class="ri-file-excel-2-line me-1"></i>택배명세서다운로드
+                            </button>
+                            -->
+
+                            <!--
+                            배송팀 MANAGEMENT 권한 전용입니다.
+                            먼저 멤버별 묶음 수/주문 수 프리뷰를 확인한 뒤 출력 또는 다운로드합니다.
+                            실제 서버에서도 배송팀 소속 MANAGEMENT 권한인지 다시 검증합니다.
+                            -->
+                            <button type="button"
+                                    class="btn btn-sm btn-primary"
+                                    id="delivery-route-team-statement-preview-button"
+                                    th:if="${isDeliveryTeamStatementManager}">
+                                <i class="ri-team-line me-1"></i>배송팀 현장명세서 미리보기
+                            </button>
+
+                            <!--
+                            deliveryRoute.js의 기존 출력/다운로드 로직을 그대로 재사용하기 위한 숨김 트리거입니다.
+                            프리뷰 모달의 최종 버튼에서만 클릭됩니다.
+                            -->
+                            <button type="button"
+                                    class="btn btn-sm btn-primary d-none"
+                                    id="delivery-route-team-statement-site-horizontal-print-button"
+                                    th:if="${isDeliveryTeamStatementManager}"
+                                    tabindex="-1"
+                                    aria-hidden="true">
+                                <i class="ri-team-line me-1"></i>배송팀현장명세서출력
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-success d-none"
+                                    id="delivery-route-team-statement-site-horizontal-download-button"
+                                    th:if="${isDeliveryTeamStatementManager}"
+                                    tabindex="-1"
+                                    aria-hidden="true">
+                                <i class="ri-file-excel-2-line me-1"></i>배송팀현장명세서다운로드
+                            </button>
+
+                            <!--
+                            세로형 기능은 구현 상태로 유지하되 현재 화면에서는 숨깁니다.
+                            필요할 때 이 주석만 제거하면 deliveryRoute.js의 이벤트가 자동 연결됩니다.
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    id="delivery-route-statement-site-vertical-print-button">
+                                <i class="ri-printer-line me-1"></i>세로형-현장출력
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-info"
+                                    id="delivery-route-statement-parcel-vertical-print-button">
+                                <i class="ri-printer-line me-1"></i>세로형-택배출력
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    id="delivery-route-statement-site-vertical-download-button">
+                                <i class="ri-file-excel-2-line me-1"></i>세로형-현장다운로드
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    id="delivery-route-statement-parcel-vertical-download-button">
+                                <i class="ri-file-excel-2-line me-1"></i>세로형-택배다운로드
+                            </button>
+
+                            배송팀 MANAGEMENT 권한 전용 배송팀 전체 현장명세서 세로형입니다.
+                            기능은 deliveryRoute.js와 서버에 구현되어 있으며 현재는 함께 숨깁니다.
+
+                            <button type="button"
+                                    class="btn btn-sm btn-primary"
+                                    id="delivery-route-team-statement-site-vertical-print-button"
+                                    th:if="${isDeliveryTeamStatementManager}">
+                                <i class="ri-team-line me-1"></i>세로형-배송팀현장출력
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-success"
+                                    id="delivery-route-team-statement-site-vertical-download-button"
+                                    th:if="${isDeliveryTeamStatementManager}">
+                                <i class="ri-file-excel-2-line me-1"></i>세로형-배송팀현장다운로드
+                            </button>
+                            -->
+                        </div>
+
+                        <button type="button"
+                                class="btn btn-sm btn-outline-dark"
+                                id="delivery-route-excel-button"
+                                th:disabled="${routePage.totalOrderCount == 0}">
+                            <i class="ri-file-excel-2-line me-1"></i>엑셀출력
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                id="delivery-route-print-button"
+                                th:disabled="${routePage.totalOrderCount == 0}">
+                            <i class="ri-printer-line me-1"></i>인쇄
+                        </button>
+                        <a class="btn btn-sm btn-outline-secondary"
+                           th:href="@{/team/v2/deliveryList(preferredDate=${selectedDate})}">
+                            기존 배송리스트
+                        </a>
+                    </div>
+                </div>
+
+                <section class="delivery-route-section" id="delivery-route-direct-section">
+                    <div class="delivery-route-section-heading">
+                        <div>
+                            <span class="delivery-route-section-kicker">DIRECT / SITE</span>
+                            <h5>직배송 및 현장배송</h5>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary">
+                            <span th:text="${routePage.directGroupCount}">0</span>곳 ·
+                            배송 <span th:text="${routePage.directDeliveryOrderCount}">0</span>건,
+                            회수 <span th:text="${routePage.directCollectionOrderCount}">0</span>건
+                        </span>
+                    </div>
+
+                    <div class="delivery-route-empty" th:if="${routePage.directGroups.isEmpty()}">
+                        <i class="ri-truck-line"></i>
+                        <strong>해당 날짜의 직배송/현장배송 일정이 없습니다.</strong>
+                    </div>
+
+                    <div class="delivery-route-group-list" data-delivery-route-group-list="direct"
+                         th:unless="${routePage.directGroups.isEmpty()}">
+                        <article class="delivery-route-group"
+                                 th:each="group : ${routePage.directGroups}"
+                                 th:classappend="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount} ? ' is-fully-completed' : ''"
+                                 th:attr="data-group-id=${group.domId},data-order-count=${group.orderCount},data-completable-count=${group.completableOrderCount},data-delivery-done-count=${group.deliveryDoneCount},data-all-completed=${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount}">
+                            <button type="button" class="delivery-route-group-toggle"
+                                    data-delivery-route-toggle
+                                    aria-expanded="false"
+                                    th:attr="aria-controls=${group.domId}">
+                                <span class="delivery-route-sequence" th:text="${group.sequence}">1</span>
+                                <span class="delivery-route-group-main">
+                                    <span class="delivery-route-company" th:text="${group.companyName}">업체명</span>
+                                    <span class="delivery-route-address" th:text="${group.address}">동일배송지</span>
+                                    <span class="delivery-route-contact" th:if="${group.primaryContact != '-'}">
+                                        <i class="ri-phone-line"></i>
+                                        <span th:text="${group.primaryContact}">010-0000-0000</span>
+                                    </span>
+                                </span>
+                                <span class="delivery-route-group-meta">
+                                    <span class="badge bg-primary-subtle text-primary"
+                                          th:text="${group.deliveryMethodName}">직배송</span>
+                                    <span class="badge bg-light text-dark">
+                                        배송 <b th:text="${group.deliveryOrderCount}">0</b>건,
+                                        회수 <b th:text="${group.collectionOrderCount}">0</b>건
+                                    </span>
+                                    <span class="badge bg-light text-dark">
+                                        배송 <b th:text="${group.deliveryQuantity}">0</b>개,
+                                        회수 <b th:text="${group.collectionQuantity}">0</b>개
+                                    </span>
+                                    <span class="badge delivery-route-completion-badge"
+                                          data-delivery-route-group-completion
+                                          th:classappend="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount} ? ' bg-success text-white' : (${group.deliveryDoneCount > 0} ? ' bg-warning-subtle text-warning' : ' bg-light text-dark')">
+                                        배송완료 <b data-delivery-route-done-count th:text="${group.deliveryDoneCount}">0</b>/<b data-delivery-route-total-count th:text="${group.orderCount}">0</b>
+                                    </span>
+                                    <span class="delivery-route-selection-progress"
+                                          th:attr="data-progress-for=${group.domId}"
+                                          th:text="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount ? '전체 완료' : '선택 0/' + group.completableOrderCount}">선택 0/0</span>
+                                </span>
+                                <span class="delivery-route-plus" aria-hidden="true">
+                                    <i class="ri-add-line"></i>
+                                </span>
+                            </button>
+
+                            <div class="delivery-route-group-body" th:id="${group.domId}" hidden>
+                                <div class="delivery-route-bulk-bar"
+                                     th:classappend="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount} ? ' is-completed' : ''">
+                                    <label class="delivery-route-select-all-label"
+                                           th:classappend="${group.completableOrderCount == 0} ? ' is-disabled' : ''">
+                                        <input type="checkbox"
+                                               class="form-check-input delivery-route-group-select-all"
+                                               th:disabled="${group.completableOrderCount == 0}"
+                                               th:attr="data-group-id=${group.domId}">
+                                        <span>
+                                            <strong th:text="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount ? '모든 주문 배송완료' : '완료 대상 전체 선택'}">완료 대상 전체 선택</strong>
+                                            <small th:if="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount}">추가 완료처리할 주문이 없습니다.</small>
+                                            <small th:unless="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount}">
+                                                생산완료 처리 가능 <b th:text="${group.completableOrderCount}">0</b>건
+                                            </small>
+                                        </span>
+                                    </label>
+
+                                    <button type="button"
+                                            class="btn btn-success delivery-route-complete-button"
+                                            data-delivery-route-complete-button
+                                            disabled
+                                            th:attr="data-group-id=${group.domId}">
+                                        <i th:class="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount ? 'ri-checkbox-circle-line me-1' : 'ri-camera-line me-1'}"></i>
+                                        <span data-delivery-route-complete-label
+                                              th:text="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount ? '전체 배송완료' : '배송완료처리'}">배송완료처리</span>
+                                        <span class="badge bg-white text-success ms-1"
+                                              th:unless="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount}"
+                                              data-delivery-route-selected-count>0</span>
+                                    </button>
+                                </div>
+
+                                <div class="delivery-route-group-body-head">
+                                    <span>최초 배송순서 <b th:text="${group.firstOrderIndex}">1</b></span>
+                                    <span>배송완료 <b data-delivery-route-done-count th:text="${group.deliveryDoneCount}">0</b>/<b data-delivery-route-total-count th:text="${group.orderCount}">0</b></span>
+                                </div>
+
+                                <div class="delivery-route-order-list">
+                                    <article class="delivery-route-order-card"
+                                             th:each="order : ${group.orders}"
+                                             th:classappend="${order.deliveryDone} ? ' is-delivery-done' : (${!order.completable} ? ' is-not-completable' : '')"
+                                             th:attr="data-order-id=${order.orderId},data-completable=${order.completable},data-delivery-done=${order.deliveryDone}">
+                                        <div class="delivery-route-order-top">
+                                            <label class="delivery-route-check-label"
+                                                   th:classappend="${!order.completable} ? ' is-disabled' : ''">
+                                                <input type="checkbox"
+                                                       class="form-check-input delivery-route-complete-check"
+                                                       th:disabled="${!order.completable}"
+                                                       th:attr="data-order-id=${order.orderId},data-group-id=${group.domId}">
+                                                <span th:text="${order.deliveryDone} ? '배송완료' : (${order.completable} ? '완료 선택' : '처리 불가')">완료 선택</span>
+                                            </label>
+                                            <button type="button" class="btn btn-sm btn-outline-success delivery-image-open"
+ th:attr="data-image-order-id=${order.orderId}" th:classappend="${!order.deliveryDone} ? ' d-none' : ''">이미지 보기·수정</button>
+<div class="delivery-route-order-badges">
+                                                <span class="badge bg-primary-subtle text-primary"
+                                                      th:text="${order.deliveryMethodName}">직배송</span>
+                                                <span class="badge" data-delivery-route-status-badge
+                                                      th:classappend="${order.deliveryDone} ? ' bg-success' : (${order.status == 'DISPATCH_DONE'} ? ' bg-warning text-dark' : (${order.completable} ? ' bg-info' : ' bg-secondary'))"
+                                                      th:text="${order.statusLabel}">생산완료</span>
+                                            </div>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger delivery-route-admin-request-btn"
+                                                    data-order-admin-request
+                                                    data-admin-request-message="배송 누락 또는 현장 배송 문제 확인이 필요합니다."
+                                                    th:attr="data-order-id=${order.orderId}"
+                                                    title="발주 상태와 무관하게 이 발주의 관리자 담당자에게 긴급 확인을 요청합니다.">
+                                                <i class="ri-alarm-warning-line me-1"></i>관리자요청
+                                            </button>
+                                            <span class="delivery-route-order-number">
+                                                주문 #<b th:text="${order.orderId}">1</b>
+                                                <small>순서 <span th:text="${order.orderIndex}">1</span></small>
+                                            </span>
+                                        </div>
+
+                                        <div class="delivery-route-product-grid">
+                                            <div><span>카테고리</span><strong th:text="${order.category}">-</strong></div>
+                                            <div class="delivery-route-product-name"><span>제품명</span><strong th:text="${order.productName}">-</strong></div>
+                                            <div><span>사이즈</span><strong th:text="${order.size}">-</strong></div>
+                                            <div><span>색상</span><strong th:text="${order.color}">-</strong></div>
+                                            <div><span>수량</span><strong th:text="${order.quantityText}">-</strong></div>
+                                        </div>
+
+                                        <div class="delivery-route-order-info">
+                                            <div><span>주문자</span><strong th:text="${order.ordererName}">-</strong></div>
+                                            <div>
+                                                <span>연락처</span>
+                                                <a th:if="${order.ordererPhone != '-'}" th:href="|tel:${order.ordererPhone}|"
+                                                   th:text="${order.ordererPhone}">-</a>
+                                                <strong th:if="${order.ordererPhone == '-'}">-</strong>
+                                            </div>
+                                            <div class="delivery-route-order-info-wide"><span>배송지</span><strong th:text="${order.address}">-</strong></div>
+                                        </div>
+
+                                        <div class="delivery-route-memo-grid">
+                                            <div><span>관리자 메모</span><p th:text="${order.adminMemo}">-</p></div>
+                                            <div><span>발주 메모</span><p th:text="${order.orderComment}">-</p></div>
+                                        </div>
+                                    </article>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <section class="delivery-route-section delivery-route-section-freight" id="delivery-route-freight-section">
+                    <div class="delivery-route-section-heading">
+                        <div>
+                            <span class="delivery-route-section-kicker">FREIGHT</span>
+                            <h5>화물</h5>
+                        </div>
+                        <span class="badge bg-dark-subtle text-dark">
+                            <span th:text="${routePage.freightGroupCount}">0</span>곳 ·
+                            배송 <span th:text="${routePage.freightDeliveryOrderCount}">0</span>건,
+                            회수 <span th:text="${routePage.freightCollectionOrderCount}">0</span>건
+                        </span>
+                    </div>
+
+                    <div class="delivery-route-empty" th:if="${routePage.freightGroups.isEmpty()}">
+                        <i class="ri-truck-fill"></i>
+                        <strong>해당 날짜의 화물 일정이 없습니다.</strong>
+                    </div>
+
+                    <div class="delivery-route-group-list" data-delivery-route-group-list="freight"
+                         th:unless="${routePage.freightGroups.isEmpty()}">
+                        <article class="delivery-route-group is-freight"
+                                 th:each="group : ${routePage.freightGroups}"
+                                 th:classappend="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount} ? ' is-fully-completed' : ''"
+                                 th:attr="data-group-id=${group.domId},data-order-count=${group.orderCount},data-completable-count=${group.completableOrderCount},data-delivery-done-count=${group.deliveryDoneCount},data-all-completed=${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount}">
+                            <button type="button" class="delivery-route-group-toggle"
+                                    data-delivery-route-toggle
+                                    aria-expanded="false"
+                                    th:attr="aria-controls=${group.domId}">
+                                <span class="delivery-route-sequence" th:text="${group.sequence}">1</span>
+                                <span class="delivery-route-group-main">
+                                    <span class="delivery-route-company" th:text="${group.companyName}">업체명</span>
+                                    <span class="delivery-route-address" th:text="${group.address}">동일배송지</span>
+                                    <span class="delivery-route-contact" th:if="${group.primaryContact != '-'}">
+                                        <i class="ri-phone-line"></i>
+                                        <span th:text="${group.primaryContact}">010-0000-0000</span>
+                                    </span>
+                                </span>
+                                <span class="delivery-route-group-meta">
+                                    <span class="badge bg-dark-subtle text-dark"
+                                          th:text="${group.deliveryMethodName}">화물</span>
+                                    <span class="badge bg-light text-dark">
+                                        배송 <b th:text="${group.deliveryOrderCount}">0</b>건,
+                                        회수 <b th:text="${group.collectionOrderCount}">0</b>건
+                                    </span>
+                                    <span class="badge bg-light text-dark">
+                                        배송 <b th:text="${group.deliveryQuantity}">0</b>개,
+                                        회수 <b th:text="${group.collectionQuantity}">0</b>개
+                                    </span>
+                                    <span class="badge delivery-route-completion-badge"
+                                          data-delivery-route-group-completion
+                                          th:classappend="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount} ? ' bg-success text-white' : (${group.deliveryDoneCount > 0} ? ' bg-warning-subtle text-warning' : ' bg-light text-dark')">
+                                        배송완료 <b data-delivery-route-done-count th:text="${group.deliveryDoneCount}">0</b>/<b data-delivery-route-total-count th:text="${group.orderCount}">0</b>
+                                    </span>
+                                    <span class="delivery-route-selection-progress"
+                                          th:attr="data-progress-for=${group.domId}"
+                                          th:text="${group.orderCount > 0 and group.deliveryDoneCount == group.orderCount ? '전체 완료' : '조회 전용'}">조회 전용</span>
+                                </span>
+                                <span class="delivery-route-plus" aria-hidden="true">
+                                    <i class="ri-add-line"></i>
+                                </span>
+                            </button>
+
+                            <div class="delivery-route-group-body" th:id="${group.domId}" hidden>
+                                <div class="delivery-route-bulk-bar is-readonly">
+                                    <div class="delivery-route-readonly-message">
+                                        <i class="ri-information-line"></i>
+                                        화물 주문은 이 화면에서 조회만 가능하며 배송완료 처리는 할 수 없습니다.
+                                    </div>
+                                    <button type="button" class="btn btn-secondary" disabled>
+                                        배송완료처리
+                                    </button>
+                                </div>
+
+                                <div class="delivery-route-group-body-head">
+                                    <span>최초 배송순서 <b th:text="${group.firstOrderIndex}">999</b></span>
+                                    <span>배송완료 <b data-delivery-route-done-count th:text="${group.deliveryDoneCount}">0</b>/<b data-delivery-route-total-count th:text="${group.orderCount}">0</b></span>
+                                </div>
+
+                                <div class="delivery-route-order-list">
+                                    <article class="delivery-route-order-card is-not-completable"
+                                             th:each="order : ${group.orders}"
+                                             th:classappend="${order.deliveryDone} ? ' is-delivery-done' : ''"
+                                             th:attr="data-order-id=${order.orderId},data-delivery-done=${order.deliveryDone}" data-completable="false">
+                                        <div class="delivery-route-order-top">
+                                            <label class="delivery-route-check-label is-disabled">
+                                                <input type="checkbox" class="form-check-input" disabled>
+                                                <span th:text="${order.deliveryDone} ? '배송완료' : '조회 전용'">조회 전용</span>
+                                            </label>
+                                            <button type="button" class="btn btn-sm btn-outline-success delivery-image-open"
+ th:attr="data-image-order-id=${order.orderId}" th:classappend="${!order.deliveryDone} ? ' d-none' : ''">이미지 보기·수정</button>
+<div class="delivery-route-order-badges">
+                                                <span class="badge bg-dark-subtle text-dark"
+                                                      th:text="${order.deliveryMethodName}">화물</span>
+                                                <span class="badge" data-delivery-route-status-badge
+                                                      th:classappend="${order.deliveryDone} ? ' bg-success' : ' bg-secondary'"
+                                                      th:text="${order.statusLabel}">생산완료</span>
+                                            </div>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger delivery-route-admin-request-btn"
+                                                    data-order-admin-request
+                                                    data-admin-request-message="배송 누락 또는 화물 배송 문제 확인이 필요합니다."
+                                                    th:attr="data-order-id=${order.orderId}"
+                                                    title="발주 상태와 무관하게 이 발주의 관리자 담당자에게 긴급 확인을 요청합니다.">
+                                                <i class="ri-alarm-warning-line me-1"></i>관리자요청
+                                            </button>
+                                            <span class="delivery-route-order-number">
+                                                주문 #<b th:text="${order.orderId}">1</b>
+                                                <small>순서 <span th:text="${order.orderIndex}">999</span></small>
+                                            </span>
+                                        </div>
+
+                                        <div class="delivery-route-product-grid">
+                                            <div><span>카테고리</span><strong th:text="${order.category}">-</strong></div>
+                                            <div class="delivery-route-product-name"><span>제품명</span><strong th:text="${order.productName}">-</strong></div>
+                                            <div><span>사이즈</span><strong th:text="${order.size}">-</strong></div>
+                                            <div><span>색상</span><strong th:text="${order.color}">-</strong></div>
+                                            <div><span>수량</span><strong th:text="${order.quantityText}">-</strong></div>
+                                        </div>
+
+                                        <div class="delivery-route-order-info">
+                                            <div><span>주문자</span><strong th:text="${order.ordererName}">-</strong></div>
+                                            <div>
+                                                <span>연락처</span>
+                                                <a th:if="${order.ordererPhone != '-'}" th:href="|tel:${order.ordererPhone}|"
+                                                   th:text="${order.ordererPhone}">-</a>
+                                                <strong th:if="${order.ordererPhone == '-'}">-</strong>
+                                            </div>
+                                            <div class="delivery-route-order-info-wide"><span>배송지</span><strong th:text="${order.address}">-</strong></div>
+                                        </div>
+
+                                        <div class="delivery-route-memo-grid">
+                                            <div><span>관리자 메모</span><p th:text="${order.adminMemo}">-</p></div>
+                                            <div><span>발주 메모</span><p th:text="${order.orderComment}">-</p></div>
+                                        </div>
+                                    </article>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <div class="delivery-route-note">
+                    <i class="ri-information-line"></i>
+                    <span>배송완료 처리는 직배송·현장배송 중 <b>생산완료 상태의 주문만</b> 가능합니다. 묶음 기준은 같은 업체·같은 실제 배송지·같은 배송일이며, site 주소가 있으면 site 주소를 우선합니다. 생산완료가 아닌 주문은 체크할 수 없고 선택한 이미지는 체크된 모든 주문에 각각 등록됩니다.</span>
+                </div>
+            </div>
+        </div>
+
+        <footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+    </div>
+
+    <form id="delivery-route-complete-form" class="d-none" th:action="@{/team/v2/deliveryRoute/complete}">
+        <input type="hidden" th:if="${_csrf != null}"
+               th:name="${_csrf.parameterName}"
+               th:value="${_csrf.token}"
+               th:attr="data-csrf-header=${_csrf.headerName}">
+    </form>
+
+    <form id="delivery-route-print-form" method="post"
+          th:action="@{/team/v2/deliveryRoute/print}" target="_blank" class="d-none">
+        <input type="hidden" th:if="${_csrf != null}"
+               th:name="${_csrf.parameterName}"
+               th:value="${_csrf.token}">
+    </form>
+
+    <form id="delivery-route-export-form" class="d-none"
+          th:attr="data-excel-action=@{/team/v2/deliveryRoute/excel}">
+        <input type="hidden" th:if="${_csrf != null}"
+               th:name="${_csrf.parameterName}"
+               th:value="${_csrf.token}"
+               th:attr="data-csrf-header=${_csrf.headerName}">
+    </form>
+</div>
+
+<div class="modal fade" id="delivery-route-complete-modal" tabindex="-1"
+     data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg delivery-route-complete-modal-dialog">
+        <div class="modal-content delivery-route-complete-modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-1">선택 주문 배송완료 처리</h5>
+                    <p class="text-muted mb-0 small">사진을 여러 장 추가할 수 있으며 같은 이미지가 모든 선택 주문에 등록됩니다.</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="delivery-route-complete-summary">
+                    <div>
+                        <span>선택 주문</span>
+                        <strong><b id="delivery-route-modal-order-count">0</b>건</strong>
+                    </div>
+                    <div>
+                        <span>등록 이미지</span>
+                        <strong><b id="delivery-route-modal-image-count">0</b>장</strong>
+                    </div>
+                </div>
+
+                <div class="delivery-route-selected-order-ids" id="delivery-route-selected-order-ids">-</div>
+
+                <div class="delivery-route-complete-feedback" id="delivery-route-complete-feedback"
+                     role="alert" aria-live="polite" hidden></div>
+
+                <div class="delivery-route-upload-actions">
+                    <button type="button" class="btn btn-outline-primary" id="delivery-route-camera-button">
+                        <i class="ri-camera-line me-1"></i>사진촬영
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" id="delivery-route-gallery-button">
+                        <i class="ri-image-add-line me-1"></i>갤러리에서 가져오기
+                    </button>
+                </div>
+
+                <input type="file" class="d-none" id="delivery-route-camera-input"
+                       accept="image/*,.heic,.heif" capture="environment">
+                <input type="file" class="d-none" id="delivery-route-gallery-input"
+                       accept="image/*,.heic,.heif" multiple>
+
+                <div class="delivery-route-image-empty" id="delivery-route-image-empty">
+                    <i class="ri-image-line"></i>
+                    <strong>등록된 배송완료 이미지가 없습니다.</strong>
+                    <span>사진촬영 또는 갤러리 버튼으로 이미지를 1장 이상 추가해 주세요.</span>
+                </div>
+
+                <div class="delivery-route-image-preview-list" id="delivery-route-image-preview-list"></div>
+
+                <div class="delivery-route-complete-final-note">
+                    <i class="ri-information-line" aria-hidden="true"></i>
+                    <span>선택 주문과 등록 이미지를 확인한 뒤 아래 배송완료 버튼을 누르면 즉시 처리됩니다.</span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-success" id="delivery-route-submit-complete" disabled>
+                    <span class="delivery-route-submit-label">배송완료</span>
+                    <span class="spinner-border spinner-border-sm ms-1 d-none" role="status" aria-hidden="true"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="delivery-route-team-statement-preview-modal" tabindex="-1"
+     data-bs-backdrop="static" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-1">배송팀 현장명세서 미리보기</h5>
+                    <p class="text-muted mb-0 small">
+                        멤버 ID가 작은 순서대로 현장배송·화물 명세서가 이어서 출력됩니다.
+                    </p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="delivery-route-team-preview-summary">
+                    <div><span>배송일</span><strong id="delivery-route-team-preview-date">-</strong></div>
+                    <div><span>대상 멤버</span><strong><b id="delivery-route-team-preview-member-count">0</b>명</strong></div>
+                    <div><span>총 묶음</span><strong><b id="delivery-route-team-preview-group-count">0</b>개</strong></div>
+                    <div><span>총 주문</span><strong><b id="delivery-route-team-preview-order-count">0</b>건</strong></div>
+                </div>
+
+                <div class="alert alert-danger mt-3 mb-0 d-none"
+                     id="delivery-route-team-preview-feedback" role="alert"></div>
+
+                <div class="delivery-route-team-preview-loading mt-3"
+                     id="delivery-route-team-preview-loading">
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    멤버별 명세서 대상을 확인하고 있습니다.
+                </div>
+
+                <div class="table-responsive mt-3 d-none" id="delivery-route-team-preview-table-wrap">
+                    <table class="table table-sm align-middle mb-0 delivery-route-team-preview-table">
+                        <thead>
+                        <tr>
+                            <th>순서</th>
+                            <th>멤버 ID</th>
+                            <th>배송직원</th>
+                            <th>아이디</th>
+                            <th class="text-end">묶음</th>
+                            <th class="text-end">주문</th>
+                        </tr>
+                        </thead>
+                        <tbody id="delivery-route-team-preview-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button>
+                <button type="button" class="btn btn-outline-success"
+                        id="delivery-route-team-preview-download-button" disabled>
+                    <i class="ri-file-excel-2-line me-1"></i>다운로드
+                </button>
+                <button type="button" class="btn btn-primary"
+                        id="delivery-route-team-preview-print-button" disabled>
+                    <i class="ri-printer-line me-1"></i>출력
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container delivery-route-toast-container">
+    <div class="toast delivery-route-toast" id="delivery-route-toast" role="alert"
+         aria-live="assertive" aria-atomic="true">
+        <div class="toast-header">
+            <span class="delivery-route-toast-icon" id="delivery-route-toast-icon" aria-hidden="true">
+                <i class="ri-information-line"></i>
+            </span>
+            <strong class="me-auto" id="delivery-route-toast-title">알림</strong>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="닫기"></button>
+        </div>
+        <div class="toast-body" id="delivery-route-toast-body"></div>
+    </div>
+</div>
+
+<button type="button" class="btn btn-primary delivery-route-floating-toggle"
+        id="delivery-route-toggle-all" aria-label="모든 업체 묶음 열기">
+    <i class="ri-expand-up-down-line" aria-hidden="true"></i>
+    <span>전체 열기</span>
+</button>
+
+
+<style>
+    .delivery-route-statement-button-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+    }
+
+    .delivery-route-statement-button-group .btn {
+        white-space: nowrap;
+    }
+
+    .delivery-route-team-preview-summary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: .75rem;
+    }
+
+    .delivery-route-team-preview-summary > div {
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
+        padding: .8rem 1rem;
+        border: 1px solid var(--vz-border-color, #e9ebec);
+        border-radius: .65rem;
+        background: var(--vz-light, #f3f6f9);
+    }
+
+    .delivery-route-team-preview-summary span {
+        color: var(--vz-secondary-color, #878a99);
+        font-size: .78rem;
+    }
+
+    .delivery-route-team-preview-loading {
+        padding: 1rem;
+        border: 1px dashed var(--vz-border-color, #dfe2e5);
+        border-radius: .65rem;
+        text-align: center;
+        color: var(--vz-secondary-color, #878a99);
+    }
+
+    .delivery-route-team-preview-table tr.is-empty-member {
+        opacity: .55;
+    }
+
+    @media (max-width: 767.98px) {
+        .delivery-route-team-preview-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
+
+<link rel="stylesheet" th:href="@{/administration/assets/order-v2/css/teamActionFeedback.css(v='20260806-1')}">
+<script th:src="@{/administration/assets/order-v2/js/teamActionFeedback.js(v='20260806-1')}"></script>
+
+<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+<link rel="stylesheet" href="/administration/assets/order-v2/team/delivery/deliveryRoute.css?v=20261013-work-counts">
+<link rel="stylesheet" href="/administration/assets/order-v2/team/delivery/deliveryRoute.export-completion.css">
+<script>
+(function () {
+    'use strict';
+    document.addEventListener('DOMContentLoaded', function () {
+        const form = document.getElementById('delivery-route-search-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            const fromInput = document.getElementById('delivery-route-order-id-from');
+            const toInput = document.getElementById('delivery-route-order-id-to');
+            const from = fromInput && fromInput.value ? Number(fromInput.value) : null;
+            const to = toInput && toInput.value ? Number(toInput.value) : null;
+            if (from !== null && to !== null && from > to) {
+                event.preventDefault();
+                window.alert('Order ID From은 To보다 클 수 없습니다.');
+                toInput.focus();
+            }
+        });
+    });
+})();
+</script>
+<script src="/administration/assets/order-v2/js/imageUploadNormalizer.js?v=20260922-1"></script>
+<script src="/administration/assets/order-v2/team/delivery/deliveryRoute.js?v=20261222-series-r2"></script>
+<script src="/administration/assets/order-v2/team/delivery/deliveryTeamStatementPreview.js"></script>
+<div class="modal fade" id="delivery-image-modal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">배송완료 이미지 <span id="delivery-image-order-label"></span></h5>
+<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button></div>
+<div class="modal-body" id="delivery-route-image-editor"></div>
+<div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">닫기</button></div>
+</div></div></div>
+<link rel="stylesheet" href="/administration/assets/order-v2/team/delivery/deliveryEnhancements.css?v=20260922-1">
+<script src="/administration/assets/order-v2/team/delivery/deliveryEnhancements.js?v=20260922-1"></script>
+</body>
+</html>

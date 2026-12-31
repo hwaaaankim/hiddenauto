@@ -1,0 +1,57 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="ko"
+	data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg" data-sidebar-image="none"
+	data-preloader="disable">
+
+<head th:fragment="autoAdminHead">
+	<meta charset="utf-8" />
+	<title>[DEV V2] HIDDENBATH AUTO TASK</title>
+    <style>
+      @media screen {
+        #page-topbar::after {content:"DEV · V2";position:absolute;left:50%;top:0;transform:translateX(-50%);pointer-events:none;font:600 10px/14px system-ui;letter-spacing:.04em;color:#384966;background:#e5ecfb;padding:0 8px;border-radius:0 0 5px 5px}
+      }
+    </style>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta content="#" name="description" />
+	<meta content="#" name="author" />
+	<link rel="shortcut icon" href="/administration/assets/images/favicon.ico">
+	<link href="/administration/assets/libs/jsvectormap/css/jsvectormap.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/libs/swiper/swiper-bundle.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/bootstrap.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/icons.min.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/app.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/custom.css?v=20260906-5" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/add.css" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/order-v2/css/dispatch.css?v=20260906-2" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/order-v2/css/orderNotificationCenter.css?v=20260831-3" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/internalProfileModal.css?v=20260903-1" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/page/productMaster/productMaster.css?v=20260903-5" rel="stylesheet" type="text/css" />
+	<link href="/administration/assets/css/page/member/memberManagement.css?v=20260908-2" rel="stylesheet" type="text/css" />
+	<script src="/administration/assets/js/layout.js"></script>
+	<link href="/administration/assets/libs/dropzone/dropzone.css" rel="stylesheet" type="text/css" />
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+<body>
+<th:block th:fragment="authAdminScript">
+		<script src="/administration/assets/libs/bootstrap/js/bootstrap.bundle.min.js"></script>
+		<script src="/administration/assets/libs/simplebar/simplebar.min.js"></script>
+		<script src="/administration/assets/libs/node-waves/waves.min.js"></script>
+		<script src="/administration/assets/libs/feather-icons/feather.min.js"></script>
+		<script src="/administration/assets/js/pages/plugins/lord-icon-2.1.0.js"></script>
+		<script src="/administration/assets/js/plugins.js"></script>
+		<script src="/administration/assets/libs/apexcharts/apexcharts.min.js"></script>
+		<script src="/administration/assets/libs/jsvectormap/js/jsvectormap.min.js"></script>
+		<script src="/administration/assets/libs/jsvectormap/maps/world-merc.js"></script>
+		<script src="/administration/assets/libs/swiper/swiper-bundle.min.js"></script>
+		<script src="/administration/assets/js/pages/dashboard-ecommerce.init.js"></script>
+		<script src="/administration/assets/libs/list.js/list.min.js"></script>
+		<script src="/administration/assets/libs/list.pagination.js/list.pagination.min.js"></script>
+		<script src="/administration/assets/libs/sweetalert2/sweetalert2.min.js"></script>
+		<script src="/administration/assets/js/app.js?v=20261012-drawing-1"></script>
+		<script src="/administration/assets/order-v2/js/orderNotificationCenter.js?v=20261103-manager-4"></script>
+		<script src="/administration/assets/js/internalProfileModal.js?v=20260903-1"></script>
+	</th:block>
+
+</body>
+
+</html>

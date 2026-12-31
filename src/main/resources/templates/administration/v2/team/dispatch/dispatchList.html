@@ -1,0 +1,1359 @@
+<!-- dispatchList.html -->
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" data-layout="twocolumn" data-sidebar="light" data-sidebar-size="lg"
+	data-sidebar-image="none" data-preloader="disable">
+
+<head th:replace="~{fragments/administration/orderV2 :: autoAdminHead}"></head>
+
+<body class="twocolumn-panel">
+
+	<div id="layout-wrapper">
+		<header th:replace="~{fragments/administration/common :: autoAdminHeader}"></header>
+		<div th:replace="~{fragments/administration/common :: autoAdminModal}"></div>
+		<div th:replace="~{fragments/administration/common :: autoAdminSideMenu}"></div>
+		<div class="vertical-overlay"></div>
+
+		<input type="hidden" id="dispatch-list-csrf-token" th:value="${_csrf != null ? _csrf.token : ''}">
+		<input type="hidden" id="dispatch-list-csrf-header" th:value="${_csrf != null ? _csrf.headerName : ''}">
+		<input type="hidden" id="dispatch-list-today" th:value="${#temporals.format(today, 'yyyy-MM-dd')}">
+
+		<div class="main-content">
+			<div class="page-content">
+				<div class="container-fluid">
+
+					<div class="row">
+						<div class="col-12">
+							<div class="page-title-box d-sm-flex align-items-center justify-content-between">
+								<div>
+									<h4 class="mb-sm-0 dispatch-list-page-title">
+										<i class="ri-truck-line"></i>
+										<span>출고팀 업무현황</span>
+									</h4>
+
+									<div class="dispatch-list-status-guide">
+										<span class="dispatch-list-guide-pill dispatch-list-guide-confirmed">승인완료: 생산완료 대기</span>
+										<span class="dispatch-list-guide-pill dispatch-list-guide-production">생산완료: 출고완료
+											가능</span>
+										<span class="dispatch-list-guide-pill dispatch-list-guide-dispatch">출고완료: 완료된
+											건</span>
+									</div>
+								</div>
+
+								<div class="page-title-right">
+									<ol class="breadcrumb m-0">
+										<li class="breadcrumb-item"><a href="#">팀별업무관리</a></li>
+										<li class="breadcrumb-item active">출고팀</li>
+									</ol>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div class="card dispatch-list-filter-card mb-3" id="dispatch-list-filter-card">
+						<div class="card-body">
+							<div class="row g-2 align-items-end">
+								<div class="col-lg-2 col-md-4 col-12">
+									<label class="dispatch-list-label" for="dispatch-list-keyword-type">키워드 구분</label>
+									<select id="dispatch-list-keyword-type"
+										class="form-select dispatch-list-form-select">
+										<option value="COMPANY_NAME">거래처명</option>
+										<option value="PRODUCT_NAME">품목명</option>
+										<option value="SIZE">사이즈</option>
+										<option value="MEMBER_NAME">멤버 이름</option>
+										<option value="MEMBER_USERNAME">멤버 아이디</option>
+										<option value="MEMBER_PHONE">멤버 휴대폰</option>
+										<option value="MEMBER_EMAIL">멤버 이메일</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-8 col-12">
+									<label class="dispatch-list-label" for="dispatch-list-keyword">키워드</label>
+									<input type="text" id="dispatch-list-keyword"
+										class="form-control dispatch-list-form-control" placeholder="검색어를 입력하세요">
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label"
+										for="dispatch-list-product-category-id">카테고리</label>
+									<select id="dispatch-list-product-category-id"
+										class="form-select dispatch-list-form-select">
+										<option value="">전체</option>
+										<option th:each="category : ${productCategories}" th:value="${category.id}"
+											th:text="${category.name}">
+											카테고리
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-standard">규격 구분</label>
+									<select id="dispatch-list-standard" class="form-select dispatch-list-form-select">
+										<option value="ALL">전체</option>
+										<option value="STANDARD">규격</option>
+										<option value="NON_STANDARD">비규격</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-status">주문 상태</label>
+									<select id="dispatch-list-status" class="form-select dispatch-list-form-select">
+										<option value="ALL">전체</option>
+										<option value="CONFIRMED">승인완료</option>
+										<option value="PRODUCTION_DONE">생산완료</option>
+										<option value="DISPATCH_DONE">출고완료</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-12">
+									<label class="dispatch-list-label" for="dispatch-list-order-date">출고일</label>
+									<div class="dispatch-list-date-navigation">
+										<button type="button" class="btn btn-outline-secondary dispatch-list-date-step"
+											data-dispatch-date-step="-1" data-date-target="dispatch-list-order-date"
+											data-auto-search="true" aria-label="출고일 하루 전" title="하루 전 조회">
+											<i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+										</button>
+										<input type="date" id="dispatch-list-order-date"
+											class="form-control dispatch-list-form-control"
+											th:value="${#temporals.format(today, 'yyyy-MM-dd')}">
+										<button type="button" class="btn btn-outline-secondary dispatch-list-date-step"
+											data-dispatch-date-step="1" data-date-target="dispatch-list-order-date"
+											data-auto-search="true" aria-label="출고일 하루 후" title="하루 후 조회">
+											<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+										</button>
+									</div>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-order-id-from">Order ID From</label>
+									<input type="number" min="1" step="1" id="dispatch-list-order-id-from"
+										class="form-control dispatch-list-form-control" placeholder="이상">
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-order-id-to">Order ID To</label>
+									<input type="number" min="1" step="1" id="dispatch-list-order-id-to"
+										class="form-control dispatch-list-form-control" placeholder="이하">
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-province-id">도/특별시</label>
+									<select id="dispatch-list-province-id"
+										class="form-select dispatch-list-form-select">
+										<option value="" data-name="">전체</option>
+										<option th:each="province : ${provinces}" th:value="${province.id}"
+											th:attr="data-name=${province.name}" th:text="${province.name}">
+											도
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-city-id">시</label>
+									<select id="dispatch-list-city-id" class="form-select dispatch-list-form-select"
+										disabled>
+										<option value="" data-name="">전체</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label" for="dispatch-list-district-id">구/군</label>
+									<select id="dispatch-list-district-id" class="form-select dispatch-list-form-select"
+										disabled>
+										<option value="" data-name="">전체</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-4 col-6">
+									<label class="dispatch-list-label"
+										for="dispatch-list-delivery-method-id">배송수단</label>
+									<select id="dispatch-list-delivery-method-id"
+									class="form-select dispatch-list-form-select">
+										<option value="">전체</option>
+										<option value="BUSAN_VISIT">지방 (방문 · 부산/지정업체)</option>
+										<option th:each="method : ${deliveryMethods}" th:value="${method.id}"
+											th:text="${method.methodName}">
+											배송수단
+										</option>
+									</select>
+								</div>
+
+								<div class="col-lg-2 col-md-8 col-12">
+									<div class="dispatch-list-filter-actions">
+										<button type="button" id="dispatch-list-search-btn" class="btn btn-primary">
+											<i class="ri-search-line me-1"></i>검색
+										</button>
+										<button type="button" id="dispatch-list-reset-btn"
+											class="btn btn-outline-secondary">
+											초기화
+										</button>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div class="dispatch-list-toolbar mb-2" id="dispatch-list-toolbar">
+						<div class="dispatch-list-toolbar-left">
+							<span class="dispatch-list-count-text">
+								조회 <span id="dispatch-list-loaded-count">0</span>건
+							</span>
+							<span class="dispatch-list-selected-text">
+								선택 <span id="dispatch-list-selected-count">0</span>건
+							</span>
+						</div>
+
+						<div class="dispatch-list-toolbar-right">
+							<div class="dispatch-list-statement-button-group" aria-label="명세서 출력 및 다운로드">
+								<button type="button" id="dispatch-list-statement-site-horizontal-print-btn"
+									class="btn btn-outline-primary" disabled>
+									<i class="ri-printer-line me-1"></i>현장명세서출력
+								</button>
+
+								<button type="button" id="dispatch-list-statement-parcel-horizontal-print-btn"
+									class="btn btn-outline-info" disabled>
+									<i class="ri-printer-line me-1"></i>택배명세서출력
+								</button>
+
+								<button type="button" id="dispatch-list-statement-site-horizontal-download-btn"
+									class="btn btn-outline-success" disabled>
+									<i class="ri-file-excel-2-line me-1"></i>현장명세서다운로드
+								</button>
+
+								<button type="button" id="dispatch-list-statement-parcel-horizontal-download-btn"
+									class="btn btn-outline-success" disabled>
+									<i class="ri-file-excel-2-line me-1"></i>택배명세서다운로드
+								</button>
+
+								<!--
+								세로형 기능은 개발 완료 상태로 유지하되 현재 화면에서는 숨깁니다.
+								필요 시 이 주석만 제거하면 기존 JS 이벤트가 자동으로 연결됩니다.
+
+								<button type="button" id="dispatch-list-statement-site-vertical-print-btn"
+									class="btn btn-outline-primary" disabled>
+									<i class="ri-printer-line me-1"></i>세로형-현장출력
+								</button>
+
+								<button type="button" id="dispatch-list-statement-parcel-vertical-print-btn"
+									class="btn btn-outline-info" disabled>
+									<i class="ri-printer-line me-1"></i>세로형-택배출력
+								</button>
+
+								<button type="button" id="dispatch-list-statement-site-vertical-download-btn"
+									class="btn btn-outline-success" disabled>
+									<i class="ri-file-excel-2-line me-1"></i>세로형-현장다운로드
+								</button>
+
+								<button type="button" id="dispatch-list-statement-parcel-vertical-download-btn"
+									class="btn btn-outline-success" disabled>
+									<i class="ri-file-excel-2-line me-1"></i>세로형-택배다운로드
+								</button>
+								-->
+							</div>
+
+							<button type="button" id="dispatch-list-excel-btn" class="btn btn-outline-success">
+								<i class="ri-file-excel-2-line me-1"></i>엑셀출력
+							</button>
+
+							<button type="button" id="dispatch-list-order-management-btn"
+								class="btn btn-warning dispatch-list-order-management-open" disabled>
+								<i class="ri-settings-3-line me-1"></i>발주관리
+							</button>
+
+							<button type="button" id="dispatch-list-bulk-handler-btn" class="btn btn-outline-dark d-none" disabled>
+								<i class="ri-user-settings-line me-1"></i>일괄담당자변경
+							</button>
+
+							<button type="button" id="dispatch-list-bulk-delivery-method-btn" class="btn btn-outline-warning d-none" disabled>
+								<i class="ri-truck-line me-1"></i>일괄배송수단변경
+							</button>
+
+							<button type="button" id="dispatch-list-bulk-complete-btn" class="btn btn-success d-none" disabled>
+								<i class="ri-check-double-line me-1"></i>일괄 출고완료
+							</button>
+						</div>
+					</div>
+
+					<div class="dispatch-list-table-card">
+						<div class="dispatch-list-table-responsive">
+							<table class="table dispatch-list-table">
+								<colgroup>
+									<col style="width: 120px;">
+									<col style="width: 110px;">
+									<col style="width: 195px;">
+									<col style="width: 190px;">
+									<col style="width: 80px;">
+									<col style="width: 170px;">
+									<col style="width: 70px;">
+									<col style="width: 300px;">
+									<col style="width: 103px;">
+									<col style="width: 90px;">
+									<col style="width: 78px;">
+								</colgroup>
+								<thead>
+									<tr>
+										<th>
+											<div class="dispatch-list-order-cell">
+												<input type="checkbox" id="dispatch-list-check-all">
+												<span>오더ID</span>
+											</div>
+										</th>
+										<th>카테고리</th>
+										<th>거래처 / 멤버</th>
+										<th>품목명</th>
+										<th>색상</th>
+										<th>규격</th>
+										<th class="text-center">수량</th>
+										<th>관리자메모</th>
+										<th class="text-center dispatch-list-action-head">배송수단</th>
+										<th class="text-center dispatch-list-action-head">상태변경</th>
+										<th class="text-center dispatch-list-action-head">관리자요청</th>
+									</tr>
+								</thead>
+
+								<tbody id="dispatch-list-tbody">
+									<tr>
+										<td colspan="11" class="dispatch-list-empty">
+											출고 데이터를 불러오는 중입니다.
+										</td>
+									</tr>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<div id="dispatch-list-more-status" class="text-center text-muted fw-bold py-3">
+						스크롤하면 50개씩 추가 조회됩니다.
+					</div>
+
+				</div>
+			</div>
+
+			<footer th:replace="~{fragments/administration/common :: autoAdminFooter}"></footer>
+		</div>
+	</div>
+
+	<button type="button" id="dispatch-list-floating-control-btn" class="btn btn-primary dispatch-list-floating-btn"
+		data-bs-toggle="modal" data-bs-target="#dispatch-list-control-modal">
+		<i class="ri-equalizer-line"></i>
+		<span>필터 / 일괄작업</span>
+		<span class="dispatch-list-floating-count" id="dispatch-list-floating-selected-count">0</span>
+	</button>
+
+	<div class="modal fade dispatch-list-control-modal" id="dispatch-list-control-modal" tabindex="-1"
+		aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-lg">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">출고관리 빠른 제어</h5>
+						<div class="text-muted small mt-1">
+							현재 화면 위치와 상관없이 검색하고, 선택 주문은 발주관리에서 한 번에 검토·저장합니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="dispatch-list-control-summary mb-3">
+						<div class="dispatch-list-control-summary-item">
+							<span class="dispatch-list-control-summary-label">현재 조회</span>
+							<strong><span id="dispatch-list-modal-loaded-count">0</span>건</strong>
+						</div>
+
+						<div class="dispatch-list-control-summary-item">
+							<span class="dispatch-list-control-summary-label">선택</span>
+							<strong><span id="dispatch-list-modal-selected-count-info">0</span>건</strong>
+						</div>
+
+						<div class="dispatch-list-control-summary-item">
+							<span class="dispatch-list-control-summary-label">출고완료 처리</span>
+							<strong>선택 <span id="dispatch-list-modal-complete-count">0</span>건</strong>
+						</div>
+
+						<div class="dispatch-list-control-summary-item dispatch-list-control-summary-item-wide">
+							<span class="dispatch-list-control-summary-label">조회 상태</span>
+							<strong id="dispatch-list-modal-more-status">스크롤하면 50개씩 추가 조회됩니다.</strong>
+						</div>
+					</div>
+
+					<div class="row g-2 align-items-end">
+						<div class="col-md-4 col-12">
+							<label class="dispatch-list-label" for="dispatch-list-modal-keyword-type">키워드 구분</label>
+							<select id="dispatch-list-modal-keyword-type" class="form-select dispatch-list-form-select">
+								<option value="COMPANY_NAME">거래처명</option>
+								<option value="PRODUCT_NAME">품목명</option>
+								<option value="SIZE">사이즈</option>
+								<option value="MEMBER_NAME">멤버 이름</option>
+								<option value="MEMBER_USERNAME">멤버 아이디</option>
+								<option value="MEMBER_PHONE">멤버 휴대폰</option>
+								<option value="MEMBER_EMAIL">멤버 이메일</option>
+							</select>
+						</div>
+
+						<div class="col-md-8 col-12">
+							<label class="dispatch-list-label" for="dispatch-list-modal-keyword">키워드</label>
+							<input type="text" id="dispatch-list-modal-keyword"
+								class="form-control dispatch-list-form-control">
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label"
+								for="dispatch-list-modal-product-category-id">카테고리</label>
+							<select id="dispatch-list-modal-product-category-id"
+								class="form-select dispatch-list-form-select">
+								<option value="">전체</option>
+								<option th:each="category : ${productCategories}" th:value="${category.id}"
+									th:text="${category.name}">
+									카테고리
+								</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-standard">규격 구분</label>
+							<select id="dispatch-list-modal-standard" class="form-select dispatch-list-form-select">
+								<option value="ALL">전체</option>
+								<option value="STANDARD">규격</option>
+								<option value="NON_STANDARD">비규격</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-status">주문 상태</label>
+							<select id="dispatch-list-modal-status" class="form-select dispatch-list-form-select">
+								<option value="ALL">전체</option>
+								<option value="CONFIRMED">승인완료</option>
+								<option value="PRODUCTION_DONE">생산완료</option>
+								<option value="DISPATCH_DONE">출고완료</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-12">
+							<label class="dispatch-list-label" for="dispatch-list-modal-order-date">출고일</label>
+							<div class="dispatch-list-date-navigation">
+								<button type="button" class="btn btn-outline-secondary dispatch-list-date-step"
+									data-dispatch-date-step="-1" data-date-target="dispatch-list-modal-order-date"
+									aria-label="출고일 하루 전" title="하루 전">
+									<i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+								</button>
+								<input type="date" id="dispatch-list-modal-order-date"
+									class="form-control dispatch-list-form-control">
+								<button type="button" class="btn btn-outline-secondary dispatch-list-date-step"
+									data-dispatch-date-step="1" data-date-target="dispatch-list-modal-order-date"
+									aria-label="출고일 하루 후" title="하루 후">
+									<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+								</button>
+							</div>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-order-id-from">Order ID From</label>
+							<input type="number" min="1" step="1" id="dispatch-list-modal-order-id-from"
+								class="form-control dispatch-list-form-control" placeholder="이상">
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-order-id-to">Order ID To</label>
+							<input type="number" min="1" step="1" id="dispatch-list-modal-order-id-to"
+								class="form-control dispatch-list-form-control" placeholder="이하">
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-province-id">도/특별시</label>
+							<select id="dispatch-list-modal-province-id" class="form-select dispatch-list-form-select">
+								<option value="" data-name="">전체</option>
+								<option th:each="province : ${provinces}" th:value="${province.id}"
+									th:attr="data-name=${province.name}" th:text="${province.name}">
+									도
+								</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-city-id">시</label>
+							<select id="dispatch-list-modal-city-id" class="form-select dispatch-list-form-select"
+								disabled>
+								<option value="" data-name="">전체</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-district-id">구/군</label>
+							<select id="dispatch-list-modal-district-id" class="form-select dispatch-list-form-select"
+								disabled>
+								<option value="" data-name="">전체</option>
+							</select>
+						</div>
+
+						<div class="col-md-4 col-6">
+							<label class="dispatch-list-label" for="dispatch-list-modal-delivery-method-id">배송수단</label>
+							<select id="dispatch-list-modal-delivery-method-id"
+								class="form-select dispatch-list-form-select">
+								<option value="">전체</option>
+								<option value="BUSAN_VISIT">지방 (방문 · 부산/지정업체)</option>
+								<option th:each="method : ${deliveryMethods}" th:value="${method.id}"
+									th:text="${method.methodName}">
+									배송수단
+								</option>
+							</select>
+						</div>
+
+						<div class="col-12">
+							<div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
+								<button type="button" id="dispatch-list-modal-search-btn" class="btn btn-primary">
+									<i class="ri-search-line me-1"></i>이 조건으로 검색
+								</button>
+
+								<div class="d-flex flex-wrap gap-2 justify-content-end">
+									<button type="button"
+										class="btn btn-warning dispatch-list-order-management-open" disabled>
+										<i class="ri-settings-3-line me-1"></i>발주관리
+									</button>
+
+									<button type="button" id="dispatch-list-modal-bulk-handler-btn" class="btn btn-outline-dark d-none" disabled>
+										<i class="ri-user-settings-line me-1"></i>일괄담당자변경
+									</button>
+
+									<button type="button" id="dispatch-list-modal-bulk-delivery-method-btn" class="btn btn-outline-warning d-none" disabled>
+										<i class="ri-truck-line me-1"></i>일괄배송수단변경
+									</button>
+
+									<button type="button" id="dispatch-list-modal-bulk-complete-btn" class="btn btn-success d-none" disabled>
+										<i class="ri-check-double-line me-1"></i>
+										선택 <span id="dispatch-list-modal-selected-count">0</span>건 출고완료
+									</button>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+			</div>
+		</div>
+	</div>
+
+
+	<div class="modal fade dispatch-list-statement-options-modal" id="dispatch-list-statement-options-modal" tabindex="-1"
+		aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0" id="dispatch-list-statement-options-title">
+							명세서 담당자 정보 출력 설정
+						</h5>
+						<div class="text-muted small mt-1" id="dispatch-list-statement-options-summary">
+							선택한 명세서에 표시할 담당자 정보를 선택합니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="dispatch-list-statement-option-guide mb-3">
+						<i class="ri-information-line" aria-hidden="true"></i>
+						<div>
+							<strong>현장배송 · 직배송</strong>은 배송팀 담당자 설정이 적용되고,
+							그 외 명세서 대상 배송수단은 출고팀 담당자 설정이 적용됩니다.
+						</div>
+					</div>
+
+					<div class="dispatch-list-statement-option-section">
+						<div class="dispatch-list-statement-option-head">
+							<div>
+								<div class="fw-bold">배송팀 담당자</div>
+								<div class="text-muted small">현장배송 · 직배송에만 적용</div>
+							</div>
+							<i class="ri-user-location-line" aria-hidden="true"></i>
+						</div>
+
+						<div class="dispatch-list-statement-switch-row">
+							<label class="form-check-label" for="dispatch-list-show-delivery-team-contact-name">
+								담당자 이름
+							</label>
+							<div class="form-check form-switch m-0">
+								<input class="form-check-input" type="checkbox"
+									id="dispatch-list-show-delivery-team-contact-name" checked>
+							</div>
+						</div>
+
+						<div class="dispatch-list-statement-switch-row">
+							<label class="form-check-label" for="dispatch-list-show-delivery-team-contact-phone">
+								담당자 연락처
+							</label>
+							<div class="form-check form-switch m-0">
+								<input class="form-check-input" type="checkbox"
+									id="dispatch-list-show-delivery-team-contact-phone" checked>
+							</div>
+						</div>
+					</div>
+
+					<div class="dispatch-list-statement-option-section mt-3">
+						<div class="dispatch-list-statement-option-head">
+							<div>
+								<div class="fw-bold">출고팀 담당자</div>
+								<div class="text-muted small">현장배송 · 직배송 외 명세서 대상에 적용</div>
+							</div>
+							<i class="ri-user-settings-line" aria-hidden="true"></i>
+						</div>
+
+						<div class="dispatch-list-statement-switch-row">
+							<label class="form-check-label" for="dispatch-list-show-dispatch-team-contact-name">
+								담당자 이름
+							</label>
+							<div class="form-check form-switch m-0">
+								<input class="form-check-input" type="checkbox"
+									id="dispatch-list-show-dispatch-team-contact-name" checked>
+							</div>
+						</div>
+
+						<div class="dispatch-list-statement-switch-row">
+							<label class="form-check-label" for="dispatch-list-show-dispatch-team-contact-phone">
+								담당자 연락처
+							</label>
+							<div class="form-check form-switch m-0">
+								<input class="form-check-input" type="checkbox"
+									id="dispatch-list-show-dispatch-team-contact-phone" checked>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+					<button type="button" id="dispatch-list-statement-options-apply-btn" class="btn btn-primary">
+						<i class="ri-printer-line me-1" aria-hidden="true"></i>
+						<span>계속</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- 선택 주문을 주문별로 검토한 뒤 한 번에 원자적으로 저장하는 통합 발주관리 -->
+	<div class="modal fade" id="dispatch-list-order-management-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0"><i class="ri-settings-3-line me-1"></i>발주관리</h5>
+						<div class="text-muted small mt-1">
+							체크된 오더의 배송수단·담당자·주소·배송비·출고완료를 검토하고 한 번에 저장합니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="alert alert-info py-2 mb-3">
+						<strong id="dispatch-order-management-count">0건</strong> 선택 · 모든 오더의 검증을 통과해야 저장됩니다.
+						현장배송은 현장주소/수령자/연락처와 배송담당자가, 직배송은 배송담당자가 필수입니다.
+					</div>
+
+					<div class="dispatch-order-management-bulk mb-3">
+						<div class="dispatch-order-management-bulk-controls">
+						<div class="dispatch-order-management-bulk-control">
+							<label class="dispatch-list-label" for="dispatch-order-management-bulk-method">배송수단 일괄 선택</label>
+							<select id="dispatch-order-management-bulk-method" class="form-select">
+								<option value="">선택하지 않음</option>
+								<option th:each="method : ${deliveryMethods}" th:value="${method.id}"
+									th:text="${method.methodName}" th:attr="data-method-name=${method.methodName}">배송수단</option>
+							</select>
+						</div>
+						<div class="dispatch-order-management-bulk-control">
+							<label class="dispatch-list-label" for="dispatch-order-management-bulk-handler">배송담당자 일괄 선택</label>
+							<select id="dispatch-order-management-bulk-handler" class="form-select">
+								<option value="">기존값 유지</option>
+								<option th:each="handler : ${deliveryHandlers}" th:value="${handler.id}"
+									th:text="${handler.name + (handler.username != null ? ' (' + handler.username + ')' : '')}">담당자</option>
+							</select>
+							<div id="dispatch-order-management-bulk-handler-help" class="form-text">직배송·현장배송 오더에만 적용됩니다.</div>
+						</div>
+						<div class="dispatch-order-management-bulk-control">
+							<span class="dispatch-list-label">출고완료 일괄 선택</span>
+							<label class="form-check dispatch-order-management-complete-all mb-0">
+								<input class="form-check-input" type="checkbox" id="dispatch-order-management-complete-all">
+								<span class="form-check-label">생산완료 건 출고완료 전체 선택</span>
+							</label>
+						</div>
+						</div>
+						<button type="button" id="dispatch-order-management-apply-bulk"
+							class="btn btn-outline-primary dispatch-order-management-apply-bulk">
+							<i class="ri-check-line me-1" aria-hidden="true"></i>선택한 일괄 값을 전체에 적용
+						</button>
+					</div>
+
+					<div id="dispatch-order-management-alert" class="alert alert-danger d-none" role="alert"></div>
+					<div id="dispatch-order-management-loading" class="text-center text-muted py-5">
+						<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>최신 저장값을 불러오는 중입니다.
+					</div>
+					<div id="dispatch-order-management-list" class="dispatch-order-management-list"></div>
+				</div>
+
+				<div class="modal-footer">
+					<span class="text-muted small me-auto">저장 전까지 화면의 입력값은 서버 데이터에 반영되지 않습니다.</span>
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+					<button type="button" id="dispatch-order-management-save" class="btn btn-primary" disabled>
+						<i class="ri-save-3-line me-1"></i>전체 검증 후 저장
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- 발주관리 입력값을 서버에 반영하기 전 변경 항목만 다시 확인합니다. -->
+	<div class="modal fade" id="dispatch-list-order-management-confirm-modal" tabindex="-1"
+		data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
+		<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0"><i class="ri-file-list-3-line me-1"></i>발주관리 변경 내용 확인</h5>
+						<div class="text-muted small mt-1">아래 내용은 아직 저장되지 않았습니다. 최종 저장 전 변경값을 확인해 주세요.</div>
+					</div>
+				</div>
+				<div class="modal-body">
+					<div id="dispatch-order-management-confirm-alert" class="alert alert-danger d-none" role="alert"></div>
+					<div class="dispatch-order-management-confirm-overview mb-3">
+						<strong id="dispatch-order-management-confirm-count">0건 변경</strong>
+						<span>배송수단·담당자·주소·배송비·출고완료 변경만 정리했습니다.</span>
+					</div>
+					<div id="dispatch-order-management-confirm-list" class="dispatch-order-management-confirm-list"></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" id="dispatch-order-management-confirm-back" class="btn btn-outline-secondary">
+						<i class="ri-arrow-left-line me-1" aria-hidden="true"></i>수정 화면으로
+					</button>
+					<button type="button" id="dispatch-order-management-confirm-save" class="btn btn-primary">
+						<i class="ri-save-3-line me-1" aria-hidden="true"></i>확인 후 최종 저장
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade" id="dispatch-list-delivery-method-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">배송수단 변경</h5>
+						<div class="text-muted small mt-1">
+							선택한 오더의 배송수단을 변경합니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<input type="hidden" id="dispatch-list-delivery-modal-order-id">
+					<input type="hidden" id="dispatch-list-delivery-modal-selected-method-id">
+
+					<div class="mb-3">
+						<label class="dispatch-list-label mb-2">배송수단 선택</label>
+
+						<div class="dispatch-list-delivery-method-list">
+							<button type="button" class="btn btn-outline-primary dispatch-list-delivery-method-option"
+								th:each="method : ${deliveryMethods}" th:attr="
+                        data-delivery-method-id=${method.id},
+                        data-delivery-method-name=${method.methodName}
+                    " th:text="${method.methodName}">
+								배송수단
+							</button>
+						</div>
+					</div>
+
+					<div id="dispatch-list-direct-handler-area" class="dispatch-list-direct-handler-area d-none">
+						<label class="dispatch-list-label" for="dispatch-list-delivery-handler-id">
+							배송 담당자
+						</label>
+
+						<select id="dispatch-list-delivery-handler-id" class="form-select dispatch-list-form-select">
+							<option value="">배송 담당자를 선택하세요</option>
+							<option th:each="handler : ${deliveryHandlers}" th:value="${handler.id}"
+								th:text="${handler.name + ' (' + handler.username + ')'}">
+								배송 담당자
+							</option>
+						</select>
+
+						<div class="text-muted small mt-2">
+							직배송/현장배송만 배송 담당자를 지정하며 주문의 배송희망일 기준 순번 마지막에 등록됩니다. 화물은 담당자를 지정하지 않습니다.
+						</div>
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+						취소
+					</button>
+
+					<button type="button" id="dispatch-list-delivery-method-save-btn" class="btn btn-primary" disabled>
+						변경
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade dispatch-list-bulk-modal" id="dispatch-list-bulk-handler-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">
+							<i class="ri-user-settings-line me-1"></i>일괄 담당자 변경
+						</h5>
+						<div class="text-muted small mt-1">
+							직배송·현장배송 건만 배송 담당자를 지정할 수 있습니다. 화물은 방문·택배와 동일하게 담당자를 지정하지 않습니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="dispatch-list-bulk-summary mb-3">
+						<div><span>선택</span><strong><span id="dispatch-list-bulk-handler-requested-count">0</span>건</strong></div>
+						<div><span>변경 가능</span><strong><span id="dispatch-list-bulk-handler-changeable-count">0</span>건</strong></div>
+						<div><span>제외 확인 필요</span><strong><span id="dispatch-list-bulk-handler-excluded-count">0</span>건</strong></div>
+					</div>
+
+					<div id="dispatch-list-bulk-handler-loading" class="dispatch-list-bulk-loading">
+						<i class="ri-loader-4-line me-1"></i>선택 주문을 확인하고 있습니다.
+					</div>
+
+					<div id="dispatch-list-bulk-handler-blocking-area" class="alert alert-danger d-none">
+						<div class="fw-bold mb-2">아래 주문은 먼저 정보를 수정해야 합니다.</div>
+						<div id="dispatch-list-bulk-handler-blocking-list" class="dispatch-list-bulk-order-list"></div>
+					</div>
+
+					<div id="dispatch-list-bulk-handler-excluded-area" class="alert alert-warning d-none">
+						<div class="fw-bold mb-1">
+							<span id="dispatch-list-bulk-handler-excluded-message-count">0</span>건은 담당자 지정이 불가한 건입니다.
+						</div>
+						<div class="mb-2">
+							해당 건들을 제외하고 진행하시겠습니까? 제외된 주문은 변경되지 않고 선택 상태로 남습니다.
+							변경 가능한 주문이 0건이면 제외 확인 후에도 최종 변경은 할 수 없습니다.
+						</div>
+						<div id="dispatch-list-bulk-handler-excluded-list" class="dispatch-list-bulk-order-list mb-3"></div>
+						<div class="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" id="dispatch-list-bulk-handler-exclude-confirm-btn" class="btn btn-warning btn-sm">
+								<i class="ri-check-line me-1"></i>해당 건 제외하고 진행
+							</button>
+							<span id="dispatch-list-bulk-handler-exclude-confirmed" class="badge bg-success d-none">
+								제외 확인 완료
+							</span>
+						</div>
+					</div>
+
+					<div id="dispatch-list-bulk-handler-changeable-area" class="d-none mb-3">
+						<div class="dispatch-list-label mb-2">변경 대상</div>
+						<div id="dispatch-list-bulk-handler-changeable-list" class="dispatch-list-bulk-order-list"></div>
+					</div>
+
+					<div class="mb-2">
+						<label class="dispatch-list-label" for="dispatch-list-bulk-handler-id">변경할 담당자</label>
+						<select id="dispatch-list-bulk-handler-id" class="form-select dispatch-list-form-select" disabled>
+							<option value="">배송 담당자를 선택하세요</option>
+							<option th:each="handler : ${deliveryHandlers}" th:value="${handler.id}"
+								th:text="${handler.name + ' (' + handler.username + ')'}">
+								배송 담당자
+							</option>
+						</select>
+						<div class="text-muted small mt-2">
+							직배송·현장배송만 해당 주문의 배송희망일 순번 끝에 등록됩니다. 화물은 담당자 및 배송순번을 생성하지 않습니다.
+						</div>
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+					<button type="button" id="dispatch-list-bulk-handler-save-btn" class="btn btn-primary" disabled>
+						<i class="ri-user-settings-line me-1"></i>변경
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade dispatch-list-bulk-modal" id="dispatch-list-bulk-delivery-method-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">
+							<i class="ri-truck-line me-1"></i>일괄 배송수단 변경
+						</h5>
+						<div class="text-muted small mt-1">
+							담당자 배정이 새로 필요한 주문은 주문별 담당자를 모두 선택해야 최종 변경할 수 있습니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="row g-3">
+						<div class="col-lg-5 col-12">
+							<label class="dispatch-list-label" for="dispatch-list-bulk-delivery-method-id">변경할 배송수단</label>
+							<select id="dispatch-list-bulk-delivery-method-id" class="form-select dispatch-list-form-select">
+								<option value="">배송수단을 선택하세요</option>
+								<option th:each="method : ${deliveryMethods}" th:value="${method.id}" th:text="${method.methodName}">
+									배송수단
+								</option>
+							</select>
+						</div>
+
+						<div class="col-lg-7 col-12">
+							<div class="dispatch-list-bulk-summary">
+								<div><span>선택</span><strong><span id="dispatch-list-bulk-method-requested-count">0</span>건</strong></div>
+								<div><span>담당자 신규 선택</span><strong><span id="dispatch-list-bulk-method-required-count">0</span>건</strong></div>
+								<div><span>배정업무 삭제</span><strong><span id="dispatch-list-bulk-method-removal-count">0</span>건</strong></div>
+							</div>
+						</div>
+					</div>
+
+					<div id="dispatch-list-bulk-method-placeholder" class="dispatch-list-bulk-placeholder mt-3">
+						배송수단을 선택하면 주문별 변경 내용을 미리 확인합니다.
+					</div>
+
+					<div id="dispatch-list-bulk-method-loading" class="dispatch-list-bulk-loading d-none mt-3">
+						<i class="ri-loader-4-line me-1"></i>변경 내용을 확인하고 있습니다.
+					</div>
+
+					<div id="dispatch-list-bulk-method-blocking-area" class="alert alert-danger d-none mt-3">
+						<div class="fw-bold mb-2">아래 주문은 먼저 정보를 수정해야 합니다.</div>
+						<div id="dispatch-list-bulk-method-blocking-list" class="dispatch-list-bulk-order-list"></div>
+					</div>
+
+					<div id="dispatch-list-bulk-method-removal-area" class="alert alert-warning d-none mt-3">
+						<div class="fw-bold mb-1">
+							<span id="dispatch-list-bulk-method-removal-message-count">0</span>건은 담당자 배정이 불필요하여 기존 담당자의 배정업무에서 삭제됩니다.
+						</div>
+						<div id="dispatch-list-bulk-method-removal-list" class="dispatch-list-bulk-order-list my-2"></div>
+						<div class="d-flex flex-wrap align-items-center gap-2">
+							<button type="button" id="dispatch-list-bulk-method-removal-confirm-btn" class="btn btn-warning btn-sm">
+								<i class="ri-check-line me-1"></i>배정업무 삭제 후 변경 확인
+							</button>
+							<span id="dispatch-list-bulk-method-removal-confirmed" class="badge bg-success d-none">
+								삭제 안내 확인 완료
+							</span>
+						</div>
+					</div>
+
+					<div id="dispatch-list-bulk-method-assignment-area" class="d-none mt-3">
+						<div class="alert alert-info mb-2">
+							아래 <strong><span id="dispatch-list-bulk-method-assignment-message-count">0</span>건</strong>은 변경 후 담당자 배정이 필요합니다.
+							모든 주문의 담당자를 선택해야 변경 버튼이 활성화됩니다.
+						</div>
+						<div id="dispatch-list-bulk-method-assignment-list" class="dispatch-list-bulk-assignment-list"></div>
+					</div>
+
+					<div id="dispatch-list-bulk-method-preserved-area" class="d-none mt-3">
+						<div class="dispatch-list-label mb-2">기존 담당자 유지</div>
+						<div id="dispatch-list-bulk-method-preserved-list" class="dispatch-list-bulk-order-list"></div>
+					</div>
+
+					<select id="dispatch-list-bulk-handler-option-template" class="d-none" tabindex="-1" aria-hidden="true">
+						<option value="">담당자를 선택하세요</option>
+						<option th:each="handler : ${deliveryHandlers}" th:value="${handler.id}"
+							th:text="${handler.name + ' (' + handler.username + ')'}">
+							배송 담당자
+						</option>
+					</select>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+					<button type="button" id="dispatch-list-bulk-method-save-btn" class="btn btn-primary" disabled>
+						<i class="ri-truck-line me-1"></i>최종 변경
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade dispatch-list-message-modal" id="dispatch-list-confirm-modal" tabindex="-1"
+		aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">
+							<i class="ri-check-double-line me-1"></i>
+							출고완료 처리
+						</h5>
+						<div class="text-muted small mt-1">
+							선택한 주문의 상태를 출고완료로 변경합니다.
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="dispatch-list-message-box">
+						<div class="dispatch-list-message-icon dispatch-list-message-icon-confirm">
+							<i class="ri-question-line"></i>
+						</div>
+						<div class="dispatch-list-message-text" id="dispatch-list-confirm-message">
+							선택한 주문을 출고완료 처리하시겠습니까?
+						</div>
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+						취소
+					</button>
+					<button type="button" class="btn btn-success" id="dispatch-list-confirm-ok-btn">
+						<i class="ri-check-line me-1"></i>
+						처리
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade dispatch-list-message-modal" id="dispatch-list-alert-modal" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div>
+						<h5 class="modal-title mb-0">
+							<i class="ri-information-line me-1"></i>
+							알림
+						</h5>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+				</div>
+
+				<div class="modal-body">
+					<div class="dispatch-list-message-box">
+						<div class="dispatch-list-message-icon dispatch-list-message-icon-info">
+							<i class="ri-information-line"></i>
+						</div>
+						<div class="dispatch-list-message-text" id="dispatch-list-alert-message">
+							처리되었습니다.
+						</div>
+					</div>
+				</div>
+
+				<div class="modal-footer">
+					<button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+						확인
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<style>
+		.dispatch-list-statement-button-group {
+			display: flex;
+			flex-wrap: wrap;
+			gap: .5rem;
+			align-items: center;
+		}
+
+		.dispatch-list-statement-button-group .btn {
+			white-space: nowrap;
+		}
+
+		.dispatch-list-bulk-summary {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: .75rem;
+		}
+
+		.dispatch-list-bulk-summary>div {
+			display: flex;
+			flex-direction: column;
+			gap: .2rem;
+			padding: .8rem 1rem;
+			border: 1px solid var(--vz-border-color, #e9ebec);
+			border-radius: .65rem;
+			background: var(--vz-light, #f3f6f9);
+		}
+
+		.dispatch-list-bulk-summary span {
+			font-size: .78rem;
+			color: var(--vz-secondary-color, #878a99);
+		}
+
+		.dispatch-list-bulk-summary strong {
+			font-size: 1rem;
+		}
+
+		.dispatch-list-bulk-loading,
+		.dispatch-list-bulk-placeholder {
+			padding: 1rem;
+			border: 1px dashed var(--vz-border-color, #dfe2e5);
+			border-radius: .65rem;
+			text-align: center;
+			color: var(--vz-secondary-color, #878a99);
+		}
+
+		.dispatch-list-bulk-order-list,
+		.dispatch-list-bulk-assignment-list {
+			display: flex;
+			flex-direction: column;
+			gap: .55rem;
+			max-height: 280px;
+			overflow-y: auto;
+		}
+
+		.dispatch-list-bulk-order-item,
+		.dispatch-list-bulk-assignment-item {
+			padding: .75rem .85rem;
+			border: 1px solid rgba(0, 0, 0, .1);
+			border-radius: .6rem;
+			background: rgba(255, 255, 255, .78);
+		}
+
+		.dispatch-list-bulk-order-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: .4rem .7rem;
+			margin-bottom: .25rem;
+		}
+
+		.dispatch-list-bulk-order-id {
+			font-weight: 700;
+		}
+
+		.dispatch-list-bulk-order-meta,
+		.dispatch-list-bulk-order-reason {
+			font-size: .82rem;
+			line-height: 1.45;
+		}
+
+		.dispatch-list-bulk-order-meta {
+			color: var(--vz-secondary-color, #6c757d);
+		}
+
+		.dispatch-list-bulk-order-reason {
+			margin-top: .2rem;
+		}
+
+		.dispatch-list-bulk-assignment-item {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(230px, 320px);
+			gap: .9rem;
+			align-items: center;
+		}
+
+		@media (max-width: 767.98px) {
+			.dispatch-list-bulk-summary {
+				grid-template-columns: 1fr;
+			}
+
+			.dispatch-list-bulk-assignment-item {
+				grid-template-columns: 1fr;
+			}
+		}
+
+		.dispatch-order-management-bulk {
+			display: flex;
+			flex-direction: column;
+			gap: .85rem;
+			padding: 1rem;
+			border: 1px solid var(--vz-border-color, #e5e7eb);
+			border-radius: .75rem;
+			background: #f8fafc;
+		}
+
+		.dispatch-order-management-bulk-controls {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: .75rem;
+			align-items: start;
+		}
+
+		.dispatch-order-management-bulk-control {
+			display: flex;
+			min-width: 0;
+			flex-direction: column;
+		}
+
+		.dispatch-order-management-bulk-control > .form-select,
+		.dispatch-order-management-complete-all {
+			min-height: 42px;
+		}
+
+		.dispatch-order-management-complete-all {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: .55rem;
+			width: 100%;
+			padding: .5rem .75rem;
+			border: 1px solid #ced4da;
+			border-radius: .375rem;
+			background: #fff;
+			text-align: center;
+		}
+
+		.dispatch-order-management-complete-all .form-check-input {
+			flex: 0 0 auto;
+			margin: 0;
+		}
+
+		.dispatch-order-management-apply-bulk {
+			width: 100%;
+			min-height: 42px;
+		}
+
+		.dispatch-order-management-list {
+			display: flex;
+			flex-direction: column;
+			gap: .8rem;
+		}
+
+		.dispatch-order-management-card {
+			border: 1px solid var(--vz-border-color, #dfe3e8);
+			border-radius: .75rem;
+			padding: 1rem;
+			background: #fff;
+		}
+
+		.dispatch-order-management-card-needs-action {
+			border: 2px solid #f59e0b;
+			box-shadow: 0 0 0 3px rgba(245, 158, 11, .12);
+		}
+
+		.dispatch-order-management-requirement-guide {
+			display: flex;
+			align-items: flex-start;
+			gap: .5rem;
+			margin-bottom: .8rem;
+			padding: .65rem .75rem;
+			border: 1px solid #fbbf24;
+			border-radius: .55rem;
+			background: #fffbeb;
+			color: #92400e;
+			font-size: .82rem;
+			font-weight: 700;
+			line-height: 1.45;
+		}
+
+		.dispatch-order-management-field-needs-action .form-control,
+		.dispatch-order-management-field-needs-action .form-select,
+		.dispatch-order-management-address.dispatch-order-management-field-needs-action {
+			border-color: #f59e0b;
+			box-shadow: 0 0 0 .16rem rgba(245, 158, 11, .11);
+		}
+
+		.dispatch-order-management-confirm-overview {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: .75rem;
+			padding: .8rem 1rem;
+			border: 1px solid #bfdbfe;
+			border-radius: .65rem;
+			background: #eff6ff;
+			color: #1e3a8a;
+		}
+
+		.dispatch-order-management-confirm-list {
+			display: flex;
+			flex-direction: column;
+			gap: .75rem;
+		}
+
+		.dispatch-order-management-confirm-card {
+			padding: .85rem 1rem;
+			border: 1px solid #dbe2ea;
+			border-radius: .65rem;
+			background: #fff;
+		}
+
+		.dispatch-order-management-confirm-head {
+			display: flex;
+			justify-content: space-between;
+			gap: .75rem;
+			margin-bottom: .6rem;
+		}
+
+		.dispatch-order-management-confirm-change {
+			display: grid;
+			grid-template-columns: minmax(105px, .35fr) minmax(0, 1fr);
+			gap: .5rem;
+			padding: .45rem 0;
+			border-top: 1px dashed #e5e7eb;
+		}
+
+		.dispatch-order-management-confirm-change:first-child {
+			border-top: 0;
+		}
+
+		.dispatch-order-management-confirm-change > span {
+			color: #64748b;
+			font-size: .8rem;
+			font-weight: 700;
+		}
+
+		.dispatch-order-management-confirm-change > strong {
+			color: #111827;
+			font-size: .85rem;
+			line-height: 1.45;
+			word-break: keep-all;
+			overflow-wrap: anywhere;
+		}
+
+		.dispatch-order-management-card-head {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+			gap: .75rem;
+			margin-bottom: .8rem;
+		}
+
+		.dispatch-order-management-grid {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: .7rem;
+		}
+
+		.dispatch-order-management-address {
+			grid-column: 1 / -1;
+			padding: .75rem;
+			border-radius: .6rem;
+			background: #f8fafc;
+			border: 1px dashed #ced5df;
+		}
+
+		.dispatch-order-management-address-row {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(180px, .35fr) auto;
+			gap: .5rem;
+			align-items: end;
+		}
+
+		.dispatch-order-management-required::after {
+			content: " *";
+			color: #d63939;
+		}
+
+		@media (max-width: 991.98px) {
+			.dispatch-order-management-bulk-controls,
+			.dispatch-order-management-grid,
+			.dispatch-order-management-address-row {
+				grid-template-columns: 1fr;
+			}
+		}
+	</style>
+
+	<link rel="stylesheet" th:href="@{/administration/assets/order-v2/css/teamActionFeedback.css(v='20260806-1')}">
+<script th:src="@{/administration/assets/order-v2/js/teamActionFeedback.js(v='20260806-1')}"></script>
+
+<th:block th:replace="~{fragments/administration/common :: autoAdminSetting}"></th:block>
+	<th:block th:replace="~{fragments/administration/orderV2 :: authAdminScript}"></th:block>
+
+	<script id="dispatch-order-management-daum-script"
+		src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+	<script th:src="@{/administration/assets/order-v2/team/dispatch/dispatchList.js(v='20261222-series-r2')}"></script>
+	<script th:src="@{/administration/assets/order-v2/team/dispatch/dispatchOrderManagement.js(v='20261103-improvements-1')}"></script>
+
+</body>
+
+</html>
